@@ -1,6 +1,6 @@
 import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, trade, tradeError, routes, validatePhoneDraft } from './core.mjs';
 import { openPortal } from './portal.mjs';
-import { resumeSession, watchAccess, loginGoogle, register, verifyAccount, invited, listData, commitChange, restoreData, login, logout as endSession, shared } from './store.mjs';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, invited, listData, commitChange, restoreData, login, logout as endSession, shared } from './store.mjs';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -412,8 +412,8 @@ async function init() {
     if(!await openPortal())return;
     $('.app-shell').style.removeProperty('display');
     $('.app-shell').hidden=false;
-    $('.privacy-chip').textContent='Magasin partagé';
-    $('.sidebar-bottom').textContent='Session administrateur';
+    $('.privacy-chip').textContent=access.name || 'Magasin partagé';
+    $('.sidebar-bottom').textContent=access.name || 'Session administrateur';
     const logout=document.createElement('button');
     logout.className='btn btn-outline';
     logout.textContent='Se déconnecter';

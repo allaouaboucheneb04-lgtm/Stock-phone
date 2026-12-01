@@ -1,10 +1,10 @@
-const CACHE_NAME = 'stock-imei-app-v7';
+const CACHE_NAME = 'stock-imei-app-v8';
 const PRE_CACHE = ['./','./index.html','./styles.css','./app.mjs','./tac.mjs','./db.mjs','./store.mjs','./portal.mjs','./config.mjs','./core.mjs','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRE_CACHE)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
-  event.waitUntil(Promise.all([self.clients.claim(),caches.keys().then(names => Promise.all(names.filter(name => name !== CACHE_NAME).map(name => caches.delete(name))))]));
+  event.waitUntil(Promise.all([self.clients.claim(),caches.keys().then(names => Promise.all(names.filter(name => name.startsWith('stock-imei-app-') && name !== CACHE_NAME).map(name => caches.delete(name))))]));
 });
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;

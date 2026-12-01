@@ -80,7 +80,15 @@ export async function verifyAccount(email,password) {
   await connect(); await authSdk.signInWithEmailAndPassword(auth,email,password);
   try { await authSdk.sendEmailVerification(auth.currentUser); } finally { await authSdk.signOut(auth); }
 }
-export const callShop=async(name,data)=>(await rpc(name)(data)).data;
+export async function callShop(name,data){
+  try{return (await rpc(name)(data)).data;}
+  catch(error){
+    if(['functions/internal','functions/unavailable'].includes(error.code)){
+      throw Error('Service du magasin indisponible. Vérifiez la connexion et le déploiement Firebase, puis réessayez.');
+    }
+    throw error;
+  }
+}
 export async function roster(){
   const snap=await sdk.getDocsFromServer(sdk.query(sdk.collection(db,'members'),sdk.where('shop','==',access.shop)));
   return snap.docs.map(d=>({...d.data(),uid:d.id}));

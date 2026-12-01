@@ -12,6 +12,28 @@ function requireUser(r) {
   if(!r.auth) fail('unauthenticated','Connectez-vous.');
   return db.collection('members').doc(r.auth.uid);
 }
+// Le propriétaire peut ouvrir son propre inventaire depuis le portail super admin.
+exports.createOwnStore=onCall(async r=>{
+  const member=requireUser(r);
+  const name=String(r.data.name || '').trim();
+  if(!name || name.length>120) fail('invalid-argument','Indiquez un nom de magasin de 1 à 120 caractères.');
+  const store=db.collection('stores').doc();
+  return db.runTransaction(async tx=>{
+    const owner=(await tx.get(db.collection('superAdmins').doc(r.auth.uid))).data();
+    if(owner?.active!==true) fail('permission-denied','Super admin requis.');
+    const current=(await tx.get(member)).data();
+    if(current){
+      if(current.role==='admin') return {shop:current.shop};
+      fail('failed-precondition','Ce compte est déjà employé dans un magasin.');
+    }
+    const application=applications.doc(r.auth.uid);
+    const pending=(await tx.get(application)).data();
+    if(pending?.status==='pending') tx.update(application,{status:'withdrawn',decidedAt:Date.now()});
+    tx.create(store,{name,pending:false,createdAt:Date.now(),activatedAt:Date.now()});
+    tx.create(member,{shop:store.id,role:'admin',email:emailOf(r)});
+    return {shop:store.id};
+  });
+});
 exports.inviteMember=onCall(async r=>{
   const me=requireUser(r);
   const {role}=r.data;

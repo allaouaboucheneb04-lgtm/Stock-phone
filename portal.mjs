@@ -103,7 +103,18 @@ async function approvals(panel){
   try{await refresh();}catch(e){message(box,e.message);}
 }
 async function team(panel){
-  await approvals(panel);
+  if(access.superAdmin && !access.role){
+    element('h2','Créer mon magasin',panel);
+    form(panel,'Créer et ouvrir mon magasin',f=>{
+      const name=field(f,'Nom de mon magasin');
+      name.maxLength=120;
+      return async()=>{
+        await callShop('createOwnStore',{name:name.value.trim()});
+        location.reload();
+      };
+    });
+  }
+  const reviews=element('section','',panel);
   if(access.role==='admin'){
     element('h2','Inscription des employés',panel);
     element('p','Code magasin · '+access.shop,panel);
@@ -155,7 +166,7 @@ async function team(panel){
   }
   if(access.superAdmin) invite('admin','Inviter un magasin');
   if(access.role==='admin') invite('employee','Inviter un employé');
-  panel.append(listing);await refresh();
+  panel.append(listing);await Promise.all([approvals(reviews),refresh()]);
 }
 async function employee(panel){
   element('h2','Enregistrer une vente',panel);
@@ -202,7 +213,7 @@ export async function openPortal(){
     button(panel,'Se déconnecter',async()=>{await logout();location.reload();});
   }
   try{
-    if(admin || access.superAdmin)await team(panel);
+    if(admin || access.superAdmin)team(panel).catch(error=>message(panel,error.message));
     if(access.role==='employee')await employee(panel);
     if(!access.role && !access.superAdmin)await applicationForm(panel);
   }catch(e){message(panel,e.message);}
