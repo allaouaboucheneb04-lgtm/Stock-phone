@@ -1,5 +1,5 @@
 import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, trade, tradeError, routes, validatePhoneDraft } from './core.mjs';
-import { listData, commitChange, restoreData, login, shared } from './store.mjs';
+import { listData, commitChange, restoreData, login, logout as endSession, shared } from './store.mjs';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -388,7 +388,7 @@ async function init() {
     const logout=document.createElement('button');
     logout.className='btn btn-outline';
     logout.textContent='Se déconnecter';
-    logout.onclick=()=>location.reload();
+    logout.onclick=async()=>{ await endSession(); location.reload(); };
     $('#view-settings .page-heading').after(logout);
   }
   wire();setView('home');

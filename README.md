@@ -11,16 +11,16 @@ Application Web Progressive (PWA), entièrement en français, adaptée à l'iPho
 - États : **En stock**, **Réservé**, **Vendu** ; entrée et vente enregistrées dans un historique.
 - Recherche par IMEI, IMEI 2, modèle, série, marque, etc. ; filtres et statistiques.
 - Export JSON intégral (y compris les photos), restauration JSON et export CSV compatible Excel.
-- Stockage local IndexedDB ou magasin partagé Supabase avec accès administrateur.
+- Stockage local IndexedDB ou magasin partagé Firebase avec accès administrateur.
 - Achat et vente au Canada, achat et vente en Algérie ou achat au Canada avec revente en Algérie. La fiche conserve le taux saisi en DZD pour 1 CAD. La commission est un pourcentage du prix d’achat converti. Les frais d’envoi sont un montant par téléphone en devise de vente. Les totaux CAD et DZD sont présentés séparément.
 
-## Activer le magasin partagé
+## Activer le magasin partagé Firebase
 
-1. Dans un projet Supabase dédié, exécuter `magasin.sql` avec SQL Editor.
-2. Dans Authentication → Users, créer le compte du gérant avec son courriel et son mot de passe et confirmer son adresse. Copier son UUID. Dans SQL Editor, exécuter `insert into stock_private.admins (id) values ('UUID-DU-GÉRANT');` avec cet UUID. Seuls les comptes de cette table accèdent au stock.
-3. Exporter le JSON du stock actuel dans Réglages. Si plusieurs appareils contiennent des stocks différents, conserver chaque export et les rapprocher avant la restauration.
-4. Mettre l’URL HTTPS du projet et sa clé publique publishable dans `config.mjs`, puis publier les fichiers statiques. Conserver toute clé secrète sur le serveur.
-5. Se connecter sur le site. Restaurer la sauvegarde dans le magasin vide puis vérifier le nombre de téléphones et de mouvements. La restauration remplace le stock partagé. La version partagée exige Internet. Actualiser la page pour charger les dernières modifications des autres appareils et se reconnecter si nécessaire.
+1. Dans le projet Firebase stock-phone-8179e, ouvrir Authentication → Sign-in method et activer Adresse e-mail / Mot de passe. Dans Users, ajouter le gérant et copier son UID.
+2. Dans Firestore Database, créer la base (default) en mode production. Dans Règles, publier le contenu de firestore.rules.
+3. Dans Données, créer la collection admins. Créer un document dont l’identifiant est exactement l’UID du gérant. Ajouter le champ active, type booléen, valeur true. Pour retirer l’accès, passer active à false.
+4. Avant de publier la branche, exporter le JSON de chaque appareil contenant un ancien stock. Une restauration remplace le stock partagé complet. Rapprocher les exports avant de restaurer si plusieurs appareils contiennent des inventaires différents.
+5. Se connecter au magasin après publication, restaurer la sauvegarde et vérifier les totaux sur un deuxième appareil. La version partagée exige une connexion Internet. Le projet utilise la configuration Web publique disponible dans config.mjs.
 
 
 ## Installer sur iPhone
