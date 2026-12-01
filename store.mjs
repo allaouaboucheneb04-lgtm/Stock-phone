@@ -3,7 +3,7 @@ import { firebaseConfig } from './config.mjs';
 export const shared = true;
 export let access;
 let rpc;
-const invitation = new URLSearchParams(location.hash.slice(1)).get('invitation');
+let invitation = new URLSearchParams(location.hash.slice(1)).get('invitation');
 export const invited = Boolean(invitation);
 let sdk, authSdk, db, auth, version;
 export async function connect() {
@@ -16,7 +16,8 @@ export async function connect() {
   authSdk = authentication;
   sdk = firestore;
   auth = authSdk.getAuth(app);
-  await authSdk.setPersistence(auth, authSdk.inMemoryPersistence);
+  await authSdk.setPersistence(auth, authSdk.browserLocalPersistence);
+  await auth.authStateReady();
   db = sdk.getFirestore(app);
   rpc = name => functions.httpsCallable(functions.getFunctions(app),name);
 }
@@ -30,24 +31,44 @@ export function loginGoogle() {
 async function authorize(signIn) {
   try {
     await signIn();
-    if(invited) {
+    if(invitation) {
       await rpc('acceptInvite')({id:invitation});
+      invitation=null;
       history.replaceState(null,'',location.pathname+location.search);
     }
     const uid=auth.currentUser.uid;
     const [superDoc,memberDoc]=await Promise.all(['superAdmins','members'].map(collection=>sdk.getDocFromServer(sdk.doc(db,collection,uid))));
     access=memberDoc.data() || {};
     access.superAdmin=superDoc.data()?.active===true;
-    if(!access.superAdmin && !['admin','employee'].includes(access.role)) throw Error('Ce compte doit recevoir une invitation au magasin.');
+    access.email=auth.currentUser.email;
+    access.uid=uid;
     if(access.shop) access.name=(await sdk.getDocFromServer(sdk.doc(db,'stores',access.shop))).data()?.name || 'Magasin';
   } catch (error) {
-    await authSdk.signOut(auth);
     if (error.code === 'auth/unauthorized-domain') throw Error('Ajoutez le domaine du site aux domaines autorisés de Firebase Authentication.');
     if (error.code === 'auth/popup-blocked') throw Error('Ouvrez Stock Phone dans Safari et autorisez la fenêtre Google.');
     if (error.code === 'permission-denied') throw Error('Accès refusé. Vérifiez les règles et le compte administrateur du magasin.');
     if (['auth/invalid-credential','auth/user-not-found','auth/wrong-password'].includes(error.code)) throw Error('Courriel ou mot de passe incorrect.');
     throw error;
   }
+}
+export async function resumeSession(){
+  await connect();
+  if(!auth.currentUser)return false;
+  await authorize(async()=>{});
+  return true;
+}
+export function watchAccess(){
+  const uid=access.uid;
+  const refresh=()=>location.reload();
+  authSdk.onAuthStateChanged(auth,user=>{if(user?.uid!==uid)refresh();});
+  sdk.onSnapshot(sdk.doc(db,'members',uid),snap=>{
+    if(snap.metadata.fromCache)return;
+    const member=snap.data();
+    if(member?.role!==access.role || member?.shop!==access.shop)refresh();
+  });
+  sdk.onSnapshot(sdk.doc(db,'superAdmins',uid),snap=>{
+    if(!snap.metadata.fromCache && (snap.data()?.active===true)!==access.superAdmin)refresh();
+  });
 }
 export async function logout() { await authSdk.signOut(auth); }
 export async function register(email,password) {

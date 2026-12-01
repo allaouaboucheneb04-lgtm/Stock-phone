@@ -5,7 +5,7 @@ const {getFirestore} = require('firebase-admin/firestore');
 const {randomBytes} = require('node:crypto');
 initializeApp();
 const db=getFirestore();
-const site=defineString('SHOP_SITE_URL');
+const site=defineString('SHOP_SITE_URL',{default:'https://allaouaboucheneb04-lgtm.github.io/Stock-phone/'});
 const fail=(code,message)=>{throw new HttpsError(code,message);};
 const emailOf=r=>String(r.auth.token.email || '').trim().toLowerCase();
 function requireUser(r) {
@@ -28,7 +28,7 @@ exports.inviteMember=onCall(async r=>{
       const s=await tx.get(db.collection('superAdmins').doc(r.auth.uid));
       if(s.data()?.active!==true) fail('permission-denied','Super administrateur requis.');
       shop=db.collection('stores').doc();
-      tx.create(shop,{name,createdAt:Date.now()});
+      tx.create(shop,{name,pending:true,createdAt:Date.now()});
     }else{
       const m=(await tx.get(me)).data();
       if(m?.role!=='admin') fail('permission-denied','Administrateur requis.');
@@ -37,25 +37,98 @@ exports.inviteMember=onCall(async r=>{
     tx.create(invite,{shop:shop.id,name:role==='admin'?name:'',email,role,status:'pending',expires:Date.now()+7*86400000});
     tx.create(db.collection('mail').doc(invite.id),{to:[email],message:{subject:'Invitation Stock Phone',text:'Votre invitation au magasin est valable sept jours. Ouvrez ce lien avec cette adresse courriel : '+url.href}});
   });
-  return {queued:true};
+  return {queued:true,url:url.href};
 });
-exports.acceptInvite=onCall(async r=>{
-  const me=requireUser(r);
-  const id=String(r.data.id||'');
-  if(!/^[a-f0-9]{64}$/.test(id)) fail('invalid-argument','Lien invalide.');
-  if(!r.auth.token.email_verified) fail('failed-precondition','Confirmez votre courriel et reconnectez-vous.');
-  await db.runTransaction(async tx=>{
-    const ref=db.collection('invitations').doc(id);
-    const invitation=(await tx.get(ref)).data();
-    const member=(await tx.get(me)).data();
-    if(!invitation || invitation.email!==emailOf(r)) fail('permission-denied','Invitation invalide pour ce compte.');
-    if(invitation.status==='accepted' && invitation.uid===r.auth.uid && member?.shop===invitation.shop) return;
-    if(invitation.status!=='pending' || invitation.expires<Date.now()) fail('failed-precondition','Invitation expirée ou utilisée.');
-    if(member) fail('already-exists','Compte déjà rattaché à un magasin.');
-    tx.create(me,{shop:invitation.shop,role:invitation.role,email:invitation.email});
-    tx.update(ref,{status:'accepted',uid:r.auth.uid});
+const applications=db.collection('applications');
+function verified(r){
+  const member=requireUser(r);
+  if(!r.auth.token.email_verified || !emailOf(r)) fail('failed-precondition','Confirmez votre adresse courriel avant de demander un accès.');
+  return member;
+}
+async function submitApplication(r,inviteId){
+  const member=verified(r);
+  const application=applications.doc(r.auth.uid);
+  const newStore=db.collection('stores').doc();
+  return db.runTransaction(async tx=>{
+    const existing=(await tx.get(application)).data();
+    const current=(await tx.get(member)).data();
+    let role=r.data.role, shop=String(r.data.shop || '').trim(), name=String(r.data.name || '').trim();
+    let invitation;
+    if(inviteId){
+      if(!/^[a-f0-9]{64}$/.test(inviteId)) fail('invalid-argument','Lien invalide.');
+      invitation=db.collection('invitations').doc(inviteId);
+      const i=(await tx.get(invitation)).data();
+      if(!i || i.email!==emailOf(r)) fail('permission-denied','Utilisez l’adresse courriel invitée.');
+      if(i.uid===r.auth.uid && (i.status==='accepted' || i.status==='submitted')) return {status:current?'approved':existing?.status || 'pending'};
+      if(i.status!=='pending' || i.expires<Date.now()) fail('failed-precondition','Invitation expirée ou annulée.');
+      ({role,shop,name}=i);
+    }
+    if(current) fail('already-exists','Ce compte appartient déjà à un magasin.');
+    if(existing?.status==='pending') fail('already-exists','Une demande est déjà en attente pour ce compte.');
+    if(role!=='admin' && role!=='employee') fail('invalid-argument','Type d’inscription inconnu.');
+    if(role==='employee'){
+      if(!/^[a-zA-Z0-9]{20}$/.test(shop)) fail('invalid-argument','Vérifiez le code fourni par le magasin.');
+      const target=(await tx.get(db.collection('stores').doc(shop))).data();
+      if(!target || target.pending===true) fail('not-found','Magasin indisponible.');
+      name=target.name;
+    } else {
+      if(!name || name.length>120) fail('invalid-argument','Indiquez un nom de magasin de 1 à 120 caractères.');
+      if(!invitation) shop=newStore.id;
+    }
+    tx.set(application,{uid:r.auth.uid,email:emailOf(r),role,shop,name,status:'pending',inviteId:inviteId || null,createdAt:Date.now()});
+    if(invitation) tx.update(invitation,{uid:r.auth.uid,status:'submitted'});
+    return {status:'pending'};
   });
-  return {accepted:true};
+}
+exports.acceptInvite=onCall(r=>submitApplication(r,String(r.data.id || 'invalid')));
+exports.requestAccess=onCall(r=>submitApplication(r,null));
+exports.myApplication=onCall(async r=>{
+  requireUser(r);
+  const a=(await applications.doc(r.auth.uid).get()).data();
+  return {application:a?{status:a.status,name:a.name,role:a.role}:null};
+});
+exports.reviewApplications=onCall(async r=>{
+  const me=requireUser(r);
+  const isSuper=(await db.collection('superAdmins').doc(r.auth.uid).get()).data()?.active===true;
+  const member=(await me.get()).data();
+  const queries=[];
+  if(isSuper) queries.push(applications.where('role','==','admin'));
+  if(member?.role==='admin') queries.push(applications.where('shop','==',member.shop));
+  if(!queries.length) fail('permission-denied','Approbateur requis.');
+  const result=new Map();
+  for(const query of queries){
+    for(const row of (await query.get()).docs){
+      const a=row.data();
+      if(a.status==='pending' && (a.role==='admin'?isSuper:member?.role==='admin' && member.shop===a.shop)) result.set(row.id,a);
+    }
+  }
+  return {applications:[...result.values()].sort((a,b)=>a.createdAt-b.createdAt)};
+});
+exports.decideAccess=onCall(async r=>{
+  const reviewer=requireUser(r);
+  const id=String(r.data.uid || ''), accept=r.data.approve;
+  if(!id || id.includes('/') || id.length>128 || typeof accept!=='boolean') fail('invalid-argument','Demande invalide.');
+  if(r.auth.uid===id) fail('permission-denied','Un autre responsable doit approuver cette demande.');
+  const ref=applications.doc(id), member=db.collection('members').doc(id);
+  return db.runTransaction(async tx=>{
+    const a=(await tx.get(ref)).data();
+    if(!a) fail('not-found','Demande introuvable.');
+    if(a.role==='admin'){
+      if((await tx.get(db.collection('superAdmins').doc(r.auth.uid))).data()?.active!==true) fail('permission-denied','Super admin requis.');
+    }else{
+      const m=(await tx.get(reviewer)).data();
+      if(m?.role!=='admin' || m.shop!==a.shop) fail('permission-denied','Admin de ce magasin requis.');
+    }
+    if(a.status!=='pending') fail('failed-precondition','Cette demande a déjà été traitée.');
+    if(accept){
+      if((await tx.get(member)).exists) fail('already-exists','Compte déjà actif.');
+      if(a.role==='admin') tx.set(db.collection('stores').doc(a.shop),{name:a.name,pending:false,activatedAt:Date.now()},{merge:true});
+      tx.create(member,{role:a.role,shop:a.shop,email:a.email});
+    }
+    if(a.inviteId)tx.update(db.collection('invitations').doc(a.inviteId),{status:accept?'accepted':'rejected'});
+    tx.update(ref,{status:accept?'approved':'rejected',decidedBy:r.auth.uid,decidedAt:Date.now()});
+    return {approved:accept};
+  });
 });
 exports.staffDesk=onCall(async r=>{
   const me=requireUser(r);

@@ -16,7 +16,9 @@ Application Web Progressive (PWA), entièrement en français, adaptée à l'iPho
 
 ## Activer le magasin multiutilisateur
 
-Le super administrateur invite un responsable en donnant le nom du magasin et son courriel. Le responsable invite ses employés, suit les invitations et peut retirer un accès depuis les paramètres. Chaque compte invité est rattaché à un magasin. Un employé recherche un appareil par IMEI, saisit le montant encaissé et consulte ses ventes encore actives, séparées par devise. Une remise en stock retire la vente de sa recette.
+Le premier accès exige un choix de compte. Une session Firebase locale conserve ensuite la connexion jusqu’à la déconnexion ou à l’effacement des données du navigateur. À chaque ouverture le serveur vérifie le rôle. Un nouvel utilisateur Google ou un compte courriel vérifié peut demander l’ouverture d’un magasin. Un employé utilise le lien d’inscription ou le code fourni dans les paramètres du magasin. Les demandes apparaissent dans **Inscriptions à valider**. Seul le super admin peut activer un magasin. Seul l’admin de son magasin peut activer un employé. L’acceptation d’une invitation crée aussi une demande. La page en attente s’ouvre automatiquement sur le magasin lors de l’activation si elle reste ouverte.
+
+Les invitations peuvent être partagées depuis l’application même sans fournisseur SMTP. L’expédition automatique par courriel utilise l’extension Trigger Email. Les comptes existants gardent leur rattachement.
 
 ### Configuration du projet stock-phone-8179e
 

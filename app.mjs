@@ -1,6 +1,6 @@
 import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, trade, tradeError, routes, validatePhoneDraft } from './core.mjs';
 import { openPortal } from './portal.mjs';
-import { connect, loginGoogle, register, verifyAccount, invited, listData, commitChange, restoreData, login, logout as endSession, shared } from './store.mjs';
+import { resumeSession, watchAccess, loginGoogle, register, verifyAccount, invited, listData, commitChange, restoreData, login, logout as endSession, shared } from './store.mjs';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -366,14 +366,15 @@ function wire() {
   document.addEventListener('visibilitychange',()=>{if(document.hidden && $('#scan-dialog').open)stopScanner();});
 }
 async function init() {
+  if('serviceWorker' in navigator && globalThis.isSecureContext)navigator.serviceWorker.register('./sw.js').catch(err=>console.warn('Service worker indisponible :',err));
   $('#form-route').addEventListener('change',updateRoute);
   if(shared) {
     $('.app-shell').hidden=true;
     $('.app-shell').style.display='none';
     $('#login').addEventListener('cancel',e=>e.preventDefault());
     dialogOpen('login');
-    if(invited){
-      $('#login h1').textContent='Accepter mon invitation';
+    {
+      $('#login h1').textContent=invited?'Accepter mon invitation':'Connexion ou inscription';
       for(const [label,action] of [['Créer mon compte',register],['Renvoyer le courriel de vérification',verifyAccount]]){
         const b=document.createElement('button');b.type='button';b.className='btn btn-outline';b.textContent=label;
         $('#login-form').append(b);
@@ -391,7 +392,11 @@ async function init() {
       google.type='button';google.className='btn btn-outline';
       google.textContent='Continuer avec Google';google.disabled=true;
       form.append(google);
-      connect().then(()=>{google.disabled=false;}).catch(e=>{$('#login-error').textContent=e.message;});
+      const fields=[...form.querySelectorAll('button,input')];
+      fields.forEach(node=>node.disabled=true);
+      resumeSession().then(restored=>{if(restored)resolve();})
+        .catch(e=>{$('#login-error').textContent=e.message;})
+        .finally(()=>fields.forEach(node=>node.disabled=false));
       async function attempt(signIn){
         const buttons=[...form.querySelectorAll('button')];
         buttons.forEach(b=>b.disabled=true);
@@ -403,6 +408,7 @@ async function init() {
       form.onsubmit=e=>{e.preventDefault();attempt(()=>login($('#login-email').value,$('#login-password').value));};
     });
     dialogClose('login');
+    watchAccess();
     if(!await openPortal())return;
     $('.app-shell').style.removeProperty('display');
     $('.app-shell').hidden=false;
@@ -416,6 +422,6 @@ async function init() {
   }
   wire();setView('home');
   try{await reload();}catch(error){showToast(`Stockage indisponible : ${error.message}`,true);console.error(error);}
-  if('serviceWorker' in navigator && globalThis.isSecureContext)navigator.serviceWorker.register('./sw.js').catch(err=>console.warn('Service worker indisponible :',err));
+
 }
 init();

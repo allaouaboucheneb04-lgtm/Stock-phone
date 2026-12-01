@@ -31,7 +31,86 @@ function form(parent,submit,build){
   const b=element('button',submit,f);b.className='btn btn-dark';b.type='submit';
   f.onsubmit=async e=>{e.preventDefault();b.disabled=true;try{await action();}catch(err){message(parent,err.message);}finally{b.disabled=false;}};
 }
+function shareLink(panel,title,url){
+  const output=field(panel,title);
+  output.readOnly=true;output.value=url;
+  button(panel,'Copier le lien',async()=>{
+    await navigator.clipboard.writeText(url);message(panel,'Lien copié.');
+  });
+}
+async function applicationForm(panel){
+  const status=element('section','',panel);
+  const editor=element('section','',panel);
+  async function refresh(){
+    const {application}=await callShop('myApplication',{});
+    status.replaceChildren();editor.replaceChildren();
+    if(application?.status==='pending'){
+      element('h2','Activation en attente',status);
+      element('p',application.name+' · '+(application.role==='admin'?'Le super admin doit approuver ton magasin.':'Le responsable du magasin doit approuver ton accès employé.'),status);
+      button(status,'Actualiser',refresh);
+      return;
+    }
+    if(application?.status==='rejected')element('p','Ta demande pour '+application.name+' a été refusée. Tu peux soumettre une nouvelle demande.',status);
+    if(application?.status==='approved')element('p','Vérifie ton accès ou dépose une nouvelle demande si ton rattachement a été retiré.',status);
+    const chosen=new URLSearchParams(location.search).get('magasin');
+    element('h2','Demander un accès',editor);
+    const picker=element('label','Type de compte',editor);picker.className='form-field';
+    const select=element('select','',picker);
+    for(const [value,label] of [['admin','Responsable d’un nouveau magasin'],['employee','Employé d’un magasin']]){
+      element('option',label,select).value=value;
+    }
+    if(chosen) select.value='employee';
+    const details=element('div','',editor);
+    function draw(){
+      details.replaceChildren();
+      const employee=select.value==='employee';
+      form(details,'Envoyer ma demande',f=>{
+        const input=field(f,employee?'Code fourni par le magasin':'Nom du magasin');
+        input.maxLength=employee?20:120;
+        if(employee && chosen)input.value=chosen;
+        return async()=>{
+          const value=input.value.trim();
+          await callShop('requestAccess',employee?{role:'employee',shop:value}:{role:'admin',name:value});
+          await refresh();
+        };
+      });
+    }
+    select.onchange=draw;draw();
+  }
+  await refresh();
+}
+async function approvals(panel){
+  const box=element('section','',panel);
+  const list=element('div','',box);
+  async function refresh(){
+    const data=await callShop('reviewApplications',{});
+    list.replaceChildren();
+    element('h2','Inscriptions à valider',list);
+    if(!data.applications.length)element('p','Aucune demande en attente.',list);
+    for(const a of data.applications){
+      const row=element('article','',list);
+      element('strong',a.name,row);
+      element('p',a.email+' · '+(a.role==='admin'?'Responsable du magasin':'Employé'),row);
+      for(const [approve,label] of [[true,'Activer'],[false,'Refuser']]){
+        button(row,label,async()=>{
+          if(!confirm(label+' le compte de '+a.email+' pour '+a.name+' ?'))return;
+          await callShop('decideAccess',{uid:a.uid,approve});await refresh();
+        });
+      }
+    }
+  }
+  button(box,'Actualiser les demandes',refresh);
+  try{await refresh();}catch(e){message(box,e.message);}
+}
 async function team(panel){
+  await approvals(panel);
+  if(access.role==='admin'){
+    element('h2','Inscription des employés',panel);
+    element('p','Code magasin · '+access.shop,panel);
+    const url=new URL(location.pathname,location.origin);
+    url.searchParams.set('magasin',access.shop);
+    shareLink(panel,'Lien d’inscription employé',url.href);
+  }
   const listing=element('section','',panel);
   async function refresh(){
     const invites=await invitations();
@@ -40,8 +119,16 @@ async function team(panel){
     element('h3','Invitations',listing);
     if(!invites.length)element('p','Aucune invitation.',listing);
     for(const i of invites){
-      const status=i.status==='accepted'?'Acceptée':i.status==='cancelled'?'Annulée':i.expires<Date.now()?'Expirée':'En attente';
+      const status=i.status==='accepted'?'Acceptée':i.status==='submitted'?'Inscription à valider':i.status==='rejected'?'Refusée':i.status==='cancelled'?'Annulée':i.expires<Date.now()?'Expirée':'En attente';
       const row=element('p',(i.name?i.name+' · ':'')+i.email+' · '+status,listing);
+      if(status==='En attente'){
+        button(row,'Copier l’invitation',async()=>{
+          const link=new URL(location.pathname,location.origin);
+          link.hash='invitation='+i.id;
+          await navigator.clipboard.writeText(link.href);
+          message(listing,'Lien copié.');
+        });
+      }
       if(status==='En attente')button(row,'Annuler',async()=>{await cancelInvitation(i.id);await refresh();});
     }
     if(access.role==='admin'){
@@ -60,8 +147,9 @@ async function team(panel){
       const name=role==='admin'?field(f,'Nom du magasin'):null;
       const email=field(f,'Courriel','email');
       return async()=>{
-        await callShop('inviteMember',{email:email.value,name:name?.value || '',role});
-        f.reset();message(panel,'Invitation mise en file d’envoi.');await refresh();
+        const result=await callShop('inviteMember',{email:email.value,name:name?.value || '',role});
+        f.reset();message(panel,'Invitation créée. Tu peux aussi partager le lien directement.');
+        if(result.url)shareLink(panel,'Lien de l’invitation',result.url);await refresh();
       };
     });
   }
@@ -109,12 +197,14 @@ export async function openPortal(){
   const panel=element('section','',parent);panel.className='panel settings-panel';
   if(!admin){
     panel.style.cssText='max-width:46rem;margin:2rem auto;padding:1.5rem';
-    element('h1',access.name || 'Administration des magasins',panel);
+    element('h1',access.name || (access.superAdmin?'Administration des magasins':'Inscription au magasin'),panel);
+    element('p',access.email,panel);
     button(panel,'Se déconnecter',async()=>{await logout();location.reload();});
   }
   try{
     if(admin || access.superAdmin)await team(panel);
     if(access.role==='employee')await employee(panel);
+    if(!access.role && !access.superAdmin)await applicationForm(panel);
   }catch(e){message(panel,e.message);}
   return admin;
 }
