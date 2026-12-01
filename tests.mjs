@@ -23,3 +23,12 @@ assert.equal(searchTacCsv(fixture,'3500074'),null,'TAC invalide');
 assert.equal(formatTacDevice('APPLE','N/A'),null,'Modèle inconnu');
 
 console.log('OK — validation IMEI, gestion du stock et recherche TAC testées.');
+const {trade,tradeError} = await import('./core.mjs');
+const exported = {...example,route:'CA_DZ',purchasePrice:500,rate:180,shipping:3000,transferPct:2,salePrice:110000,status:'sold'};
+assert.equal(trade(exported).cost,94800);
+assert.equal(trade(exported).profit,15200);
+assert.equal(tradeError({...exported,rate:0}).length>0,true);
+const domestic = {...example,route:'DZ_DZ',purchasePrice:70000,shipping:500};
+assert.equal(trade(domestic).cost,70500);
+assert.deepEqual(inventorySummary([example,exported,domestic]).costs,{CAD:300,DZD:70500});
+assert.deepEqual(inventorySummary([example,exported,domestic]).profits,{CAD:0,DZD:15200});

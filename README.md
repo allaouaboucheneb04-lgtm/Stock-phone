@@ -11,7 +11,23 @@ Application Web Progressive (PWA), entièrement en français, adaptée à l'iPho
 - États : **En stock**, **Réservé**, **Vendu** ; entrée et vente enregistrées dans un historique.
 - Recherche par IMEI, IMEI 2, modèle, série, marque, etc. ; filtres et statistiques.
 - Export JSON intégral (y compris les photos), restauration JSON et export CSV compatible Excel.
-- Stockage **local sur l'appareil** via IndexedDB, sans serveur ni abonnement. Pas de compte partagé ni de synchronisation entre appareils dans cette version.
+- Stockage local IndexedDB ou magasin partagé Firebase avec accès administrateur.
+- Achat et vente au Canada, achat et vente en Algérie ou achat au Canada avec revente en Algérie. La fiche conserve le taux saisi en DZD pour 1 CAD. La commission est un pourcentage du prix d’achat converti. Les frais d’envoi sont un montant par téléphone en devise de vente. Les totaux CAD et DZD sont présentés séparément.
+
+## Activer le magasin multiutilisateur
+
+Le super administrateur invite un responsable en donnant le nom du magasin et son courriel. Le responsable invite ses employés, suit les invitations et peut retirer un accès depuis les paramètres. Chaque compte invité est rattaché à un magasin. Un employé recherche un appareil par IMEI, saisit le montant encaissé et consulte ses ventes encore actives, séparées par devise. Une remise en stock retire la vente de sa recette.
+
+### Configuration du projet stock-phone-8179e
+
+1. Activer le fournisseur Adresse e-mail / Mot de passe et créer le premier compte dans Firebase Authentication. Ajouter le domaine du site aux domaines autorisés d’Authentication si nécessaire.
+2. Dans Firestore (base par défaut), créer le document `superAdmins/UID_DU_COMPTE` avec le champ booléen `active` égal à true. Remplacer UID_DU_COMPTE par l’identifiant Firebase Authentication du propriétaire.
+3. Si la précédente version partagée a déjà reçu des données sous shop/inventory, exporter son JSON avant de publier les nouvelles règles. L’ancien compte admins/UID ne confère aucun rôle global. Après la création du magasin, son responsable peut restaurer la sauvegarde depuis ses paramètres. Exporter également tout stock local encore utilisé.
+4. Configurer dans le projet l’extension Firebase **Trigger Email from Firestore** (firebase/firestore-send-email) avec la collection `mail`, un expéditeur et un serveur SMTP autorisé. Seuls les services serveur écrivent dans cette collection. Consulter le champ delivery des documents mail dans la console pour diagnostiquer un échec d’envoi.
+5. Installer les dépendances du dossier functions avec npm install, puis depuis la racine déployer avec `firebase deploy --only functions,firestore:rules --project stock-phone-8179e`. Renseigner le paramètre SHOP_SITE_URL avec l’adresse HTTPS réelle du site incluant le chemin du projet (par exemple /Stock-phone/). Le déploiement des fonctions et de l’extension nécessite un projet facturable.
+6. Publier la branche du site, se connecter avec le super administrateur et envoyer une invitation. Le destinataire ouvre le lien sous sept jours, crée son compte, vérifie son courriel, puis se connecte depuis le lien initial. Un compte existant peut utiliser le même lien avec son adresse vérifiée.
+
+Tester avec deux magasins et deux comptes employés distincts avant la mise en service. Vérifier le refus d’accès aux données de l’autre magasin, les ventes simultanées du même IMEI, la désactivation d’un employé, la remise en stock et les totaux personnels CAD/DZD.
 
 ## Installer sur iPhone
 
@@ -53,6 +69,6 @@ Ouvrir `http://localhost:8080` dans le navigateur. `localhost` est un contexte s
 
 - Les informations du modèle ne sont **pas** déduites automatiquement du seul IMEI (il faudrait un service externe de base TAC, souvent payant).
 - Un QR code doit contenir un IMEI valide pour être associé à un téléphone. Les autres QR codes (liens, numéros de série seuls) ne suffisent pas.
-- Aucun stockage cloud ni synchronisation, ni multi-utilisateur dans cette version.
+- En mode local, chaque appareil conserve son inventaire.
 - Le scanner nécessite l'autorisation de la caméra et HTTPS ; sinon la saisie manuelle reste disponible.
 - Stockage iOS : Safari peut supprimer les données locales dans certaines circonstances. Exportez régulièrement.
