@@ -68,22 +68,54 @@ function showLabel(phone, imei) {
   link.href = canvas.toDataURL('image/png');
   dialogOpen('label-dialog');
 }
+function localDay(date) {
+  return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
+}
 function renderSalesReport() {
-  const month = $('#report-month').value;
+  const mode = $('#report-mode').value;
+  const result = $('#report-result');
+  for (const label of $$('[data-period]')) label.hidden = !label.dataset.period.split(' ').includes(mode);
+  $('#report-day-label').textContent = mode === 'week' ? 'Date dans la semaine' : 'Date';
+  let start, end, caption = '';
+  if (mode === 'day' || mode === 'week') {
+    start = end = $('#report-day').value;
+    if (start && mode === 'week') {
+      const monday = new Date(start + 'T12:00:00');
+      monday.setDate(monday.getDate() - (monday.getDay()+6)%7);
+      const sunday = new Date(monday);
+      sunday.setDate(monday.getDate()+6);
+      start = localDay(monday);
+      end = localDay(sunday);
+      caption = 'Du ' + monday.toLocaleDateString('fr-CA') + ' au ' + sunday.toLocaleDateString('fr-CA') + ' · ';
+    }
+  } else if (mode === 'month') {
+    const month = $('#report-month').value;
+    if (month) { start = month + '-01'; end = month + '-31'; }
+  } else if (mode === 'custom') {
+    start = $('#report-start').value;
+    end = $('#report-end').value;
+  }
+  if (mode !== 'all' && (!start || !end || end < start)) {
+    result.textContent = start && end ? 'La fin doit être le même jour ou après le début.' : 'Choisis les dates de la période.';
+    return;
+  }
   const revenue = {CAD:0,DZD:0};
   const profit = {CAD:0,DZD:0};
   let count = 0;
   for (const phone of state.phones) {
     if (phone.status !== 'sold') continue;
-    const date = new Date(phone.soldAt);
-    const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0');
-    if (month && key !== month) continue;
+    if (mode !== 'all') {
+      const date = new Date(phone.soldAt);
+      if (!phone.soldAt || Number.isNaN(date.getTime())) continue;
+      const key = localDay(date);
+      if (key < start || key > end) continue;
+    }
     const t = trade(phone);
     revenue[t.sell] += Number(phone.salePrice || 0);
     profit[t.sell] += t.profit;
     count++;
   }
-  $('#report-result').textContent = count + (count === 1 ? ' vente' : ' ventes') + ' · Recettes ' + totals(revenue) + ' · Marge ' + totals(profit);
+  result.textContent = caption + count + (count === 1 ? ' vente' : ' ventes') + ' · Recettes ' + totals(revenue) + ' · Marge ' + totals(profit);
 }
 function renderDashboard() {
   renderSalesReport();
@@ -413,7 +445,11 @@ function wire() {
   $$('[data-close]').forEach(b=>b.addEventListener('click',()=>dialogClose(b.dataset.close)));
   $$('.modal').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)dialogClose(d.id)}));
   $('#search-input').addEventListener('input',e=>{state.query=e.target.value;renderInventory();});
-  $('#report-month').addEventListener('input', renderSalesReport);
+  const today = localDay(new Date());
+  for (const id of ['day','start','end']) $('#report-' + id).value = today;
+  $('#report-month').value = today.slice(0,7);
+  $('#report-controls').addEventListener('input', renderSalesReport);
+  $('#report-controls').addEventListener('change', renderSalesReport);
   $('#route-filter').addEventListener('change', e => { state.routeFilter=e.target.value; renderInventory(); });
   $('#brand-filter').addEventListener('change',e=>{state.brand=e.target.value;renderInventory();});
   $$('.filter-chip').forEach(b=>b.addEventListener('click',()=>{state.filter=b.dataset.filter;$$('.filter-chip').forEach(n=>n.classList.toggle('active',n===b));renderInventory();}));
