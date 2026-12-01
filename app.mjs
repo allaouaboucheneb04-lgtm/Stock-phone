@@ -1,3 +1,4 @@
+import qrcode from './vendor/qrcode.mjs';
 import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, trade, tradeError, routes, validatePhoneDraft } from './core.mjs';
 import { openPortal } from './portal.mjs';
 import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, invited, listData, commitChange, restoreData, login, logout as endSession, shared } from './store.mjs';
@@ -38,7 +39,54 @@ function updateRoute() {
   $('#form-rate').disabled = buy === sell;
   $('#form-rate').required = buy !== sell;
 }
+function showLabel(phone, imei) {
+  if (!isValidImei(imei)) return showToast('IMEI invalide.', true);
+  const qr = qrcode(0, 'M');
+  qr.addData(String(imei), 'Numeric');
+  qr.make();
+  const canvas = $('#label-preview');
+  const count = qr.getModuleCount();
+  const scale = 12;
+  canvas.width = (count + 8) * scale;
+  canvas.height = canvas.width + 70;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#111';
+  for (let y = 0; y < count; y++) {
+    for (let x = 0; x < count; x++) {
+      if (qr.isDark(y, x)) ctx.fillRect((x+4)*scale, (y+4)*scale, scale, scale);
+    }
+  }
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 20px sans-serif';
+  ctx.fillText(phoneLabel(phone), canvas.width/2, canvas.width + 15, canvas.width - 24);
+  ctx.font = '20px monospace';
+  ctx.fillText(imei, canvas.width/2, canvas.width + 47);
+  const link = $('#label-download');
+  link.download = 'IMEI-' + imei + '.png';
+  link.href = canvas.toDataURL('image/png');
+  dialogOpen('label-dialog');
+}
+function renderSalesReport() {
+  const month = $('#report-month').value;
+  const revenue = {CAD:0,DZD:0};
+  const profit = {CAD:0,DZD:0};
+  let count = 0;
+  for (const phone of state.phones) {
+    if (phone.status !== 'sold') continue;
+    const date = new Date(phone.soldAt);
+    const key = date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0');
+    if (month && key !== month) continue;
+    const t = trade(phone);
+    revenue[t.sell] += Number(phone.salePrice || 0);
+    profit[t.sell] += t.profit;
+    count++;
+  }
+  $('#report-result').textContent = count + (count === 1 ? ' vente' : ' ventes') + ' · Recettes ' + totals(revenue) + ' · Marge ' + totals(profit);
+}
 function renderDashboard() {
+  renderSalesReport();
   const summary=inventorySummary(state.phones);
   $('#stat-stock').textContent=summary.stock;
   $('#stat-reserved').textContent=summary.reserved;
@@ -58,7 +106,7 @@ function renderInventory() {
   brandNode.innerHTML='<option value="">Toutes les marques</option>'+brands.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('');
   if (brands.includes(oldBrand)) brandNode.value=oldBrand; else state.brand='';
   const query=state.query.trim().toLocaleLowerCase('fr');
-  const list=state.phones.filter(p => (state.filter==='all'||p.status===state.filter) && (!state.brand||p.brand===state.brand) && (!query||[p.imei,p.imei2,p.brand,p.model,p.capacity,p.color,p.serial,p.supplier,p.location].some(v=>String(v||'').toLocaleLowerCase('fr').includes(query))));
+  const list=state.phones.filter(p => (!state.routeFilter || (p.route || 'CA_CA') === state.routeFilter) && (state.filter==='all'||p.status===state.filter) && (!state.brand||p.brand===state.brand) && (!query||[p.imei,p.imei2,p.brand,p.model,p.capacity,p.color,p.serial,p.supplier,p.location].some(v=>String(v||'').toLocaleLowerCase('fr').includes(query))));
   $('#inventory-count').textContent=`${list.length} téléphone${list.length===1?'':'s'} trouvé${list.length===1?'':'s'}`;
   $('#inventory-list').innerHTML=list.length ? list.map(p=>`<button class="inventory-item" type="button" data-phone-id="${esc(p.id)}">${phoneAvatar(p)}<span class="inventory-info"><strong>${esc(phoneLabel(p))}</strong><small>IMEI : ${esc(p.imei)}${p.color?' · '+esc(p.color):''}</small></span><span class="status-badge ${esc(p.status)}">${esc(statusText(p.status))}</span><span class="inventory-price"><strong>${money(p.status==='sold' ? p.salePrice : p.listPrice,trade(p).sell)}</strong><small>${p.status==='sold'?'Vendu à':'Prix affiché'}</small></span><svg class="inventory-chevron"><use href="#i-chevron"/></svg></button>`).join('') : emptyHTML('Aucun résultat',state.phones.length ? 'Essaie un autre filtre ou une autre recherche.' : 'Ton stock est vide pour le moment.',!state.phones.length);
 }
@@ -155,6 +203,18 @@ function openDetail(phone) {
   const timeline=state.events.filter(e=>e.phoneId===phone.id).slice(0,5);
   $('#detail-content').innerHTML=`<div class="detail-hero"><span class="detail-image">${phone.photo && /^data:image\/(jpeg|jpg|png|webp);base64,/.test(phone.photo)?`<img alt="Téléphone" src="${phone.photo}">`:'<svg><use href="#i-phone"/></svg>'}</span><div><h3>${esc(phoneLabel(phone))}</h3><span class="status-badge ${esc(phone.status)}">${esc(statusText(phone.status))}</span><br><small>${esc(phone.color||'')} ${phone.condition?'· '+esc(phone.condition):''}</small></div></div><div class="detail-grid">${fields.map(([label,value])=>`<div class="detail-cell"><small>${label}</small><strong>${value}</strong></div>`).join('')}</div>${phone.notes?`<div class="detail-cell" style="margin-top:23px"><small>Notes</small><strong class="detail-notes">${esc(phone.notes)}</strong></div>`:''}${timeline.length?`<div class="detail-cell" style="margin-top:23px"><small>Derniers mouvements</small>${timeline.map(e=>`<p style="font-size:11px;margin:6px 0;color:#52646b">${esc(dateText(e.at))} · ${esc(e.summary||e.type)}</p>`).join('')}</div>`:''}`;
   $('#detail-actions').innerHTML=`<button type="button" class="btn btn-outline" data-detail-action="edit"><svg><use href="#i-edit"/></svg>Modifier</button>${phone.status==='stock'?'<button type="button" class="btn btn-outline" data-detail-action="reserve">Réserver</button>':''}${phone.status==='reserve'||phone.status==='sold'?'<button type="button" class="btn btn-outline" data-detail-action="return">Remettre en stock</button>':''}${phone.status!=='sold'?'<button type="button" class="btn btn-dark" data-detail-action="sell">Vendre</button>':''}<button type="button" class="btn btn-danger" data-detail-action="delete" title="Supprimer cette fiche"><svg><use href="#i-trash"/></svg></button>`;
+  const actions = document.createElement('div');
+  actions.className = 'label-actions';
+  for (const [index, imei] of [phone.imei, phone.imei2].entries()) {
+    if (!imei) continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-outline';
+    button.textContent = 'Créer le QR · IMEI ' + (index+1);
+    button.onclick = () => showLabel(phone, imei);
+    actions.append(button);
+  }
+  $('#detail-content .detail-hero').after(actions);
   dialogOpen('detail-dialog');
 }
 async function updateStatus(phone,newStatus,type,summary,extra={}) {
@@ -353,6 +413,8 @@ function wire() {
   $$('[data-close]').forEach(b=>b.addEventListener('click',()=>dialogClose(b.dataset.close)));
   $$('.modal').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)dialogClose(d.id)}));
   $('#search-input').addEventListener('input',e=>{state.query=e.target.value;renderInventory();});
+  $('#report-month').addEventListener('input', renderSalesReport);
+  $('#route-filter').addEventListener('change', e => { state.routeFilter=e.target.value; renderInventory(); });
   $('#brand-filter').addEventListener('change',e=>{state.brand=e.target.value;renderInventory();});
   $$('.filter-chip').forEach(b=>b.addEventListener('click',()=>{state.filter=b.dataset.filter;$$('.filter-chip').forEach(n=>n.classList.toggle('active',n===b));renderInventory();}));
   $('#event-filter').addEventListener('change',e=>{state.eventFilter=e.target.value;renderHistory();});
