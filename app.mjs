@@ -1,4 +1,4 @@
-import qrcode from './vendor/qrcode.mjs';
+import { openLabel } from './labels.mjs';
 import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, trade, tradeError, routes, validatePhoneDraft } from './core.mjs';
 import { openPortal } from './portal.mjs';
 import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, invited, listData, commitChange, restoreData, login, logout as endSession, shared } from './store.mjs';
@@ -38,35 +38,6 @@ function updateRoute() {
   $('#rate-field').hidden = buy === sell;
   $('#form-rate').disabled = buy === sell;
   $('#form-rate').required = buy !== sell;
-}
-function showLabel(phone, imei) {
-  if (!isValidImei(imei)) return showToast('IMEI invalide.', true);
-  const qr = qrcode(0, 'M');
-  qr.addData(String(imei), 'Numeric');
-  qr.make();
-  const canvas = $('#label-preview');
-  const count = qr.getModuleCount();
-  const scale = 12;
-  canvas.width = (count + 8) * scale;
-  canvas.height = canvas.width + 70;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = '#111';
-  for (let y = 0; y < count; y++) {
-    for (let x = 0; x < count; x++) {
-      if (qr.isDark(y, x)) ctx.fillRect((x+4)*scale, (y+4)*scale, scale, scale);
-    }
-  }
-  ctx.textAlign = 'center';
-  ctx.font = 'bold 20px sans-serif';
-  ctx.fillText(phoneLabel(phone), canvas.width/2, canvas.width + 15, canvas.width - 24);
-  ctx.font = '20px monospace';
-  ctx.fillText(imei, canvas.width/2, canvas.width + 47);
-  const link = $('#label-download');
-  link.download = 'IMEI-' + imei + '.png';
-  link.href = canvas.toDataURL('image/png');
-  dialogOpen('label-dialog');
 }
 function localDay(date) {
   return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
@@ -242,8 +213,8 @@ function openDetail(phone) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn btn-outline';
-    button.textContent = 'Créer le QR · IMEI ' + (index+1);
-    button.onclick = () => showLabel(phone, imei);
+    button.textContent = 'Code-barres / QR · IMEI ' + (index+1);
+    button.onclick = () => openLabel(imei, phoneLabel(phone));
     actions.append(button);
   }
   $('#detail-content .detail-hero').after(actions);
@@ -518,6 +489,7 @@ async function init() {
     logout.onclick=async()=>{ await endSession(); location.reload(); };
     $('#view-settings .page-heading').after(logout);
   }
+  for (const button of $$('[data-create-label]')) button.onclick=()=>openLabel();
   wire();setView('home');
   try{await reload();}catch(error){showToast(`Stockage indisponible : ${error.message}`,true);console.error(error);}
 

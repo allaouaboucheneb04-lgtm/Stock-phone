@@ -1,3 +1,4 @@
+import { openLabel } from './labels.mjs';
 import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs';
 import {money} from './core.mjs';
 
@@ -211,6 +212,7 @@ export async function openPortal(){
     panel.style.cssText='max-width:46rem;margin:2rem auto;padding:1.5rem';
     element('h1',access.name || (access.superAdmin?'Administration des magasins':'Inscription au magasin'),panel);
     element('p',access.email,panel);
+    if(access.superAdmin || access.role==='employee') button(panel,'Créer un code-barres',()=>openLabel());
     button(panel,'Se déconnecter',async()=>{await logout();location.reload();});
   }
   try{
