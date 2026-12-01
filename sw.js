@@ -1,5 +1,5 @@
-const CACHE_NAME = 'stock-imei-app-v12';
-const PRE_CACHE = ['./','./index.html','./styles.css','./app.mjs','./labels.mjs','./vendor/code128.js','./vendor/qrcode.mjs','./tac.mjs','./db.mjs','./store.mjs','./portal.mjs','./config.mjs','./core.mjs','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
+const CACHE_NAME = 'stock-imei-app-v13';
+const PRE_CACHE = ['./','./index.html','./styles.css','./app.mjs','./language.mjs','./labels.mjs','./vendor/code128.js','./vendor/qrcode.mjs','./tac.mjs','./db.mjs','./store.mjs','./portal.mjs','./config.mjs','./core.mjs','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRE_CACHE)).then(() => self.skipWaiting()));
 });

@@ -1,3 +1,4 @@
+import { t, locale, languagePicker } from './language.mjs';
 import { openLabel } from './labels.mjs';
 import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs';
 import {money} from './core.mjs';
@@ -35,9 +36,9 @@ function form(parent,submit,build){
 function shareLink(panel,title,url){
   const output=field(panel,title);
   output.readOnly=true;output.value=url;
-  if(navigator.share)button(panel,'Partager',async()=>{await navigator.share({title:'Stock Phone',url});});
-  button(panel,'Copier le lien',async()=>{
-    await navigator.clipboard.writeText(url);message(panel,'Lien copié.');
+  if(navigator.share)button(panel,t('Partager'),async()=>{await navigator.share({title:'Stock Phone',url});});
+  button(panel,t('Copier le lien'),async()=>{
+    await navigator.clipboard.writeText(url);message(panel,t('Lien copié.'));
   });
 }
 async function applicationForm(panel){
@@ -47,18 +48,18 @@ async function applicationForm(panel){
     const {application}=await callShop('myApplication',{});
     status.replaceChildren();editor.replaceChildren();
     if(application?.status==='pending'){
-      element('h2','Activation en attente',status);
-      element('p',application.name+' · '+(application.role==='admin'?'Le super admin doit approuver ton magasin.':'Le responsable du magasin doit approuver ton accès employé.'),status);
-      button(status,'Actualiser',refresh);
+      element('h2',t('Activation en attente'),status);
+      element('p',application.name+' · '+(application.role==='admin'?t('Le super admin doit approuver ton magasin.'):t('Le responsable du magasin doit approuver ton accès employé.')),status);
+      button(status,t('Actualiser'),refresh);
       return;
     }
-    if(application?.status==='rejected')element('p','Ta demande pour '+application.name+' a été refusée. Tu peux soumettre une nouvelle demande.',status);
-    if(application?.status==='approved')element('p','Vérifie ton accès ou dépose une nouvelle demande si ton rattachement a été retiré.',status);
+    if(application?.status==='rejected')element('p',t('Ta demande pour ')+application.name+t(' a été refusée. Tu peux soumettre une nouvelle demande.'),status);
+    if(application?.status==='approved')element('p',t('Vérifie ton accès ou dépose une nouvelle demande si ton rattachement a été retiré.'),status);
     const chosen=new URLSearchParams(location.search).get('magasin');
-    element('h2','Demander un accès',editor);
-    const picker=element('label','Type de compte',editor);picker.className='form-field';
+    element('h2',t('Demander un accès'),editor);
+    const picker=element('label',t('Type de compte'),editor);picker.className='form-field';
     const select=element('select','',picker);
-    for(const [value,label] of [['admin','Responsable d’un nouveau magasin'],['employee','Employé d’un magasin']]){
+    for(const [value,label] of [['admin',t('Responsable d’un nouveau magasin')],['employee',t('Employé d’un magasin')]]){
       element('option',label,select).value=value;
     }
     if(chosen) select.value='employee';
@@ -66,8 +67,8 @@ async function applicationForm(panel){
     function draw(){
       details.replaceChildren();
       const employee=select.value==='employee';
-      form(details,'Envoyer ma demande',f=>{
-        const input=field(f,employee?'Code fourni par le magasin':'Nom du magasin');
+      form(details,t('Envoyer ma demande'),f=>{
+        const input=field(f,employee?t('Code fourni par le magasin'):t('Nom du magasin'));
         input.maxLength=employee?20:120;
         if(employee && chosen)input.value=chosen;
         return async()=>{
@@ -87,28 +88,28 @@ async function approvals(panel){
   async function refresh(){
     const data=await callShop('reviewApplications',{});
     list.replaceChildren();
-    element('h2','Inscriptions à valider',list);
-    if(!data.applications.length)element('p','Aucune demande en attente.',list);
+    element('h2',t('Inscriptions à valider'),list);
+    if(!data.applications.length)element('p',t('Aucune demande en attente.'),list);
     for(const a of data.applications){
       const row=element('article','',list);
       element('strong',a.name,row);
-      element('p',a.email+' · '+(a.role==='admin'?'Responsable du magasin':'Employé'),row);
-      for(const [approve,label] of [[true,'Activer'],[false,'Refuser']]){
+      element('p',a.email+' · '+(a.role==='admin'?t('Responsable du magasin'):t('Employé')),row);
+      for(const [approve,label] of [[true,t('Activer')],[false,t('Refuser')]]){
         button(row,label,async()=>{
-          if(!confirm(label+' le compte de '+a.email+' pour '+a.name+' ?'))return;
+          if(!confirm(label+t(' le compte de ')+a.email+t(' pour ')+a.name+' ?'))return;
           await callShop('decideAccess',{uid:a.uid,approve});await refresh();
         });
       }
     }
   }
-  button(box,'Actualiser les demandes',refresh);
+  button(box,t('Actualiser les demandes'),refresh);
   try{await refresh();}catch(e){message(box,e.message);}
 }
 async function team(panel){
   if(access.superAdmin && !access.role){
-    element('h2','Créer mon magasin',panel);
-    form(panel,'Créer et ouvrir mon magasin',f=>{
-      const name=field(f,'Nom de mon magasin');
+    element('h2',t('Créer mon magasin'),panel);
+    form(panel,t('Créer et ouvrir mon magasin'),f=>{
+      const name=field(f,t('Nom de mon magasin'));
       name.maxLength=120;
       return async()=>{
         await callShop('createOwnStore',{name:name.value.trim()});
@@ -118,74 +119,74 @@ async function team(panel){
   }
   const reviews=element('section','',panel);
   if(access.role==='admin'){
-    element('h2','Inscription des employés',panel);
-    element('p','Code magasin · '+access.shop,panel);
+    element('h2',t('Inscription des employés'),panel);
+    element('p',t('Code magasin · ')+access.shop,panel);
     const url=new URL(location.pathname,location.origin);
     url.searchParams.set('magasin',access.shop);
-    shareLink(panel,'Lien d’inscription employé',url.href);
+    shareLink(panel,t('Lien d’inscription employé'),url.href);
   }
   const listing=element('section','',panel);
   async function refresh(){
     const invites=await invitations();
     const members=access.role==='admin'?await roster():[];
     listing.replaceChildren();
-    element('h3','Invitations',listing);
-    if(!invites.length)element('p','Aucune invitation.',listing);
+    element('h3',t('Invitations'),listing);
+    if(!invites.length)element('p',t('Aucune invitation.'),listing);
     for(const i of invites){
-      const status=i.status==='accepted'?'Acceptée':i.status==='submitted'?'Inscription à valider':i.status==='rejected'?'Refusée':i.status==='cancelled'?'Annulée':i.expires<Date.now()?'Expirée':'En attente';
+      const status=i.status==='accepted'?t('Acceptée'):i.status==='submitted'?t('Inscription à valider'):i.status==='rejected'?t('Refusée'):i.status==='cancelled'?t('Annulée'):i.expires<Date.now()?t('Expirée'):t('En attente');
       const row=element('p',(i.name?i.name+' · ':'')+i.email+' · '+status,listing);
-      if(status==='En attente'){
-        button(row,'Copier l’invitation',async()=>{
+      if(status===t('En attente')){
+        button(row,t('Copier l’invitation'),async()=>{
           const link=new URL(location.pathname,location.origin);
           link.hash='invitation='+i.id;
           await navigator.clipboard.writeText(link.href);
-          message(listing,'Lien copié.');
+          message(listing,t('Lien copié.'));
         });
       }
-      if(status==='En attente')button(row,'Annuler',async()=>{await cancelInvitation(i.id);await refresh();});
+      if(status===t('En attente'))button(row,t('Annuler'),async()=>{await cancelInvitation(i.id);await refresh();});
     }
     if(access.role==='admin'){
-      element('h3','Équipe',listing);
+      element('h3',t('Équipe'),listing);
       for(const m of members){
-        const row=element('p',m.email+' · '+(m.role==='admin'?'Administrateur':'Employé'),listing);
-        if(m.role==='employee')button(row,'Retirer',async()=>{
-          if(confirm('Retirer l’accès de '+m.email+' ?')){await removeEmployee(m.uid);await refresh();}
+        const row=element('p',m.email+' · '+(m.role==='admin'?t('Administrateur'):t('Employé')),listing);
+        if(m.role==='employee')button(row,t('Retirer'),async()=>{
+          if(confirm(t('Retirer l’accès de ')+m.email+' ?')){await removeEmployee(m.uid);await refresh();}
         });
       }
     }
   }
   function invite(role,title){
     element('h2',title,panel);
-    form(panel,'Créer le lien d’invitation',f=>{
-      const name=role==='admin'?field(f,'Nom du magasin'):null;
-      const email=field(f,'Courriel','email');
+    form(panel,t('Créer le lien d’invitation'),f=>{
+      const name=role==='admin'?field(f,t('Nom du magasin')):null;
+      const email=field(f,t('Courriel'),'email');
       return async()=>{
         const result=await callShop('inviteMember',{email:email.value,name:name?.value || '',role});
-        f.reset();message(panel,'Lien prêt à partager.');
-        if(result.url)shareLink(panel,'Lien de l’invitation',result.url);await refresh();
+        f.reset();message(panel,t('Lien prêt à partager.'));
+        if(result.url)shareLink(panel,t('Lien de l’invitation'),result.url);await refresh();
       };
     });
   }
-  if(access.superAdmin) invite('admin','Inviter un magasin');
-  if(access.role==='admin') invite('employee','Inviter un employé');
+  if(access.superAdmin) invite('admin',t('Inviter un magasin'));
+  if(access.role==='admin') invite('employee',t('Inviter un employé'));
   panel.append(listing);await Promise.all([approvals(reviews),refresh()]);
 }
 async function employee(panel){
-  element('h2','Enregistrer une vente',panel);
+  element('h2',t('Enregistrer une vente'),panel);
   const sale=element('section','',panel);
   const confirmSale=element('section','',panel);
   const report=element('section','',panel);
   async function receipts(){
     const {receipts:rows}=await callShop('staffDesk',{action:'receipts'});
-    report.replaceChildren();element('h2','Ma recette',report);
+    report.replaceChildren();element('h2',t('Ma recette'),report);
     const totals={};
     rows.sort((a,b)=>b.at.localeCompare(a.at));
     for(const r of rows)totals[r.currency]=(totals[r.currency] || 0)+Math.round(r.amount*100);
-    element('strong',Object.entries(totals).map(([c,v])=>money(v/100,c)).join(' · ') || 'Aucune vente.',report);
-    for(const r of rows)element('p',new Date(r.at).toLocaleDateString('fr-CA')+' · '+r.model+' · '+money(r.amount,r.currency),report);
+    element('strong',Object.entries(totals).map(([c,v])=>money(v/100,c)).join(' · ') || t('Aucune vente.'),report);
+    for(const r of rows)element('p',new Date(r.at).toLocaleDateString(locale)+' · '+r.model+' · '+money(r.amount,r.currency),report);
   }
-  form(sale,'Rechercher le téléphone',f=>{
-    const imei=field(f,'IMEI du téléphone');imei.inputMode='numeric';imei.pattern='[0-9]{15}';
+  form(sale,t('Rechercher le téléphone'),f=>{
+    const imei=field(f,t('IMEI du téléphone'));imei.inputMode='numeric';imei.pattern='[0-9]{15}';
     imei.oninput=()=>confirmSale.replaceChildren();
     return async()=>{
       const code=imei.value;
@@ -193,11 +194,11 @@ async function employee(panel){
       const phone=await callShop('staffDesk',{action:'lookup',imei:code});
       if(imei.value!==code)return;
       element('h3',phone.model,confirmSale);
-      form(confirmSale,'Confirmer la vente',g=>{
-        const amount=field(g,'Montant encaissé ('+phone.currency+')','number');amount.min='0.01';amount.step='0.01';
+      form(confirmSale,t('Confirmer la vente'),g=>{
+        const amount=field(g,t('Montant encaissé (')+phone.currency+')','number');amount.min='0.01';amount.step='0.01';
         return async()=>{
           await callShop('staffDesk',{action:'sell',imei:code,amount:Number(amount.value),currency:phone.currency});
-          confirmSale.replaceChildren();f.reset();message(sale,'Vente enregistrée.');await receipts();
+          confirmSale.replaceChildren();f.reset();message(sale,t('Vente enregistrée.'));await receipts();
         };
       });
     };
@@ -209,11 +210,12 @@ export async function openPortal(){
   const parent=admin?document.querySelector('#view-settings'):document.body;
   const panel=element('section','',parent);panel.className='panel settings-panel';
   if(!admin){
+    panel.append(languagePicker());
     panel.style.cssText='max-width:46rem;margin:2rem auto;padding:1.5rem';
-    element('h1',access.name || (access.superAdmin?'Administration des magasins':'Inscription au magasin'),panel);
+    element('h1',access.name || (access.superAdmin?t('Administration des magasins'):t('Inscription au magasin')),panel);
     element('p',access.email,panel);
-    if(access.superAdmin || access.role==='employee') button(panel,'Créer un code-barres',()=>openLabel());
-    button(panel,'Se déconnecter',async()=>{await logout();location.reload();});
+    if(access.superAdmin || access.role==='employee') button(panel,t('Créer un code-barres'),()=>openLabel());
+    button(panel,t('Se déconnecter'),async()=>{await logout();location.reload();});
   }
   try{
     if(admin || access.superAdmin)team(panel).catch(error=>message(panel,error.message));

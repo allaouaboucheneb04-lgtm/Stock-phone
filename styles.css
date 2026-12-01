@@ -17,3 +17,11 @@
 #report-controls input {max-width:100%;min-height:40px;padding:6px;border:1px solid #bbc8cc;border-radius:8px}
 
 #label-actions{display:flex;gap:8px;flex-wrap:wrap}#label-actions[hidden],#label-preview[hidden]{display:none}.welcome-actions{flex-wrap:wrap}
+
+.language-picker{min-height:38px;padding:4px 8px;border:1px solid #cbd7da;border-radius:8px;background:white;color:#173039;font:inherit}
+html[dir=rtl] body{font-family:Tahoma,Arial,sans-serif;letter-spacing:normal}
+[dir=rtl] :is(.eyebrow,.section-label,.sidebar-caption,.btn,.nav-item){letter-spacing:normal}
+[dir=rtl] :is(.quick-action,.recent-item,.inventory-item,.nav-item,.detail-cell){text-align:start}
+[dir=rtl] .welcome-art{right:auto;left:3%}
+[dir=rtl] :is(.chevron,.inventory-chevron){transform:scaleX(-1)}
+input[inputmode=numeric],input[type=email],input[type=number],.detail-imei,.brand-name{direction:ltr;unicode-bidi:isolate}

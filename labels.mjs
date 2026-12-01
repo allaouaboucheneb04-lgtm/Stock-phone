@@ -1,3 +1,4 @@
+import { t } from './language.mjs';
 import qrcode from './vendor/qrcode.mjs';
 import { isValidImei, normalizeImei } from './core.mjs';
 
@@ -47,7 +48,7 @@ export function openLabel(imei='', model='') {
     const code=normalizeImei(input.value);
     const valid=isValidImei(code);
     actions.hidden=canvas.hidden=!valid;
-    status.textContent=code && !valid ? 'Vérifie les 15 chiffres de l’IMEI.' : '';
+    status.textContent=code && !valid ? t('Vérifie les 15 chiffres de l’IMEI.') : '';
     if (!valid) return;
     const ctx=canvas.getContext('2d');
     ctx.fillStyle='white';ctx.fillRect(0,0,800,400);
@@ -82,16 +83,16 @@ export function openLabel(imei='', model='') {
     try {
       if(!navigator.canShare?.({files:[file]})) {
         el('label-pdf').click();
-        status.textContent='Joins le PDF téléchargé à ton courriel.';
+        status.textContent=t('Joins le PDF téléchargé à ton courriel.');
         return;
       }
-      await navigator.share({files:[file],title:'Étiquette IMEI'});
-    } catch(e) {if(e.name!=='AbortError')status.textContent='Télécharge le PDF pour le joindre au courriel.';}
+      await navigator.share({files:[file],title:t('Étiquette IMEI')});
+    } catch(e) {if(e.name!=='AbortError')status.textContent=t('Télécharge le PDF pour le joindre au courriel.');}
   };
   el('label-print').onclick=()=>{
     const win=window.open('','_blank');
-    if(!win){status.textContent='Télécharge le PDF et imprime-le à taille réelle.';return;}
-    win.document.write('<!doctype html><title>Étiquette IMEI</title><style>@page{size:50mm 25mm;margin:0}*{margin:0}img{display:block;width:50mm;height:25mm}</style><body></body>');
+    if(!win){status.textContent=t('Télécharge le PDF et imprime-le à taille réelle.');return;}
+    win.document.write(`<!doctype html><title>${t("Étiquette IMEI")}</title><style>@page{size:50mm 25mm;margin:0}*{margin:0}img{display:block;width:50mm;height:25mm}</style><body></body>`);
     win.document.close();
     const img=win.document.createElement('img');
     img.onload=()=>{win.focus();win.print();};

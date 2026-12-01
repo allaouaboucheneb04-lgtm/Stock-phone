@@ -1,3 +1,4 @@
+import { t } from './language.mjs';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -42,12 +43,12 @@ async function authorize(signIn) {
     access.superAdmin=superDoc.data()?.active===true;
     access.email=auth.currentUser.email;
     access.uid=uid;
-    if(access.shop) access.name=(await sdk.getDocFromServer(sdk.doc(db,'stores',access.shop))).data()?.name || 'Magasin';
+    if(access.shop) access.name=(await sdk.getDocFromServer(sdk.doc(db,'stores',access.shop))).data()?.name || t('Magasin');
   } catch (error) {
-    if (error.code === 'auth/unauthorized-domain') throw Error('Ajoutez le domaine du site aux domaines autorisés de Firebase Authentication.');
-    if (error.code === 'auth/popup-blocked') throw Error('Ouvrez Stock Phone dans Safari et autorisez la fenêtre Google.');
-    if (error.code === 'permission-denied') throw Error('Accès refusé. Vérifiez les règles et le compte administrateur du magasin.');
-    if (['auth/invalid-credential','auth/user-not-found','auth/wrong-password'].includes(error.code)) throw Error('Courriel ou mot de passe incorrect.');
+    if (error.code === 'auth/unauthorized-domain') throw Error(t('Ajoutez le domaine du site aux domaines autorisés de Firebase Authentication.'));
+    if (error.code === 'auth/popup-blocked') throw Error(t('Ouvrez Stock Phone dans Safari et autorisez la fenêtre Google.'));
+    if (error.code === 'permission-denied') throw Error(t('Accès refusé. Vérifiez les règles et le compte administrateur du magasin.'));
+    if (['auth/invalid-credential','auth/user-not-found','auth/wrong-password'].includes(error.code)) throw Error(t('Courriel ou mot de passe incorrect.'));
     throw error;
   }
 }
@@ -106,18 +107,18 @@ export async function callShop(action,data){
     return {url:url.href};
   }
   if(action==='acceptInvite'||action==='requestAccess'){
-    if(!auth.currentUser.emailVerified)throw Error('Confirme ton courriel puis reconnecte-toi.');
+    if(!auth.currentUser.emailVerified)throw Error(t('Confirme ton courriel puis reconnecte-toi.'));
     const batch=sdk.writeBatch(db);
     let role=data.role,shop=data.shop,name=data.name;
     if(action==='acceptInvite'){
       const record=ref('invitations',data.id),i=await value(record);
-      if(!i || i.email!==email.toLowerCase())throw Error('Utilise le compte invité.');
+      if(!i || i.email!==email.toLowerCase())throw Error(t('Utilise le compte invité.'));
       if(i.uid===uid && ['submitted','accepted'].includes(i.status))return;
-      if(i.status!=='pending'||i.expires<Date.now())throw Error('Invitation indisponible.');
+      if(i.status!=='pending'||i.expires<Date.now())throw Error(t('Invitation indisponible.'));
       ({role,shop,name}=i);batch.update(record,{status:'submitted',uid});
     }else if(role==='admin')shop=autoId('stores');
     if(role==='employee')name=(await value(ref('stores',shop)))?.name;
-    if(!name?.trim())throw Error('Vérifie le magasin.');
+    if(!name?.trim())throw Error(t('Vérifie le magasin.'));
     batch.set(app,{uid,email,role,shop,name,status:'pending',inviteId:data.id||null});
     await batch.commit();return;
   }
@@ -132,7 +133,7 @@ export async function callShop(action,data){
   if(action==='decideAccess'){
     await sdk.runTransaction(db,async tx=>{
       const record=ref('applications',data.uid),a=(await tx.get(record)).data();
-      if(a?.status!=='pending')throw Error('Demande déjà traitée.');
+      if(a?.status!=='pending')throw Error(t('Demande déjà traitée.'));
       if(data.approve){
         if(a.role==='admin')tx.set(ref('stores',a.shop),{name:a.name});
         tx.set(ref('members',a.uid),{role:a.role,shop:a.shop,email:a.email});
@@ -142,7 +143,7 @@ export async function callShop(action,data){
     });return;
   }
   if(action==='staffDesk')return staffDesk(data,uid);
-  throw Error('Opération inconnue.');
+  throw Error(t('Opération inconnue.'));
 }
 function catalog(p){
   return {model:p.brand+' '+p.model,imeis:[p.imei,p.imei2].filter(Boolean),currency:p.route?.endsWith('_DZ')?'DZD':'CAD',status:p.status};
@@ -154,9 +155,9 @@ async function staffDesk(data,uid){
   if(data.action==='receipts')return {receipts:await rows(sales,sdk.where('sellerUid','==',uid))};
   const devices=await rows(group(current.dataset,'catalog'),sdk.where('imeis','array-contains',data.imei));
   const phone=devices[0];
-  if(!phone || !['stock','reserve'].includes(phone.status))throw Error('Appareil indisponible.');
+  if(!phone || !['stock','reserve'].includes(phone.status))throw Error(t('Appareil indisponible.'));
   if(data.action==='lookup')return phone;
-  if(data.currency!==phone.currency || !(data.amount>0))throw Error('Vérifie le montant et la devise.');
+  if(data.currency!==phone.currency || !(data.amount>0))throw Error(t('Vérifie le montant et la devise.'));
   const at=new Date().toISOString(),device=sdk.doc(group(current.dataset,'catalog'),phone.id);
   await change(current,current.dataset,tx=>{
     tx.update(device,{status:'sold'});
@@ -179,7 +180,7 @@ const meta = () => sdk.doc(db,'stores',access.shop,'shop','inventory');
 const group = (dataset, name) => sdk.collection(meta(),'datasets',dataset,name);
 const getVersion = snap => snap.exists() ? snap.data() : {dataset:'initial', revision:0};
 const same = (a,b) => a && a.dataset === b.dataset && a.revision === b.revision;
-const conflict = () => Error('Stock modifié ailleurs. Actualisez la page avant de réessayer.');
+const conflict = () => Error(t('Stock modifié ailleurs. Actualisez la page avant de réessayer.'));
 export async function listData() {
   for (let attempt=0; attempt<3; attempt++) {
     const current = getVersion(await sdk.getDocFromServer(meta()));
@@ -202,7 +203,7 @@ export async function listData() {
   throw conflict();
 }
 async function change(expected, dataset, write,lastSale=null) {
-  if (!expected) throw Error('Rechargez le stock avant la modification.');
+  if (!expected) throw Error(t('Rechargez le stock avant la modification.'));
   await sdk.runTransaction(db, async tx=>{
     if (!same(expected,getVersion(await tx.get(meta())))) throw conflict();
     await write(tx);
@@ -228,7 +229,7 @@ export async function commitChange(phone,event,remove=false) {
 }
 export async function restoreData(phones,events) {
   const expected=version;
-  if (!expected) throw Error('Rechargez le stock avant la restauration.');
+  if (!expected) throw Error(t('Rechargez le stock avant la restauration.'));
   const dataset=crypto.randomUUID();
   // Préparer la restauration à part puis basculer tout le magasin en une transaction.
   for (const [name,records] of [['phones',phones],['events',events]]) {
