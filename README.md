@@ -18,18 +18,7 @@ Application Web Progressive (PWA), entièrement en français, adaptée à l'iPho
 
 Le premier accès exige un choix de compte. Une session Firebase locale conserve ensuite la connexion jusqu’à la déconnexion ou à l’effacement des données du navigateur. À chaque ouverture le serveur vérifie le rôle. Un nouvel utilisateur Google ou un compte courriel vérifié peut demander l’ouverture d’un magasin. Un employé utilise le lien d’inscription ou le code fourni dans les paramètres du magasin. Les demandes apparaissent dans **Inscriptions à valider**. Seul le super admin peut activer un magasin. Seul l’admin de son magasin peut activer un employé. L’acceptation d’une invitation crée aussi une demande. La page en attente s’ouvre automatiquement sur le magasin lors de l’activation si elle reste ouverte.
 
-Les invitations peuvent être partagées depuis l’application même sans fournisseur SMTP. L’expédition automatique par courriel utilise l’extension Trigger Email. Les comptes existants gardent leur rattachement.
-
-### Configuration du projet stock-phone-8179e
-
-1. Activer le fournisseur Adresse e-mail / Mot de passe et créer le premier compte dans Firebase Authentication. Ajouter le domaine du site aux domaines autorisés d’Authentication si nécessaire.
-2. Dans Firestore (base par défaut), créer le document `superAdmins/UID_DU_COMPTE` avec le champ booléen `active` égal à true. Remplacer UID_DU_COMPTE par l’identifiant Firebase Authentication du propriétaire.
-3. Si la précédente version partagée a déjà reçu des données sous shop/inventory, exporter son JSON avant de publier les nouvelles règles. L’ancien compte admins/UID ne confère aucun rôle global. Après la création du magasin, son responsable peut restaurer la sauvegarde depuis ses paramètres. Exporter également tout stock local encore utilisé.
-4. Configurer dans le projet l’extension Firebase **Trigger Email from Firestore** (firebase/firestore-send-email) avec la collection `mail`, un expéditeur et un serveur SMTP autorisé. Seuls les services serveur écrivent dans cette collection. Consulter le champ delivery des documents mail dans la console pour diagnostiquer un échec d’envoi.
-5. Installer les dépendances du dossier functions avec npm install, puis depuis la racine déployer avec `firebase deploy --only functions,firestore:rules --project stock-phone-8179e`. Renseigner le paramètre SHOP_SITE_URL avec l’adresse HTTPS réelle du site incluant le chemin du projet (par exemple /Stock-phone/). Le déploiement des fonctions et de l’extension nécessite un projet facturable.
-6. Publier la branche du site, se connecter avec le super administrateur et envoyer une invitation. Le destinataire ouvre le lien sous sept jours, crée son compte, vérifie son courriel, puis se connecte depuis le lien initial. Un compte existant peut utiliser le même lien avec son adresse vérifiée.
-
-Tester avec deux magasins et deux comptes employés distincts avant la mise en service. Vérifier le refus d’accès aux données de l’autre magasin, les ventes simultanées du même IMEI, la désactivation d’un employé, la remise en stock et les totaux personnels CAD/DZD.
+Les liens sont partageables depuis le magasin. Les inscriptions, validations et ventes utilisent Firestore directement. Sur Spark, activer Authentication et Firestore, publier firestore.rules puis créer le document superAdmins/UID du propriétaire avec active égal à true. Le super admin peut ensuite créer son propre magasin ou inviter un responsable. Les quotas du forfait Spark s’appliquent.
 
 ## Installer sur iPhone
 

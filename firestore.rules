@@ -1,32 +1,54 @@
 rules_version = '2';
 service cloud.firestore {
  match /databases/{database}/documents {
-  function signed() { return request.auth != null; }
-  function superUser() {
-    return signed() && exists(/databases/$(database)/documents/superAdmins/$(request.auth.uid))
-      && get(/databases/$(database)/documents/superAdmins/$(request.auth.uid)).data.active == true;
+  function signed(){return request.auth!=null;}
+  function uid(){return request.auth.uid;}
+  function superUser(){return signed() && exists(/databases/$(database)/documents/superAdmins/$(uid())) && get(/databases/$(database)/documents/superAdmins/$(uid())).data.active==true;}
+  function role(shop,r){return signed() && exists(/databases/$(database)/documents/members/$(uid())) && get(/databases/$(database)/documents/members/$(uid())).data.role==r && get(/databases/$(database)/documents/members/$(uid())).data.shop==shop;}
+  function reviews(a){return (a.role=='admin' && superUser()) || (a.role=='employee' && role(a.shop,'admin'));}
+  match /superAdmins/{id}{allow get: if signed() && uid()==id;}
+  match /members/{id}{
+    allow get: if signed() && uid()==id;
+    allow list: if role(resource.data.shop,'admin');
+    allow delete: if resource.data.role=='employee' && role(resource.data.shop,'admin');
+    allow create: if (superUser() && uid()==id && request.resource.data.role=='admin') ||
+      (reviews(request.resource.data) && uid()!=id &&
+       get(/databases/$(database)/documents/applications/$(id)).data.status=='pending' &&
+       getAfter(/databases/$(database)/documents/applications/$(id)).data.status=='approved' &&
+       request.resource.data=={'shop':getAfter(/databases/$(database)/documents/applications/$(id)).data.shop,'role':getAfter(/databases/$(database)/documents/applications/$(id)).data.role,'email':getAfter(/databases/$(database)/documents/applications/$(id)).data.email});
   }
-  function admin(shop) {
-    let m = get(/databases/$(database)/documents/members/$(request.auth.uid)).data;
-    return m.shop == shop && m.role == 'admin';
+  match /applications/{id}{
+    function submits(){let a=request.resource.data;return signed() && uid()==id && request.auth.token.email_verified && a.uid==id && a.email==request.auth.token.email && a.role in ['admin','employee'] && a.status=='pending' && a.shop.matches('^[a-zA-Z0-9]{20}$') && a.name is string && a.name.size()>0 && a.name.size()<=120 && !exists(/databases/$(database)/documents/members/$(id)) && (a.role!='admin' || !exists(/databases/$(database)/documents/stores/$(a.shop)));}
+    allow get: if signed() && (uid()==id || reviews(resource.data));
+    allow list: if reviews(resource.data);
+    allow create: if submits();
+    allow update: if (resource.data.status!='pending' && submits()) || (uid()!=id && reviews(resource.data) && resource.data.status=='pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) && request.resource.data.status in ['approved','rejected']);
   }
-  match /superAdmins/{uid} { allow get: if signed() && request.auth.uid == uid; }
-  match /members/{uid} {
-    allow get: if signed() && request.auth.uid == uid;
-    allow list: if signed() && admin(resource.data.shop);
-    allow delete: if signed() && resource.data.role == 'employee' && admin(resource.data.shop);
+  match /invitations/{id}{
+    function recipient(){return signed() && request.auth.token.email_verified && request.auth.token.email.lower()==resource.data.email;}
+    allow get: if recipient() || reviews(resource.data);
+    allow list: if superUser() || role(resource.data.shop,'admin');
+    allow create: if reviews(request.resource.data) && request.resource.data.status=='pending';
+    allow update: if (reviews(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) && request.resource.data.status in ['cancelled','accepted','rejected']) ||
+      (recipient() && resource.data.status=='pending' && resource.data.expires>request.time.toMillis() && request.resource.data.status=='submitted' && request.resource.data.uid==uid() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','uid']));
   }
-  match /invitations/{id} {
-    allow update: if (superUser() || (signed() && admin(resource.data.shop))) && resource.data.status == 'pending' && request.resource.data.status == 'cancelled' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
-    allow read: if superUser() || (signed() && admin(resource.data.shop));
-  }
-  match /stores/{shop} {
-    allow get: if superUser() || (signed() && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.shop == shop);
-    allow list: if superUser();
-    match /shop/inventory {
-      allow get,create,update: if signed() && admin(shop);
-      match /datasets/{dataset}/{kind}/{id} {
-        allow read,write: if signed() && admin(shop) && kind in ['phones','events'];
+  match /stores/{shop}{
+    allow get: if signed();
+    allow list,create: if superUser();
+    match /shop/inventory{
+      function employee(){return role(shop,'employee');}
+      allow get: if employee() || role(shop,'admin');
+      allow create,update: if role(shop,'admin');
+      allow update: if employee() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revision','lastSale']) && request.resource.data.revision==resource.data.revision+1 && !exists(/databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(resource.data.dataset)/sales/$(request.resource.data.lastSale)) && getAfter(/databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(resource.data.dataset)/sales/$(request.resource.data.lastSale)).data.sellerUid==uid();
+      match /datasets/{dataset}/{kind}/{id}{
+        function active(){return get(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.dataset==dataset;}
+        function device(){return /databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(dataset)/catalog/$(id);}
+        function sale(){return /databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(dataset)/sales/$(id);}
+        function selling(){return employee() && active() && get(device()).data.status in ['stock','reserve'] && getAfter(device()).data.status=='sold' && !exists(sale()) && getAfter(sale()).data.sellerUid==uid() && getAfter(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.revision==get(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.revision+1;}
+        allow read,write: if role(shop,'admin') && kind in ['phones','events','catalog','sales'];
+        allow read: if employee() && active() && (kind=='catalog' || (kind=='sales' && resource.data.sellerUid==uid()));
+        allow update: if kind=='catalog' && selling() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+        allow create: if kind=='sales' && selling() && request.resource.data.keys().hasOnly(['sellerUid','model','currency','at','amount']) && request.resource.data.amount is number && request.resource.data.amount>0 && request.resource.data.amount<=10000000000 && request.resource.data.currency==get(device()).data.currency && request.resource.data.model==get(device()).data.model && request.resource.data.at is string;
       }
     }
   }

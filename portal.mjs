@@ -34,6 +34,7 @@ function form(parent,submit,build){
 function shareLink(panel,title,url){
   const output=field(panel,title);
   output.readOnly=true;output.value=url;
+  if(navigator.share)button(panel,'Partager',async()=>{await navigator.share({title:'Stock Phone',url});});
   button(panel,'Copier le lien',async()=>{
     await navigator.clipboard.writeText(url);message(panel,'Lien copié.');
   });
@@ -154,12 +155,12 @@ async function team(panel){
   }
   function invite(role,title){
     element('h2',title,panel);
-    form(panel,'Envoyer l’invitation',f=>{
+    form(panel,'Créer le lien d’invitation',f=>{
       const name=role==='admin'?field(f,'Nom du magasin'):null;
       const email=field(f,'Courriel','email');
       return async()=>{
         const result=await callShop('inviteMember',{email:email.value,name:name?.value || '',role});
-        f.reset();message(panel,'Invitation créée. Tu peux aussi partager le lien directement.');
+        f.reset();message(panel,'Lien prêt à partager.');
         if(result.url)shareLink(panel,'Lien de l’invitation',result.url);await refresh();
       };
     });
