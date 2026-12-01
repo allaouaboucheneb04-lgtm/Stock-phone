@@ -1,6 +1,6 @@
 import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, trade, tradeError, routes, validatePhoneDraft } from './core.mjs';
 import { openPortal } from './portal.mjs';
-import { register, verifyAccount, invited, listData, commitChange, restoreData, login, logout as endSession, shared } from './store.mjs';
+import { connect, loginGoogle, register, verifyAccount, invited, listData, commitChange, restoreData, login, logout as endSession, shared } from './store.mjs';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -385,17 +385,23 @@ async function init() {
         };
       }
     }
-    await new Promise(resolve=>$('#login-form').addEventListener('submit', async e=>{
-      e.preventDefault();
-      const button=e.currentTarget.querySelector('button');
-      button.disabled=true;
-      try {
-        await login($('#login-email').value,$('#login-password').value);
-        $('#login-password').value='';
-        resolve();
-      } catch(error) { $('#login-error').textContent=error.message; }
-      finally { button.disabled=false; }
-    }));
+    await new Promise(resolve=>{
+      const form=$('#login-form');
+      const google=document.createElement('button');
+      google.type='button';google.className='btn btn-outline';
+      google.textContent='Continuer avec Google';google.disabled=true;
+      form.append(google);
+      connect().then(()=>{google.disabled=false;}).catch(e=>{$('#login-error').textContent=e.message;});
+      async function attempt(signIn){
+        const buttons=[...form.querySelectorAll('button')];
+        buttons.forEach(b=>b.disabled=true);
+        try{await signIn();$('#login-password').value='';resolve();}
+        catch(e){$('#login-error').textContent=e.message;}
+        finally{buttons.forEach(b=>b.disabled=false);}
+      }
+      google.onclick=()=>attempt(loginGoogle);
+      form.onsubmit=e=>{e.preventDefault();attempt(()=>login($('#login-email').value,$('#login-password').value));};
+    });
     dialogClose('login');
     if(!await openPortal())return;
     $('.app-shell').style.removeProperty('display');

@@ -6,7 +6,7 @@ let rpc;
 const invitation = new URLSearchParams(location.hash.slice(1)).get('invitation');
 export const invited = Boolean(invitation);
 let sdk, authSdk, db, auth, version;
-async function connect() {
+export async function connect() {
   if (db) return;
   const base = 'https://www.gstatic.com/firebasejs/10.14.1/';
   const [appSdk, authentication, firestore, functions] = await Promise.all([
@@ -22,8 +22,14 @@ async function connect() {
 }
 export async function login(email, password) {
   await connect();
+  return authorize(() => authSdk.signInWithEmailAndPassword(auth,email,password));
+}
+export function loginGoogle() {
+  return authorize(() => authSdk.signInWithPopup(auth,new authSdk.GoogleAuthProvider()));
+}
+async function authorize(signIn) {
   try {
-    await authSdk.signInWithEmailAndPassword(auth, email, password);
+    await signIn();
     if(invited) {
       await rpc('acceptInvite')({id:invitation});
       history.replaceState(null,'',location.pathname+location.search);
@@ -36,6 +42,8 @@ export async function login(email, password) {
     if(access.shop) access.name=(await sdk.getDocFromServer(sdk.doc(db,'stores',access.shop))).data()?.name || 'Magasin';
   } catch (error) {
     await authSdk.signOut(auth);
+    if (error.code === 'auth/unauthorized-domain') throw Error('Ajoutez le domaine du site aux domaines autorisés de Firebase Authentication.');
+    if (error.code === 'auth/popup-blocked') throw Error('Ouvrez Stock Phone dans Safari et autorisez la fenêtre Google.');
     if (error.code === 'permission-denied') throw Error('Accès refusé. Vérifiez les règles et le compte administrateur du magasin.');
     if (['auth/invalid-credential','auth/user-not-found','auth/wrong-password'].includes(error.code)) throw Error('Courriel ou mot de passe incorrect.');
     throw error;
