@@ -11,7 +11,17 @@ Application Web Progressive (PWA), entièrement en français, adaptée à l'iPho
 - États : **En stock**, **Réservé**, **Vendu** ; entrée et vente enregistrées dans un historique.
 - Recherche par IMEI, IMEI 2, modèle, série, marque, etc. ; filtres et statistiques.
 - Export JSON intégral (y compris les photos), restauration JSON et export CSV compatible Excel.
-- Stockage **local sur l'appareil** via IndexedDB, sans serveur ni abonnement. Pas de compte partagé ni de synchronisation entre appareils dans cette version.
+- Stockage local IndexedDB ou magasin partagé Supabase avec accès administrateur.
+- Achat et vente au Canada, achat et vente en Algérie ou achat au Canada avec revente en Algérie. La fiche conserve le taux saisi en DZD pour 1 CAD. La commission est un pourcentage du prix d’achat converti. Les frais d’envoi sont un montant par téléphone en devise de vente. Les totaux CAD et DZD sont présentés séparément.
+
+## Activer le magasin partagé
+
+1. Dans un projet Supabase dédié, exécuter `magasin.sql` avec SQL Editor.
+2. Dans Authentication → Users, créer le compte du gérant avec son courriel et son mot de passe et confirmer son adresse. Copier son UUID. Dans SQL Editor, exécuter `insert into stock_private.admins (id) values ('UUID-DU-GÉRANT');` avec cet UUID. Seuls les comptes de cette table accèdent au stock.
+3. Exporter le JSON du stock actuel dans Réglages. Si plusieurs appareils contiennent des stocks différents, conserver chaque export et les rapprocher avant la restauration.
+4. Mettre l’URL HTTPS du projet et sa clé publique publishable dans `config.mjs`, puis publier les fichiers statiques. Conserver toute clé secrète sur le serveur.
+5. Se connecter sur le site. Restaurer la sauvegarde dans le magasin vide puis vérifier le nombre de téléphones et de mouvements. La restauration remplace le stock partagé. La version partagée exige Internet. Actualiser la page pour charger les dernières modifications des autres appareils et se reconnecter si nécessaire.
+
 
 ## Installer sur iPhone
 
@@ -53,6 +63,6 @@ Ouvrir `http://localhost:8080` dans le navigateur. `localhost` est un contexte s
 
 - Les informations du modèle ne sont **pas** déduites automatiquement du seul IMEI (il faudrait un service externe de base TAC, souvent payant).
 - Un QR code doit contenir un IMEI valide pour être associé à un téléphone. Les autres QR codes (liens, numéros de série seuls) ne suffisent pas.
-- Aucun stockage cloud ni synchronisation, ni multi-utilisateur dans cette version.
+- En mode local, chaque appareil conserve son inventaire.
 - Le scanner nécessite l'autorisation de la caméra et HTTPS ; sinon la saisie manuelle reste disponible.
 - Stockage iOS : Safari peut supprimer les données locales dans certaines circonstances. Exportez régulièrement.

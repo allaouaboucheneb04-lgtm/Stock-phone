@@ -22,20 +22,42 @@ export function extractImeis(raw) {
   }
   return matches;
 }
-export function money(value) {
+export function money(value, currency = 'CAD') {
   const num = Number(value);
-  return new Intl.NumberFormat('fr-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 2 }).format(Number.isFinite(num) ? num : 0);
+  return new Intl.NumberFormat('fr-CA', { style: 'currency', currency, currencyDisplay: 'code', maximumFractionDigits: 2 }).format(Number.isFinite(num) ? num : 0);
+}
+export const routes = {
+  CA_CA: ['Canada → Canada', 'CAD', 'CAD'],
+  CA_DZ: ['Canada → Algérie', 'CAD', 'DZD'],
+  DZ_DZ: ['Algérie → Algérie', 'DZD', 'DZD']
+};
+export function trade(p) {
+  const [,buy,sell] = routes[p.route || 'CA_CA'];
+  const converted = Number(p.purchasePrice || 0) * (buy === sell ? 1 : Number(p.rate));
+  const transfer = converted * Number(p.transferPct || 0) / 100;
+  const cost = converted + transfer + Number(p.shipping || 0);
+  return {buy, sell, transfer, cost, profit:Number(p.salePrice || 0) - cost};
+}
+export function tradeError(p) {
+  if (!Object.hasOwn(routes, p.route ?? 'CA_CA')) return 'Trajet inconnu.';
+  if (p.route === 'CA_DZ' && !(Number.isFinite(Number(p.rate)) && Number(p.rate)>0)) return 'Indique le taux de change en DZD pour 1 CAD.';
+  if ([p.purchasePrice,p.salePrice,p.listPrice,p.transferPct,p.shipping].some(v => !Number.isFinite(Number(v ?? 0)) || Number(v)<0)) return 'Montant ou frais invalide.';
+  return '';
 }
 export function inventorySummary(phones) {
-  const current = phones.filter(p => p.status === 'stock' || p.status === 'reserve');
+  const costs = {CAD:0, DZD:0}, profits = {CAD:0, DZD:0}, asking = {CAD:0, DZD:0};
+  for (const p of phones) {
+    const t = trade(p);
+    if (p.status === 'sold') profits[t.sell] += t.profit;
+    else { costs[t.sell] += t.cost; asking[t.sell] += Number(p.listPrice || 0); }
+  }
   return {
     stock: phones.filter(p => p.status === 'stock').length,
     reserved: phones.filter(p => p.status === 'reserve').length,
     sold: phones.filter(p => p.status === 'sold').length,
     all: phones.length,
-    costValue: current.reduce((sum, p) => sum + (Number(p.purchasePrice) || 0), 0),
-    potentialValue: current.reduce((sum, p) => sum + (Number(p.listPrice) || 0), 0),
-    realizedProfit: phones.filter(p => p.status === 'sold').reduce((sum, p) => sum + (Number(p.salePrice) || 0) - (Number(p.purchasePrice) || 0), 0),
+    costs, profits, asking,
+    costValue: costs.CAD, potentialValue: asking.CAD, realizedProfit: profits.CAD,
   };
 }
 export function csvEncode(rows) {
@@ -52,6 +74,7 @@ export function validatePhoneDraft(draft, phones, editingId = null) {
   if (imei2 && imei2 === imei) return 'IMEI 1 et IMEI 2 doivent être différents.';
   if (!String(draft.brand || '').trim() || !String(draft.model || '').trim()) return 'Indique la marque et le modèle.';
   if (Number(draft.purchasePrice) < 0 || Number(draft.listPrice) < 0) return 'Les montants ne peuvent pas être négatifs.';
+  if (tradeError(draft)) return tradeError(draft);
   const conflict = phones.find(p => p.id !== editingId && [p.imei, p.imei2].some(existing => existing && [imei, imei2].includes(existing)));
   if (conflict) return `Cet IMEI existe déjà : ${conflict.brand} ${conflict.model} (${conflict.imei}).`;
   return '';
