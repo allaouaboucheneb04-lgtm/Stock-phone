@@ -1,12 +1,16 @@
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
+export let access;
+let rpc;
+const invitation = new URLSearchParams(location.hash.slice(1)).get('invitation');
+export const invited = Boolean(invitation);
 let sdk, authSdk, db, auth, version;
 async function connect() {
   if (db) return;
   const base = 'https://www.gstatic.com/firebasejs/10.14.1/';
-  const [appSdk, authentication, firestore] = await Promise.all([
-    import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')
+  const [appSdk, authentication, firestore, functions] = await Promise.all([
+    import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js'), import(base+'firebase-functions.js')
   ]);
   const app = appSdk.getApps()[0] || appSdk.initializeApp(firebaseConfig);
   authSdk = authentication;
@@ -14,12 +18,22 @@ async function connect() {
   auth = authSdk.getAuth(app);
   await authSdk.setPersistence(auth, authSdk.inMemoryPersistence);
   db = sdk.getFirestore(app);
+  rpc = name => functions.httpsCallable(functions.getFunctions(app),name);
 }
 export async function login(email, password) {
   await connect();
   try {
     await authSdk.signInWithEmailAndPassword(auth, email, password);
-    await sdk.getDocFromServer(meta());
+    if(invited) {
+      await rpc('acceptInvite')({id:invitation});
+      history.replaceState(null,'',location.pathname+location.search);
+    }
+    const uid=auth.currentUser.uid;
+    const [superDoc,memberDoc]=await Promise.all(['superAdmins','members'].map(collection=>sdk.getDocFromServer(sdk.doc(db,collection,uid))));
+    access=memberDoc.data() || {};
+    access.superAdmin=superDoc.data()?.active===true;
+    if(!access.superAdmin && !['admin','employee'].includes(access.role)) throw Error('Ce compte doit recevoir une invitation au magasin.');
+    if(access.shop) access.name=(await sdk.getDocFromServer(sdk.doc(db,'stores',access.shop))).data()?.name || 'Magasin';
   } catch (error) {
     await authSdk.signOut(auth);
     if (error.code === 'permission-denied') throw Error('Accès refusé. Vérifiez les règles et le compte administrateur du magasin.');
@@ -28,7 +42,28 @@ export async function login(email, password) {
   }
 }
 export async function logout() { await authSdk.signOut(auth); }
-const meta = () => sdk.doc(db,'shop','inventory');
+export async function register(email,password) {
+  await connect();
+  await authSdk.createUserWithEmailAndPassword(auth,email,password);
+  try { await authSdk.sendEmailVerification(auth.currentUser); } finally { await authSdk.signOut(auth); }
+}
+export async function verifyAccount(email,password) {
+  await connect(); await authSdk.signInWithEmailAndPassword(auth,email,password);
+  try { await authSdk.sendEmailVerification(auth.currentUser); } finally { await authSdk.signOut(auth); }
+}
+export const callShop=async(name,data)=>(await rpc(name)(data)).data;
+export async function roster(){
+  const snap=await sdk.getDocsFromServer(sdk.query(sdk.collection(db,'members'),sdk.where('shop','==',access.shop)));
+  return snap.docs.map(d=>({...d.data(),uid:d.id}));
+}
+export const removeEmployee=uid=>sdk.deleteDoc(sdk.doc(db,'members',uid));
+export async function invitations(){
+  const source=sdk.collection(db,'invitations');
+  const query=access.superAdmin ? source : sdk.query(source,sdk.where('shop','==',access.shop));
+  return (await sdk.getDocsFromServer(query)).docs.map(d=>({...d.data(),id:d.id}));
+}
+export const cancelInvitation=id=>sdk.updateDoc(sdk.doc(db,'invitations',id),{status:'cancelled'});
+const meta = () => sdk.doc(db,'stores',access.shop,'shop','inventory');
 const group = (dataset, name) => sdk.collection(meta(),'datasets',dataset,name);
 const getVersion = snap => snap.exists() ? snap.data() : {dataset:'initial', revision:0};
 const same = (a,b) => a && a.dataset === b.dataset && a.revision === b.revision;

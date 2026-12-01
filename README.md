@@ -14,14 +14,20 @@ Application Web Progressive (PWA), entièrement en français, adaptée à l'iPho
 - Stockage local IndexedDB ou magasin partagé Firebase avec accès administrateur.
 - Achat et vente au Canada, achat et vente en Algérie ou achat au Canada avec revente en Algérie. La fiche conserve le taux saisi en DZD pour 1 CAD. La commission est un pourcentage du prix d’achat converti. Les frais d’envoi sont un montant par téléphone en devise de vente. Les totaux CAD et DZD sont présentés séparément.
 
-## Activer le magasin partagé Firebase
+## Activer le magasin multiutilisateur
 
-1. Dans le projet Firebase stock-phone-8179e, ouvrir Authentication → Sign-in method et activer Adresse e-mail / Mot de passe. Dans Users, ajouter le gérant et copier son UID.
-2. Dans Firestore Database, créer la base (default) en mode production. Dans Règles, publier le contenu de firestore.rules.
-3. Dans Données, créer la collection admins. Créer un document dont l’identifiant est exactement l’UID du gérant. Ajouter le champ active, type booléen, valeur true. Pour retirer l’accès, passer active à false.
-4. Avant de publier la branche, exporter le JSON de chaque appareil contenant un ancien stock. Une restauration remplace le stock partagé complet. Rapprocher les exports avant de restaurer si plusieurs appareils contiennent des inventaires différents.
-5. Se connecter au magasin après publication, restaurer la sauvegarde et vérifier les totaux sur un deuxième appareil. La version partagée exige une connexion Internet. Le projet utilise la configuration Web publique disponible dans config.mjs.
+Le super administrateur invite un responsable en donnant le nom du magasin et son courriel. Le responsable invite ses employés, suit les invitations et peut retirer un accès depuis les paramètres. Chaque compte invité est rattaché à un magasin. Un employé recherche un appareil par IMEI, saisit le montant encaissé et consulte ses ventes encore actives, séparées par devise. Une remise en stock retire la vente de sa recette.
 
+### Configuration du projet stock-phone-8179e
+
+1. Activer le fournisseur Adresse e-mail / Mot de passe et créer le premier compte dans Firebase Authentication. Ajouter le domaine du site aux domaines autorisés d’Authentication si nécessaire.
+2. Dans Firestore (base par défaut), créer le document `superAdmins/UID_DU_COMPTE` avec le champ booléen `active` égal à true. Remplacer UID_DU_COMPTE par l’identifiant Firebase Authentication du propriétaire.
+3. Si la précédente version partagée a déjà reçu des données sous shop/inventory, exporter son JSON avant de publier les nouvelles règles. L’ancien compte admins/UID ne confère aucun rôle global. Après la création du magasin, son responsable peut restaurer la sauvegarde depuis ses paramètres. Exporter également tout stock local encore utilisé.
+4. Configurer dans le projet l’extension Firebase **Trigger Email from Firestore** (firebase/firestore-send-email) avec la collection `mail`, un expéditeur et un serveur SMTP autorisé. Seuls les services serveur écrivent dans cette collection. Consulter le champ delivery des documents mail dans la console pour diagnostiquer un échec d’envoi.
+5. Installer les dépendances du dossier functions avec npm install, puis depuis la racine déployer avec `firebase deploy --only functions,firestore:rules --project stock-phone-8179e`. Renseigner le paramètre SHOP_SITE_URL avec l’adresse HTTPS réelle du site incluant le chemin du projet (par exemple /Stock-phone/). Le déploiement des fonctions et de l’extension nécessite un projet facturable.
+6. Publier la branche du site, se connecter avec le super administrateur et envoyer une invitation. Le destinataire ouvre le lien sous sept jours, crée son compte, vérifie son courriel, puis se connecte depuis le lien initial. Un compte existant peut utiliser le même lien avec son adresse vérifiée.
+
+Tester avec deux magasins et deux comptes employés distincts avant la mise en service. Vérifier le refus d’accès aux données de l’autre magasin, les ventes simultanées du même IMEI, la désactivation d’un employé, la remise en stock et les totaux personnels CAD/DZD.
 
 ## Installer sur iPhone
 

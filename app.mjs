@@ -1,5 +1,6 @@
 import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, trade, tradeError, routes, validatePhoneDraft } from './core.mjs';
-import { listData, commitChange, restoreData, login, logout as endSession, shared } from './store.mjs';
+import { openPortal } from './portal.mjs';
+import { register, verifyAccount, invited, listData, commitChange, restoreData, login, logout as endSession, shared } from './store.mjs';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -168,7 +169,7 @@ async function detailAction(action) {
     if(action==='reserve'){await updateStatus(phone,'reserve','reservation','Téléphone réservé');}
     if(action==='return'){
       if(phone.status==='sold'&&!window.confirm('Confirmer le retour en stock ? La vente précédente restera dans l’historique.'))return;
-      await updateStatus(phone,'stock','retour','Remis en stock',{salePrice:null,saleCustomer:'',soldAt:null});
+      await updateStatus(phone,'stock','retour','Remis en stock',{salePrice:null,saleCustomer:'',sellerUid:null,soldAt:null});
     }
     if(action==='sell'){
       $('#actual-label').textContent='Prix de vente réel ('+trade(phone).sell+')';state.saleId=phone.id;$('#sale-form').reset();$('#sale-phone-label').textContent=`${phoneLabel(phone)} · IMEI ${phone.imei}`;$('#sale-price').value=phone.listPrice||'';$('#sale-error').hidden=true;dialogClose('detail-dialog');dialogOpen('sale-dialog');
@@ -187,7 +188,7 @@ async function saveSale(event) {
   if(!Number.isFinite(price)||price<0){$('#sale-error').textContent='Indique un prix de vente valide.';$('#sale-error').hidden=false;return;}
   const button=$('#sale-form button[type="submit"]');button.disabled=true;
   try{
-    await updateStatus(phone,'sold','vente',`Vendu ${money(price,trade(phone).sell)}`,{salePrice:price,saleCustomer:$('#sale-customer').value.trim(),soldAt:new Date().toISOString()});
+    await updateStatus(phone,'sold','vente',`Vendu ${money(price,trade(phone).sell)}`,{salePrice:price,sellerUid:null,saleCustomer:$('#sale-customer').value.trim(),soldAt:new Date().toISOString()});
     dialogClose('sale-dialog');
   }catch(error){$('#sale-error').textContent=error.message;$('#sale-error').hidden=false;}
   finally{button.disabled=false;}
@@ -368,8 +369,22 @@ async function init() {
   $('#form-route').addEventListener('change',updateRoute);
   if(shared) {
     $('.app-shell').hidden=true;
+    $('.app-shell').style.display='none';
     $('#login').addEventListener('cancel',e=>e.preventDefault());
     dialogOpen('login');
+    if(invited){
+      $('#login h1').textContent='Accepter mon invitation';
+      for(const [label,action] of [['Créer mon compte',register],['Renvoyer le courriel de vérification',verifyAccount]]){
+        const b=document.createElement('button');b.type='button';b.className='btn btn-outline';b.textContent=label;
+        $('#login-form').append(b);
+        b.onclick=async()=>{
+          if(!$('#login-form').reportValidity())return;
+          b.disabled=true;
+          try{await action($('#login-email').value,$('#login-password').value);$('#login-error').textContent='Confirmez votre adresse dans le courriel reçu, puis reconnectez-vous ici.';}
+          catch(e){$('#login-error').textContent=e.message;}finally{b.disabled=false;}
+        };
+      }
+    }
     await new Promise(resolve=>$('#login-form').addEventListener('submit', async e=>{
       e.preventDefault();
       const button=e.currentTarget.querySelector('button');
@@ -382,6 +397,8 @@ async function init() {
       finally { button.disabled=false; }
     }));
     dialogClose('login');
+    if(!await openPortal())return;
+    $('.app-shell').style.removeProperty('display');
     $('.app-shell').hidden=false;
     $('.privacy-chip').textContent='Magasin partagé';
     $('.sidebar-bottom').textContent='Session administrateur';
