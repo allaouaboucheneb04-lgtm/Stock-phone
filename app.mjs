@@ -394,7 +394,120 @@ async function scanImage(file) {
   }catch(error){scanStatus(`${t("Impossible de lire le code sur cette photo : ")}${error?.message||t('réessaie')}.`,true);}
   finally{$('#scan-image-input').value='';}
 }
+
+function parseBoxText(raw) {
+  const text=String(raw||'').normalize('NFKC').replace(/[ \t]+/g,' ').replace(/[\u2010-\u2015]/g,'-');
+  const imeis=extractImeis(text);
+  const modelMatches=[...text.matchAll(/\biPhone\s+(?:(?:\d{1,2})(?:\s*(?:Pro\s*Max|Pro|Plus|mini|e|s))?|Air|SE|XS(?:\s*Max)?|XR|X)\b/gi)].map(m=>m[0].replace(/\s+/g,' ').replace(/^iphone/i,'iPhone').replace(/\bpro\s*max\b/gi,'Pro Max').replace(/\bpro\b/gi,'Pro').replace(/\bplus\b/gi,'Plus').replace(/\bair\b/gi,'Air').replace(/\bse\b/gi,'SE').replace(/\b(?:xs|xr|x)\b/gi,s=>s.toUpperCase()));
+  const models=[...new Set(modelMatches)];
+  const capacities=[...new Set([...text.matchAll(/\b(16|32|64|128|256|512|1024|2048|1|2)\s*(GB|GO|TB|TO)\b/gi)].map(m=>{const n=Number(m[1]);return /t/i.test(m[2])?([1,2].includes(n)?n+' To':''):([1,2].includes(n)?'':n>=1024?n/1024+' To':n+' Go');}).filter(Boolean))];
+  const colors=[
+    ['Desert Titanium','Titane désert','desert titanium|titane d[ée]sert'],
+    ['Natural Titanium','Titane naturel','natural titanium|titane naturel'],
+    ['Black Titanium','Titane noir','black titanium|titane noir'],
+    ['White Titanium','Titane blanc','white titanium|titane blanc'],
+    ['Blue Titanium','Titane bleu','blue titanium|titane bleu'],
+    ['Sierra Blue','Bleu alpin','sierra blue|bleu alpin'],
+    ['Alpine Green','Vert alpin','alpine green|vert alpin'],
+    ['Midnight Green','Vert nuit','midnight green|vert nuit'],
+    ['Pacific Blue','Bleu pacifique','pacific blue|bleu pacifique'],
+    ['Deep Purple','Violet intense','deep purple|violet intense'],
+    ['Space Black','Noir sidéral','space black|noir sid[ée]ral'],
+    ['Space Gray','Gris sidéral','space gr[ae]y|gris sid[ée]ral'],
+    ['Cosmic Orange','Orange cosmique','cosmic orange|orange cosmique'],
+    ['Deep Blue','Bleu profond','deep blue|bleu profond'],
+    ['Sky Blue','Bleu ciel','sky blue|bleu ciel'],
+    ['Sage','Sauge','sage|sauge'],['Lavender','Lavande','lavender|lavande'],
+    ['Ultramarine','Outremer','ultramarine|outremer'],['Teal','Sarcelle','teal|sarcelle'],
+    ['Midnight','Minuit','midnight|minuit'],['Starlight','Lumière stellaire','starlight|lumi[èe]re stellaire'],
+    ['Black','Noir','black|noir'],['White','Blanc','white|blanc'],['Silver','Argent','silver|argent'],
+    ['Gold','Or','gold|dor[ée]|or'],['Pink','Rose','pink|rose'],['Blue','Bleu','blue|bleu'],
+    ['Green','Vert','green|vert'],['Purple','Violet','purple|violet'],['Yellow','Jaune','yellow|jaune'],
+    ['Red','Rouge','red|rouge'],['Orange','Orange','orange']
+  ];
+  // Look only around an iPhone description or an explicit colour label, not regulatory prose.
+  const lines=text.split(/\r?\n/);
+  const description=lines.flatMap((line,i)=>/\biPhone\b/i.test(line)||/\b(?:colou?r|couleur)\s*[:=]/i.test(line)||/\b(?:GB|GO|TB|TO)\b/i.test(line)?[line,lines[i+1]||'']:[]).join('\n');
+  let remaining=description;const colorMatches=[];
+  for(const [en,fr,pattern] of colors){
+    const re=new RegExp('\\b(?:'+pattern+')\\b','gi');
+    if(re.test(remaining)){colorMatches.push(fr);remaining=remaining.replace(re,' ');}
+  }
+  const serials=[...new Set([...text.matchAll(/(?:^|\n)\s*(?:serial(?:\s*(?:no\.?|number))?|s\/n|num[ée]ro\s+de\s+s[ée]rie)\s*[:#]?\s*([A-Z0-9]{8,12})\b/gi)].map(m=>m[1].toUpperCase()).filter(s=>/[A-Z]/.test(s)&&/\d/.test(s)))];
+  return {imei:imeis[0]||'',imei2:imeis[1]||'',ambiguousImei:imeis.length>2,brand:models.length?'Apple':'',model:models.length===1?models[0]:'',capacity:capacities.length===1?capacities[0]:'',color:colorMatches.length===1?colorMatches[0]:'',serial:serials.length===1?serials[0]:''};
+}
+const boxMessage=(fr,ar)=>language==='ar'?ar:fr;
+let ocrLoading;
+async function recognizeBox(file,progress){
+  if(!globalThis.Tesseract){
+    if(!ocrLoading)ocrLoading=tryScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js').catch(e=>{ocrLoading=null;throw e;});
+    await ocrLoading;
+  }
+  let worker;
+  try{
+    worker=await globalThis.Tesseract.createWorker('eng+fra',1,{logger:m=>{if(m.status==='recognizing text')progress(Math.round(m.progress*100));}});
+    const result=await worker.recognize(file);
+    return parseBoxText(result.data.text);
+  }finally{if(worker)await worker.terminate();}
+}
+function wireBoxScan(){
+  let busy=false;
+  const file=document.createElement('input');
+  file.type='file';file.accept='image/*';file.setAttribute('capture','environment');file.hidden=true;document.body.append(file);
+  const formButton=document.createElement('button'), scanButton=document.createElement('button');
+  for(const b of [formButton,scanButton]){
+    b.type='button';b.className='btn btn-outline';
+    b.textContent=boxMessage('Lire l’étiquette complète (gratuit)','قراءة ملصق العلبة بالكامل (مجانًا)');
+    b.onclick=()=>{if(!busy){file.dataset.origin=b===formButton?'form':'scan';file.click();}};
+  }
+  $('#tac-lookup-status').before(formButton);
+  $('#scan-photo').after(scanButton);
+  file.onchange=async()=>{
+    const photo=file.files?.[0];file.value='';if(!photo||busy)return;
+    busy=true;formButton.disabled=true;scanButton.disabled=true;
+    const fromForm=file.dataset.origin==='form';
+    const origin=state.scanOrigin;
+    const initialImei=fromForm?normalizeImei(formValue('imei')):'';
+    const initialTicket=state.lookupSeq;
+    const alive=()=>fromForm?$('#phone-dialog').open&&normalizeImei(formValue('imei'))===initialImei&&state.lookupSeq===initialTicket:$('#scan-dialog').open;
+    const status=(msg)=>{if(!alive())return;if(fromForm){const el=$('#tac-lookup-status');el.hidden=false;el.textContent=msg;}else scanStatus(msg);};
+    try{
+      if(!fromForm)await stopScanner();
+      status(boxMessage('Lecture du texte de la boîte…','جارٍ قراءة نص العلبة…'));
+      const data=await recognizeBox(photo,n=>status(boxMessage('Lecture de l’étiquette : ','قراءة الملصق: ')+n+' %'));
+      if(!alive())return;
+      if(data.ambiguousImei){status(boxMessage('Plusieurs IMEI détectés. Photographie une seule boîte.','تم اكتشاف عدة أرقام IMEI. صوّر علبة واحدة فقط.'));return;}
+      const current=fromForm?initialImei:(origin==='form'?normalizeImei(formValue('imei')):'');
+      const validCurrent=isValidImei(current);
+      if(validCurrent&&data.imei&&![data.imei,data.imei2].includes(current)){
+        status(boxMessage('IMEI différent de la fiche. Vérifie la boîte.','رقم IMEI مختلف عن البطاقة. تحقق من العلبة.'));return;
+      }
+      const primary=validCurrent?current:data.imei;
+      if(!primary){status(boxMessage('IMEI non lisible. Scanne le code IMEI puis reprends la photo de l’étiquette.','رقم IMEI غير مقروء. امسح الرمز ثم أعد تصوير الملصق.'));return;}
+      if(!data.imei&&!window.confirm(boxMessage('IMEI non lu sur la photo. Confirme que cette boîte correspond au téléphone de la fiche.','لم تتم قراءة IMEI من الصورة. أكد أن العلبة تخص الهاتف في البطاقة.')))return;
+      const secondary=[data.imei,data.imei2].find(v=>v&&v!==primary)||'';
+      if(!fromForm){
+        dialogClose('scan-dialog');state.scanOrigin=origin;
+        resolveScan(primary,secondary);
+        if(!$('#phone-dialog').open||normalizeImei(formValue('imei'))!==primary)return;
+      }else{
+        $('#form-imei').value=primary;
+        if(secondary&&!formValue('imei2'))$('#form-imei2').value=secondary;
+      }
+      for(const key of ['brand','model','capacity','color','serial']){
+        if(data[key]&&!formValue(key))$('#form-'+key).value=data[key];
+      }
+      const el=$('#tac-lookup-status');el.hidden=false;
+      const message=boxMessage('Informations lues sur la boîte. Vérifie les champs avant d’enregistrer ; les données absentes restent à compléter.','تمت قراءة المعلومات من العلبة. تحقق من الحقول قبل الحفظ وأكمل البيانات الناقصة.');
+      if(!formValue('brand')||!formValue('model'))await identifyByImei(primary);
+      if($('#phone-dialog').open&&normalizeImei(formValue('imei'))===primary){el.hidden=false;el.textContent=message;showToast(message);}
+    }catch(e){status(boxMessage('Lecture impossible. Essaie une photo nette ou saisis les données manuellement.','تعذرت القراءة. جرّب صورة واضحة أو أدخل البيانات يدويًا.'));}
+    finally{busy=false;formButton.disabled=false;scanButton.disabled=false;}
+  };
+}
+
 function wire() {
+  wireBoxScan();
   $$('[data-nav]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.nav)));
   for(const sel of ['#top-add','#home-add','#quick-add','#inventory-add']) $(sel).addEventListener('click',()=>openCreate());
   for(const sel of ['#home-scan','#quick-scan','#bottom-scan']) $(sel).addEventListener('click',()=>openScanner());
