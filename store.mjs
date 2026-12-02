@@ -101,25 +101,27 @@ export async function callShop(action,data){
   }
   if(action==='myApplication')return {application:await value(app)};
   if(action==='inviteMember'){
-    const id=autoId('invitations'),shop=data.role==='admin'?autoId('stores'):access.shop;
-    await sdk.setDoc(ref('invitations',id),{email:data.email.trim().toLowerCase(),shop,role:data.role,name:data.name,status:'pending',expires:Date.now()+604800000});
+    const existing=data.role==='admin'&&data.scope==='existing';
+    if(existing&&access.role!=='admin')throw Error(t('Accès refusé.'));
+    const id=autoId('invitations'),shop=data.role==='admin'&&!existing?autoId('stores'):access.shop;
+    await sdk.setDoc(ref('invitations',id),{email:data.email.trim().toLowerCase(),shop,role:data.role,name:existing?access.name:data.name,status:'pending',expires:Date.now()+604800000,...(existing?{scope:'existing'}:{})});
     const url=new URL(location.pathname,location.origin);url.hash='invitation='+id;
     return {url:url.href};
   }
   if(action==='acceptInvite'||action==='requestAccess'){
     if(!auth.currentUser.emailVerified)throw Error(t('Confirme ton courriel puis reconnecte-toi.'));
     const batch=sdk.writeBatch(db);
-    let role=data.role,shop=data.shop,name=data.name;
+    let role=data.role,shop=data.shop,name=data.name,scope;
     if(action==='acceptInvite'){
       const record=ref('invitations',data.id),i=await value(record);
       if(!i || i.email!==email.toLowerCase())throw Error(t('Utilise le compte invité.'));
       if(i.uid===uid && ['submitted','accepted'].includes(i.status))return;
       if(i.status!=='pending'||i.expires<Date.now())throw Error(t('Invitation indisponible.'));
-      ({role,shop,name}=i);batch.update(record,{status:'submitted',uid});
+      ({role,shop,name,scope}=i);batch.update(record,{status:'submitted',uid});
     }else if(role==='admin')shop=autoId('stores');
-    if(role==='employee')name=(await value(ref('stores',shop)))?.name;
+    if(role==='employee'||scope==='existing')name=(await value(ref('stores',shop)))?.name;
     if(!name?.trim())throw Error(t('Vérifie le magasin.'));
-    batch.set(app,{uid,email,role,shop,name,status:'pending',inviteId:data.id||null});
+    batch.set(app,{uid,email,role,shop,name,status:'pending',inviteId:data.id||null,...(scope==='existing'?{scope}:{})});
     await batch.commit();return;
   }
   if(action==='reviewApplications'){
@@ -127,15 +129,19 @@ export async function callShop(action,data){
     const where=(key,v)=>sdk.where(key,'==',v);
     const all=[];
     if(access.superAdmin)all.push(...await rows(collection,where('role','admin')));
-    if(access.role==='admin')all.push(...await rows(collection,where('shop',access.shop),where('role','employee')));
-    return {applications:all.filter(a=>a.status==='pending')};
+    if(access.role==='admin'){
+      all.push(...await rows(collection,where('shop',access.shop),where('role','employee')));
+      try{all.push(...await rows(collection,where('shop',access.shop),where('role','admin')));}
+      catch(e){if(e.code!=='permission-denied')throw e;}
+    }
+    return {applications:[...new Map(all.filter(a=>a.status==='pending').map(a=>[a.uid,a])).values()]};
   }
   if(action==='decideAccess'){
     await sdk.runTransaction(db,async tx=>{
       const record=ref('applications',data.uid),a=(await tx.get(record)).data();
       if(a?.status!=='pending')throw Error(t('Demande déjà traitée.'));
       if(data.approve){
-        if(a.role==='admin')tx.set(ref('stores',a.shop),{name:a.name});
+        if(a.role==='admin'&&a.scope!=='existing')tx.set(ref('stores',a.shop),{name:a.name});
         tx.set(ref('members',a.uid),{role:a.role,shop:a.shop,email:a.email});
       }
       tx.update(record,{status:data.approve?'approved':'rejected'});
