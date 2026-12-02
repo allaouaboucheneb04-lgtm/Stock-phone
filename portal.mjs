@@ -29,7 +29,7 @@ function message(parent,text){
   out.textContent=text;
 }
 function form(parent,submit,build){
-  const f=element('form','',parent);
+  const f=element('form','',parent);f.className='portal-form';
   const action=build(f);
   const b=element('button',submit,f);b.className='btn btn-dark';b.type='submit';
   f.onsubmit=async e=>{e.preventDefault();b.disabled=true;try{await action();}catch(err){message(parent,err.message);}finally{b.disabled=false;}};
@@ -92,7 +92,7 @@ async function approvals(panel){
     element('h2',t('Inscriptions à valider'),list);
     if(!data.applications.length)element('p',t('Aucune demande en attente.'),list);
     for(const a of data.applications){
-      const row=element('article','',list);
+      const row=element('article','',list);row.className='approval-card';
       element('strong',a.name,row);
       element('p',a.email+' · '+(a.scope==='existing'?bilingual('Coadministrateur','مسؤول مشارك'):a.role==='admin'?t('Responsable du magasin'):t('Employé')),row);
       for(const [approve,label] of [[true,t('Activer')],[false,t('Refuser')]]){
@@ -212,7 +212,7 @@ async function employee(panel){
 export async function openPortal(){
   const admin=access.role==='admin';
   const parent=admin?document.querySelector('#view-settings'):document.body;
-  const panel=element('section','',parent);panel.className='panel settings-panel';
+  const panel=element('section','',parent);panel.className='panel settings-panel account-portal'+(admin?'':' standalone-portal');
   if(!admin){
     panel.append(languagePicker());
     panel.style.cssText='max-width:46rem;margin:2rem auto;padding:1.5rem';
