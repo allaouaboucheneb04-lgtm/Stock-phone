@@ -34,14 +34,26 @@ export const routes = {
 };
 export function trade(p) {
   const [,buy,sell] = routes[p.route || 'CA_CA'];
-  const converted = Number(p.purchasePrice || 0) * (buy === sell ? 1 : Number(p.rate));
-  const transfer = converted * Number(p.transferPct || 0) / 100;
-  const cost = converted + transfer + Number(p.shipping || 0);
-  return {buy, sell, transfer, cost, profit:Number(p.salePrice || 0) - cost};
+  if(p.route==='CA_DZ'){
+    const settled=p.status==='sold'&&!!p.remittanceId&&Number.isFinite(p.receivedCAD)&&p.receivedCAD>0&&Number(p.remittanceRate)>0;
+    const cost=Number(p.purchasePrice||0)+(settled?Number(p.shipping||0)/p.remittanceRate:0);
+    return {buy,sell,transfer:0,cost,costCurrency:'CAD',profit:settled?p.receivedCAD-cost:null,profitCurrency:'CAD',settled};
+  }
+  const converted=Number(p.purchasePrice||0);
+  const transfer=converted*Number(p.transferPct||0)/100;
+  const cost=converted+transfer+Number(p.shipping||0);
+  return {buy,sell,transfer,cost,costCurrency:sell,profit:Number(p.salePrice||0)-cost,profitCurrency:sell,settled:p.status==='sold'};
+}
+export function allocateTransfer(phones,amount){
+  const total=phones.reduce((n,p)=>n+Number(p.salePrice),0),cents=Math.round(amount*100);
+  if(!phones.length||!Number.isFinite(total)||total<=0||!Number.isSafeInteger(cents)||cents<phones.length||phones.some(p=>!Number.isFinite(Number(p.salePrice))||Number(p.salePrice)<=0))throw Error('Montants invalides');
+  let used=0,weight=0;
+  const shares=phones.map((p,i)=>{weight+=Number(p.salePrice);const next=i===phones.length-1?cents:Math.round(cents*weight/total);const receivedCAD=(next-used)/100;used=next;return {receivedCAD,remittanceRate:total/(cents/100)};});
+  if(shares.some(p=>p.receivedCAD<=0))throw Error('Montants invalides');
+  return shares;
 }
 export function tradeError(p) {
   if (!Object.hasOwn(routes, p.route ?? 'CA_CA')) return t('Trajet inconnu.');
-  if (p.route === 'CA_DZ' && !(Number.isFinite(Number(p.rate)) && Number(p.rate)>0)) return t('Indique le taux de change en DZD pour 1 CAD.');
   if ([p.purchasePrice,p.salePrice,p.listPrice,p.transferPct,p.shipping].some(v => !Number.isFinite(Number(v ?? 0)) || Number(v)<0)) return t('Montant ou frais invalide.');
   return '';
 }
@@ -49,8 +61,8 @@ export function inventorySummary(phones) {
   const costs = {CAD:0, DZD:0}, profits = {CAD:0, DZD:0}, asking = {CAD:0, DZD:0};
   for (const p of phones) {
     const t = trade(p);
-    if (p.status === 'sold') profits[t.sell] += t.profit;
-    else { costs[t.sell] += t.cost; asking[t.sell] += Number(p.listPrice || 0); }
+    if (p.status === 'sold') { if(t.profit!==null) profits[t.profitCurrency] += t.profit; }
+    else { costs[t.costCurrency] += t.cost; asking[t.sell] += Number(p.listPrice || 0); }
   }
   return {
     stock: phones.filter(p => p.status === 'stock').length,
