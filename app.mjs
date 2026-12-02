@@ -2,7 +2,7 @@ import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
 import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, trade, tradeError, routes, validatePhoneDraft } from './core.mjs';
 import { openPortal } from './portal.mjs';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, invited, listData, commitChange, restoreData, login, logout as endSession, shared } from './store.mjs';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, invited, listData, commitChange, commitInvoiceChanges, restoreData, login, logout as endSession, shared } from './store.mjs';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -506,7 +506,156 @@ function wireBoxScan(){
   };
 }
 
+
+function parseInvoice(text) {
+  const rows=String(text).split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  const devices=[],groups=[],seen=new Set();
+  const cents=s=>Math.round(Number(s.replace(/[$,\s]/g,''))*100);
+  let group=null, total=null, ref='';
+  function finish(){
+    if(!group)return;
+    if(group.imeis.length!==group.qty||group.qty*group.price!==group.amount)throw Error('Quantité ou montant incohérent : '+group.description);
+    for(const imei of group.imeis)devices.push({imei,brand:'Apple',model:group.model,capacity:group.capacity,grade:group.grade,purchasePrice:group.price/100});
+    groups.push(group);group=null;
+  }
+  for(let i=0;i<rows.length;i++){
+    const line=rows[i];
+    if(/^INVOICE\s*#/i.test(line)){ref=(rows[i+1]||'').match(/^\d{3,20}\b/)?.[0]||'';}
+    const totalMatch=line.match(/(?:^|\s)TOTAL\s+\$?([\d,]+\.\d{2})\s*$/i);
+    if(totalMatch&&!/\bSUBTOTAL\b/i.test(line)&&!/\bDUE\b/i.test(line)){total=cents(totalMatch[1]);}
+    if(/^Used\s+Cellphones\b/i.test(line)){
+      finish();
+      const m=line.match(/^Used\s+Cellphones\s+(.+?)\s+[A-Z]\s+(\d+)\s+\$?([\d,]+\.\d{2})\s+\$?([\d,]+\.\d{2})$/i);
+      if(!m)throw Error('Ligne de prix non reconnue : '+line);
+      const desc=m[1],model=desc.match(/^(?:iph[o]?ne\s+)?(\d{1,2})(?:\s+(pro\s+max|pro|plus|mini|air|e))?\b/i);
+      const cap=desc.match(/\b(\d{1,4})\s*(GB|GO|TB|TO)\b/i);
+      if(!model||!cap)throw Error('Modèle ou capacité non reconnu : '+desc);
+      const variant=model[2]?.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase())||'';
+      const grade=desc.slice(model[0].length).replace(cap[0],'').trim();
+      const price=cents(m[3]),qty=Number(m[2]),amount=cents(m[4]);
+      if(!Number.isSafeInteger(price)||price<=0||qty<1||qty>150||!Number.isSafeInteger(amount))throw Error('Prix ou quantité invalide.');
+      group={description:desc,model:'iPhone '+model[1]+(variant?' '+variant:''),capacity:cap[1]+(/T/i.test(cap[2])?' To':' Go'),grade,qty,price,amount,imeis:[]};
+      continue;
+    }
+    if(/^\d{15}$/.test(line)){
+      if(!group||!isValidImei(line)||seen.has(line))throw Error('IMEI invalide, dupliqué ou sans prix associé : '+line);
+      seen.add(line);group.imeis.push(line);
+    }
+  }
+  finish();
+  const sum=groups.reduce((n,g)=>n+g.amount,0);
+  if(!devices.length||!ref||total===null||sum!==total||devices.length>150)throw Error('Facture non reconnue, total incohérent ou plus de 150 appareils.');
+  return {ref,devices,total:sum/100};
+}
+async function readInvoicePDF(file){
+  if(file.size>20*1024*1024)throw Error('PDF > 20 Mo');
+  const base='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/';
+  const pdf=await import(base+'pdf.mjs');
+  pdf.GlobalWorkerOptions.workerSrc=base+'pdf.worker.mjs';
+  const doc=await pdf.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise;
+  try{
+    if(doc.numPages>30)throw Error('PDF > 30 pages');
+    const lines=[];
+    for(let n=1;n<=doc.numPages;n++){
+      const page=await doc.getPage(n), content=await page.getTextContent();
+      const items=content.items.filter(it=>it.str?.trim()).map(it=>({x:it.transform[4],y:it.transform[5],str:it.str}));
+      items.sort((a,b)=>b.y-a.y||a.x-b.x);
+      const groups=[];
+      for(const item of items){let row=groups.find(r=>Math.abs(r.y-item.y)<2.5);if(!row){row={y:item.y,items:[]};groups.push(row);}row.items.push(item);}
+      for(const row of groups)lines.push(row.items.sort((a,b)=>a.x-b.x).map(it=>it.str).join(' '));
+      page.cleanup();
+    }
+    return parseInvoice(lines.join('\n'));
+  }finally{await doc.destroy();}
+}
+function wireInvoiceImport(){
+  const fr=(f,a)=>language==='ar'?a:f;
+  const button=document.createElement('button');button.type='button';button.className='btn btn-outline';
+  button.textContent=fr('Importer une facture PDF','استيراد فاتورة PDF');
+  $('#inventory-add').after(button);
+  const file=document.createElement('input');file.type='file';file.accept='.pdf,application/pdf';file.hidden=true;document.body.append(file);
+  const dialog=document.createElement('dialog');dialog.className='modal';dialog.id='invoice-import-dialog';
+  dialog.innerHTML='<div class="modal-head"><h2></h2></div><div class="modal-body"><p data-summary role="status"></p><label class="form-field"><span data-supplier-label></span><input data-supplier></label><label class="form-field"><span data-route-label></span><select data-route><option value="CA_CA">Canada → Canada</option><option value="CA_DZ">Canada → Algérie</option></select></label><label class="form-field" data-rate-wrap hidden><span data-rate-label></span><input type="number" min="0.000001" step="any" data-rate></label><label><input type="checkbox" data-update> <span data-update-label></span></label><div data-preview style="max-height:36vh;overflow:auto"></div><div class="modal-footer"><button type="button" class="btn btn-outline" data-cancel></button><button type="button" class="btn btn-dark" data-confirm></button></div></div>';
+  document.body.append(dialog);
+  const q=s=>dialog.querySelector(s);
+  q('h2').textContent=button.textContent;
+  q('[data-supplier-label]').textContent=fr('Fournisseur','المورد');
+  q('[data-route-label]').textContent=fr('Trajet des nouveaux téléphones (achat CAD)','مسار الهواتف الجديدة (الشراء بالدولار الكندي)');
+  q('[data-rate-label]').textContent=fr('Taux : DZD pour 1 CAD','سعر الصرف: دينار لكل دولار كندي');
+  q('[data-update-label]').textContent=fr('Autoriser aussi la modification des prix existants non nuls','السماح أيضًا بتعديل الأسعار الحالية غير الصفرية');
+  q('[data-cancel]').textContent=fr('Annuler','إلغاء');
+  q('[data-confirm]').textContent=fr('Confirmer l’importation','تأكيد الاستيراد');
+  q('[data-route]').onchange=()=>q('[data-rate-wrap]').hidden=q('[data-route]').value!=='CA_DZ';
+  let parsed=null,busy=false,saving=false;
+  const msg=q('[data-summary]'),confirm=q('[data-confirm]');
+  function plan(){
+    const seen=new Set();
+    return parsed.devices.map(d=>{
+      const old=state.phones.find(p=>p.imei===d.imei||p.imei2===d.imei);
+      let reason='',action=old?'update':'new';
+      if(old){
+        if(seen.has(old.id)){action='skip';reason=fr('Deux IMEI de la même fiche','رقمان لنفس الهاتف');}
+        else if(old.route==='DZ_DZ'||old.status==='sold'){action='skip';reason=fr('Vendu ou achat en DZD','مباع أو شراء بالدينار');}
+        else if(old.purchasePrice===d.purchasePrice){action='skip';reason=fr('Prix déjà identique','السعر مطابق');}
+        else if(Number(old.purchasePrice||0)!==0&&!q('[data-update]').checked){action='skip';reason=fr('Prix existant conservé','تم الاحتفاظ بالسعر الحالي');}
+        seen.add(old.id);
+      }
+      return {d,old,action,reason};
+    });
+  }
+  function preview(){
+    const entries=plan(),n=entries.filter(x=>x.action==='new').length,u=entries.filter(x=>x.action==='update').length;
+    msg.textContent=fr('Facture ','فاتورة ')+parsed.ref+' · '+parsed.devices.length+' · '+money(parsed.total,'CAD')+' | '+n+' '+fr('nouveaux','جديد')+' · '+u+' '+fr('à mettre à jour','تحديث')+' · '+(entries.length-n-u)+' '+fr('ignorés','متجاهل');
+    q('[data-preview]').innerHTML=entries.map(({d,old,action,reason})=>'<p style="padding:8px 0;border-bottom:1px solid #ddd"><strong>'+esc(d.model+' · '+d.capacity+' · '+d.grade)+'</strong><br>'+esc(d.imei)+' · '+esc(money(d.purchasePrice,'CAD'))+'<br>'+esc(action==='new'?fr('Nouvelle fiche','بطاقة جديدة'):action==='update'?fr('Ancien prix : ','السعر السابق: ')+money(old.purchasePrice||0,'CAD'):reason)+'</p>').join('');
+    confirm.disabled=!n&&!u;
+  }
+  q('[data-update]').onchange=()=>{if(parsed&&!saving)preview();};
+  q('[data-cancel]').onclick=()=>{if(!saving)dialog.close();};
+  dialog.addEventListener('cancel',e=>{if(saving)e.preventDefault();});
+  button.onclick=()=>{if(!busy&&!saving)file.click();};
+  file.onchange=async()=>{
+    const picked=file.files?.[0];file.value='';if(!picked||busy)return;
+    busy=true;button.disabled=true;
+    try{
+      showToast(fr('Analyse de la facture PDF…','جارٍ تحليل الفاتورة…'));
+      parsed=await readInvoicePDF(picked);
+      await reload();
+      q('[data-supplier]').value=(picked.name.match(/_from_(.+)\.pdf$/i)?.[1]||'').replace(/_/g,' ').trim();
+      q('[data-update]').checked=false;
+      q('[data-route]').value='CA_CA';q('[data-route]').onchange();
+      q('[data-rate]').value='';
+      preview();dialog.showModal();
+    }catch(e){parsed=null;showToast(fr('Import refusé : ','تعذر الاستيراد: ')+e.message,true);}
+    finally{busy=false;button.disabled=false;}
+  };
+  confirm.onclick=async()=>{
+    if(saving||!parsed)return;
+    const route=q('[data-route]').value,rate=route==='CA_DZ'?Number(q('[data-rate]').value):1;
+    if(!(rate>0&&Number.isFinite(rate))){showToast(fr('Indique le taux de change.','أدخل سعر الصرف.'),true);return;}
+    const supplier=q('[data-supplier]').value.trim(),now=new Date().toISOString();
+    const changes=[];
+    for(const {d,old,action} of plan()){
+      if(action==='skip')continue;
+      const note=fr('Facture ','فاتورة ')+parsed.ref+(d.grade?' · Grade '+d.grade:'');
+      const phone=old?{...old,purchasePrice:d.purchasePrice,supplier:old.supplier||supplier,notes:[old.notes,note].filter(Boolean).join('\n'),updatedAt:now}:{id:uuid(),imei:d.imei,imei2:'',brand:d.brand,model:d.model,capacity:d.capacity,color:'',serial:'',condition:'occasion',purchasePrice:d.purchasePrice,listPrice:0,supplier,location:'',notes:note,photo:'',route,rate,transferPct:0,shipping:0,status:'stock',createdAt:now,updatedAt:now};
+      const error=validatePhoneDraft(phone,state.phones,old?.id);
+      if(error){showToast(error,true);return;}
+      changes.push({phone,event:{id:uuid(),phoneId:phone.id,type:old?'modification':'entree',at:now,brand:phone.brand,model:phone.model,imei:phone.imei,summary:note}});
+    }
+    if(!changes.length)return;
+    saving=true;for(const el of dialog.querySelectorAll('button,input,select'))el.disabled=true;
+    try{
+      await commitInvoiceChanges(changes);
+      dialog.close();parsed=null;
+      try{await reload();setView('inventory');showToast(fr('Facture importée : ','تم استيراد الفاتورة: ')+changes.length);}
+      catch{showToast(fr('Import enregistré. Actualise le stock.','تم الحفظ. حدّث المخزون.'));}
+    }catch(e){msg.textContent=fr('Aucun changement enregistré. Réimporte la facture : ','لم يتم حفظ أي تغيير. أعد استيراد الفاتورة: ')+e.message;}
+    finally{saving=false;for(const el of dialog.querySelectorAll('button,input,select'))el.disabled=false;if(parsed)confirm.disabled=true;}
+  };
+}
+
 function wire() {
+  wireInvoiceImport();
   wireBoxScan();
   $$('[data-nav]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.nav)));
   for(const sel of ['#top-add','#home-add','#quick-add','#inventory-add']) $(sel).addEventListener('click',()=>openCreate());
