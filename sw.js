@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stock-imei-app-v15';
+const CACHE_NAME = 'stock-imei-app-v16';
 const PRE_CACHE = ['./','./index.html','./styles.css','./app.mjs','./language.mjs','./labels.mjs','./vendor/code128.js','./vendor/qrcode.mjs','./tac.mjs','./db.mjs','./store.mjs','./portal.mjs','./config.mjs','./core.mjs','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRE_CACHE)).then(() => self.skipWaiting()));
@@ -14,6 +14,13 @@ self.addEventListener('fetch', event => {
       if (response.ok) await (await caches.open(CACHE_NAME)).put(event.request,response.clone());
       return response;
     }).catch(() => caches.match(event.request)));
+    return;
+  }
+  if (url.origin === location.origin && event.request.mode === 'navigate') {
+    event.respondWith(fetch(event.request,{cache:'no-store'}).then(async response=>{
+      if(response.ok) await (await caches.open(CACHE_NAME)).put('./index.html',response.clone());
+      return response;
+    }).catch(async()=>await caches.match('./index.html') || await caches.match('./')));
     return;
   }
   if (url.origin === location.origin) {
