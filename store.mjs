@@ -250,3 +250,15 @@ export async function restoreData(phones,events) {
   }
   await change(expected,dataset,()=>{});
 }
+
+export async function commitInvoiceChanges(changes) {
+  if(!Array.isArray(changes)||!changes.length||changes.length>150)throw Error('Import invalide.');
+  const expected=version;
+  await change(expected,expected?.dataset,tx=>{
+    for(const {phone,event} of changes){
+      tx.set(sdk.doc(group(expected.dataset,'phones'),phone.id),phone);
+      tx.set(sdk.doc(group(expected.dataset,'catalog'),phone.id),catalog(phone));
+      tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event);
+    }
+  });
+}
