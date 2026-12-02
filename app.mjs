@@ -570,9 +570,11 @@ async function readInvoicePDF(file){
 }
 function wireInvoiceImport(){
   const fr=(f,a)=>language==='ar'?a:f;
-  const button=document.createElement('button');button.type='button';button.className='btn btn-outline';
-  button.textContent=fr('Importer une facture PDF','استيراد فاتورة PDF');
-  $('#inventory-add').after(button);
+  const buttons=[$('#home-invoice-import'),$('#inventory-invoice-import')].filter(Boolean);
+  if(!buttons.length){const fallback=document.createElement('button');fallback.type='button';fallback.className='btn btn-dark';$('#inventory-add').after(fallback);buttons.push(fallback);}
+  const button=buttons[0];
+  const setDisabled=value=>buttons.forEach(b=>b.disabled=value);
+  for(const b of buttons)b.textContent=fr('Importer une facture PDF','استيراد فاتورة PDF');
   const file=document.createElement('input');file.type='file';file.accept='.pdf,application/pdf';file.hidden=true;document.body.append(file);
   const dialog=document.createElement('dialog');dialog.className='modal';dialog.id='invoice-import-dialog';
   dialog.innerHTML='<div class="modal-head"><h2></h2></div><div class="modal-body"><p data-summary role="status"></p><label class="form-field"><span data-supplier-label></span><input data-supplier></label><label class="form-field"><span data-route-label></span><select data-route><option value="CA_CA">Canada → Canada</option><option value="CA_DZ">Canada → Algérie</option></select></label><label class="form-field" data-rate-wrap hidden><span data-rate-label></span><input type="number" min="0.000001" step="any" data-rate></label><label><input type="checkbox" data-update> <span data-update-label></span></label><div data-preview style="max-height:36vh;overflow:auto"></div><div class="modal-footer"><button type="button" class="btn btn-outline" data-cancel></button><button type="button" class="btn btn-dark" data-confirm></button></div></div>';
@@ -612,10 +614,10 @@ function wireInvoiceImport(){
   q('[data-update]').onchange=()=>{if(parsed&&!saving)preview();};
   q('[data-cancel]').onclick=()=>{if(!saving)dialog.close();};
   dialog.addEventListener('cancel',e=>{if(saving)e.preventDefault();});
-  button.onclick=()=>{if(!busy&&!saving)file.click();};
+  for(const b of buttons)b.onclick=()=>{if(!busy&&!saving)file.click();};
   file.onchange=async()=>{
     const picked=file.files?.[0];file.value='';if(!picked||busy)return;
-    busy=true;button.disabled=true;
+    busy=true;setDisabled(true);
     try{
       showToast(fr('Analyse de la facture PDF…','جارٍ تحليل الفاتورة…'));
       parsed=await readInvoicePDF(picked);
@@ -626,7 +628,7 @@ function wireInvoiceImport(){
       q('[data-rate]').value='';
       preview();dialog.showModal();
     }catch(e){parsed=null;showToast(fr('Import refusé : ','تعذر الاستيراد: ')+e.message,true);}
-    finally{busy=false;button.disabled=false;}
+    finally{busy=false;setDisabled(false);}
   };
   confirm.onclick=async()=>{
     if(saving||!parsed)return;
