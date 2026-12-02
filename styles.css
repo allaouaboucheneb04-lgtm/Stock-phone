@@ -25,3 +25,25 @@ html[dir=rtl] body{font-family:Tahoma,Arial,sans-serif;letter-spacing:normal}
 [dir=rtl] .welcome-art{right:auto;left:3%}
 [dir=rtl] :is(.chevron,.inventory-chevron){transform:scaleX(-1)}
 input[inputmode=numeric],input[type=email],input[type=number],.detail-imei,.brand-name{direction:ltr;unicode-bidi:isolate}
+
+
+/* iPhone PWA: keep the header below the status bar / Dynamic Island. */
+@media (max-width:650px) {
+  .topbar {
+    position:sticky;
+    top:0;
+    z-index:21;
+    box-sizing:border-box;
+    height:calc(67px + env(safe-area-inset-top, 0px));
+    padding-top:env(safe-area-inset-top, 0px);
+    padding-left:max(19px, env(safe-area-inset-left, 0px));
+    padding-right:max(19px, env(safe-area-inset-right, 0px));
+    background:#fff;
+  }
+}
+@media (max-width:650px) and (display-mode:standalone) {
+  .topbar {
+    height:calc(67px + max(20px, env(safe-area-inset-top, 0px)));
+    padding-top:max(20px, env(safe-area-inset-top, 0px));
+  }
+}
