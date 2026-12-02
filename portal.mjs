@@ -1,8 +1,9 @@
-import { t, locale, languagePicker } from './language.mjs';
+import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
 import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs';
 import {money} from './core.mjs';
 
+const bilingual=(fr,ar)=>language==='ar'?ar:fr;
 function element(tag,text,parent) {
   const node=document.createElement(tag);
   node.textContent=text;
@@ -49,7 +50,7 @@ async function applicationForm(panel){
     status.replaceChildren();editor.replaceChildren();
     if(application?.status==='pending'){
       element('h2',t('Activation en attente'),status);
-      element('p',application.name+' · '+(application.role==='admin'?t('Le super admin doit approuver ton magasin.'):t('Le responsable du magasin doit approuver ton accès employé.')),status);
+      element('p',application.name+' · '+(application.scope==='existing'?bilingual('Un administrateur du magasin doit approuver ton accès.','يجب على مسؤول المتجر الموافقة على وصولك.'):application.role==='admin'?t('Le super admin doit approuver ton magasin.'):t('Le responsable du magasin doit approuver ton accès employé.')),status);
       button(status,t('Actualiser'),refresh);
       return;
     }
@@ -93,7 +94,7 @@ async function approvals(panel){
     for(const a of data.applications){
       const row=element('article','',list);
       element('strong',a.name,row);
-      element('p',a.email+' · '+(a.role==='admin'?t('Responsable du magasin'):t('Employé')),row);
+      element('p',a.email+' · '+(a.scope==='existing'?bilingual('Coadministrateur','مسؤول مشارك'):a.role==='admin'?t('Responsable du magasin'):t('Employé')),row);
       for(const [approve,label] of [[true,t('Activer')],[false,t('Refuser')]]){
         button(row,label,async()=>{
           if(!confirm(label+t(' le compte de ')+a.email+t(' pour ')+a.name+' ?'))return;
@@ -134,7 +135,7 @@ async function team(panel){
     if(!invites.length)element('p',t('Aucune invitation.'),listing);
     for(const i of invites){
       const status=i.status==='accepted'?t('Acceptée'):i.status==='submitted'?t('Inscription à valider'):i.status==='rejected'?t('Refusée'):i.status==='cancelled'?t('Annulée'):i.expires<Date.now()?t('Expirée'):t('En attente');
-      const row=element('p',(i.name?i.name+' · ':'')+i.email+' · '+status,listing);
+      const row=element('p',(i.name?i.name+' · ':'')+i.email+' · '+(i.scope==='existing'?bilingual('Coadministrateur','مسؤول مشارك'):i.role==='admin'?t('Responsable du magasin'):t('Employé'))+' · '+status,listing);
       if(status===t('En attente')){
         button(row,t('Copier l’invitation'),async()=>{
           const link=new URL(location.pathname,location.origin);
@@ -155,20 +156,23 @@ async function team(panel){
       }
     }
   }
-  function invite(role,title){
+  function invite(role,title,scope='new'){
     element('h2',title,panel);
     form(panel,t('Créer le lien d’invitation'),f=>{
-      const name=role==='admin'?field(f,t('Nom du magasin')):null;
+      const name=role==='admin'&&scope!=='existing'?field(f,t('Nom du magasin')):null;
       const email=field(f,t('Courriel'),'email');
       return async()=>{
-        const result=await callShop('inviteMember',{email:email.value,name:name?.value || '',role});
+        const result=await callShop('inviteMember',{email:email.value,name:name?.value || '',role,scope});
         f.reset();message(panel,t('Lien prêt à partager.'));
         if(result.url)shareLink(panel,t('Lien de l’invitation'),result.url);await refresh();
       };
     });
   }
   if(access.superAdmin) invite('admin',t('Inviter un magasin'));
-  if(access.role==='admin') invite('employee',t('Inviter un employé'));
+  if(access.role==='admin') {
+    invite('employee',t('Inviter un employé'));
+    invite('admin',bilingual('Inviter un administrateur de ce magasin','دعوة مسؤول لهذا المتجر'),'existing');
+  }
   panel.append(listing);await Promise.all([approvals(reviews),refresh()]);
 }
 async function employee(panel){
