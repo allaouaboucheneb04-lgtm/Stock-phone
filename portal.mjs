@@ -1,6 +1,6 @@
 import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=21';
+import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=22';
 import {money} from './core.mjs';
 
 const bilingual=(fr,ar)=>language==='ar'?ar:fr;
