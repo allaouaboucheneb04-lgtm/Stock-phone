@@ -1,5 +1,5 @@
 import { t } from './language.mjs';
-import { physicalCountry } from './core.mjs?v=24';
+import { physicalCountry } from './core.mjs?v=25';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
