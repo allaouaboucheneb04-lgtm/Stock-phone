@@ -1,8 +1,8 @@
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
 import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, trade, tradeError, routes, validatePhoneDraft } from './core.mjs';
-import { openPortal } from './portal.mjs';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, invited, listData, commitChange, commitInvoiceChanges, restoreData, login, logout as endSession, shared } from './store.mjs';
+import { openPortal } from './portal.mjs?v=21';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, invited, listData, commitChange, commitInvoiceChanges, restoreData, login, logout as endSession, shared } from './store.mjs?v=21';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
