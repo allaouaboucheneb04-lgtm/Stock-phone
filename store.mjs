@@ -1,5 +1,5 @@
 import { t } from './language.mjs';
-import { physicalCountry } from './core.mjs?v=23';
+import { physicalCountry } from './core.mjs?v=24';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -66,7 +66,7 @@ export function watchAccess(){
   sdk.onSnapshot(sdk.doc(db,'members',uid),snap=>{
     if(snap.metadata.fromCache)return;
     const member=snap.data();
-    if(member?.role!==access.role || member?.shop!==access.shop)refresh();
+    if(member?.role!==access.role || member?.shop!==access.shop || member?.workCountry!==access.workCountry)refresh();
   });
   sdk.onSnapshot(sdk.doc(db,'superAdmins',uid),snap=>{
     if(!snap.metadata.fromCache && (snap.data()?.active===true)!==access.superAdmin)refresh();
@@ -91,12 +91,17 @@ async function rows(collection,...constraints){
 export async function callShop(action,data){
   const uid=auth.currentUser.uid,email=auth.currentUser.email;
   const own=ref('members',uid), app=ref('applications',uid);
+  const validCountry=country=>['CA','DZ'].includes(country);
+  if(['createOwnStore','inviteMember','setWorkCountry'].includes(action)&&!validCountry(data.workCountry))throw Error('Pays de travail requis / بلد العمل مطلوب');
+  if(action==='setWorkCountry'){
+    await sdk.updateDoc(ref('members',data.uid),{workCountry:data.workCountry});return;
+  }
   if(action==='createOwnStore'){
     const shop=autoId('stores');
     await sdk.runTransaction(db,async tx=>{
       if((await tx.get(own)).exists())return;
       tx.set(ref('stores',shop),{name:data.name});
-      tx.set(own,{shop,role:'admin',email});
+      tx.set(own,{shop,role:'admin',email,workCountry:data.workCountry});
     });
     return;
   }
@@ -105,24 +110,24 @@ export async function callShop(action,data){
     const existing=data.role==='admin'&&data.scope==='existing';
     if(existing&&access.role!=='admin')throw Error(t('Accès refusé.'));
     const id=autoId('invitations'),shop=data.role==='admin'&&!existing?autoId('stores'):access.shop;
-    await sdk.setDoc(ref('invitations',id),{email:data.email.trim().toLowerCase(),shop,role:data.role,name:existing?access.name:data.name,status:'pending',expires:Date.now()+604800000,...(existing?{scope:'existing'}:{})});
+    await sdk.setDoc(ref('invitations',id),{email:data.email.trim().toLowerCase(),shop,role:data.role,name:existing?access.name:data.name,status:'pending',expires:Date.now()+604800000,workCountry:data.workCountry,...(existing?{scope:'existing'}:{})});
     const url=new URL(location.pathname,location.origin);url.hash='invitation='+id;
     return {url:url.href};
   }
   if(action==='acceptInvite'||action==='requestAccess'){
     if(!auth.currentUser.emailVerified)throw Error(t('Confirme ton courriel puis reconnecte-toi.'));
     const batch=sdk.writeBatch(db);
-    let role=data.role,shop=data.shop,name=data.name,scope;
+    let role=data.role,shop=data.shop,name=data.name,scope,workCountry=data.workCountry;
     if(action==='acceptInvite'){
       const record=ref('invitations',data.id),i=await value(record);
       if(!i || i.email!==email.toLowerCase())throw Error(t('Utilise le compte invité.'));
       if(i.uid===uid && ['submitted','accepted'].includes(i.status))return;
       if(i.status!=='pending'||i.expires<Date.now())throw Error(t('Invitation indisponible.'));
-      ({role,shop,name,scope}=i);batch.update(record,{status:'submitted',uid});
+      ({role,shop,name,scope,workCountry}=i);batch.update(record,{status:'submitted',uid});
     }else if(role==='admin')shop=autoId('stores');
     if(role==='employee'||scope==='existing')name=(await value(ref('stores',shop)))?.name;
     if(!name?.trim())throw Error(t('Vérifie le magasin.'));
-    batch.set(app,{uid,email,role,shop,name,status:'pending',inviteId:data.id||null,...(scope==='existing'?{scope}:{})});
+    batch.set(app,{uid,email,role,shop,name,status:'pending',inviteId:data.id||null,...(validCountry(workCountry)?{workCountry}:{}),...(scope==='existing'?{scope}:{})});
     await batch.commit();return;
   }
   if(action==='reviewApplications'){
@@ -142,8 +147,9 @@ export async function callShop(action,data){
       const record=ref('applications',data.uid),a=(await tx.get(record)).data();
       if(a?.status!=='pending')throw Error(t('Demande déjà traitée.'));
       if(data.approve){
+        if(!validCountry(data.workCountry))throw Error('Pays de travail requis / بلد العمل مطلوب');
         if(a.role==='admin'&&a.scope!=='existing')tx.set(ref('stores',a.shop),{name:a.name});
-        tx.set(ref('members',a.uid),{role:a.role,shop:a.shop,email:a.email});
+        tx.set(ref('members',a.uid),{role:a.role,shop:a.shop,email:a.email,workCountry:data.workCountry});
       }
       tx.update(record,{status:data.approve?'approved':'rejected'});
       if(a.inviteId)tx.update(ref('invitations',a.inviteId),{status:data.approve?'accepted':'rejected'});
@@ -153,7 +159,7 @@ export async function callShop(action,data){
   throw Error(t('Opération inconnue.'));
 }
 function catalog(p){
-  return {model:p.brand+' '+p.model,imeis:[p.imei,p.imei2].filter(Boolean),currency:p.route?.endsWith('_DZ')?'DZD':'CAD',status:['stock','reserve'].includes(p.status)&&physicalCountry(p)!==(p.route?.endsWith('_DZ')?'DZ':'CA')?'transit':p.status};
+  return {model:p.brand+' '+p.model,imeis:[p.imei,p.imei2].filter(Boolean),currency:p.route?.endsWith('_DZ')?'DZD':'CAD',physicalCountry:physicalCountry(p),status:['stock','reserve'].includes(p.status)&&physicalCountry(p)!==(p.route?.endsWith('_DZ')?'DZ':'CA')?'transit':p.status};
 }
 async function staffDesk(data,uid){
   const current=getVersion(await sdk.getDocFromServer(meta()));
@@ -162,8 +168,11 @@ async function staffDesk(data,uid){
   if(data.action==='receipts')return {receipts:await rows(sales,sdk.where('sellerUid','==',uid))};
   const devices=await rows(group(current.dataset,'catalog'),sdk.where('imeis','array-contains',data.imei));
   const phone=devices[0];
-  if(!phone || !['stock','reserve'].includes(phone.status))throw Error(t('Appareil indisponible.'));
-  if(data.action==='lookup')return phone;
+  if(!phone)throw Error(t('Appareil indisponible.'));
+  const physical=phone.physicalCountry||'unknown';
+  const canSell=['CA','DZ'].includes(access.workCountry)&&physical===access.workCountry&&['stock','reserve'].includes(phone.status);
+  if(data.action==='lookup')return {...phone,physicalCountry:physical,canSell};
+  if(!canSell)throw Error('Pays ou statut incompatible / البلد أو الحالة غير متوافقين');
   if(data.currency!==phone.currency || !(data.amount>0))throw Error(t('Vérifie le montant et la devise.'));
   const at=new Date().toISOString(),device=sdk.doc(group(current.dataset,'catalog'),phone.id);
   await change(current,current.dataset,tx=>{
@@ -171,6 +180,10 @@ async function staffDesk(data,uid){
     tx.set(sdk.doc(sales,phone.id),{sellerUid:uid,model:phone.model,currency:phone.currency,amount:data.amount,at});
   },phone.id);
   return {sold:true};
+}
+export async function syncCatalogCountries(phones){
+  if(access.role!=='admin')throw Error('Admin requis');
+  for(let i=0;i<phones.length;i+=150){const expected=version;await change(expected,expected?.dataset,tx=>{for(const p of phones.slice(i,i+150))tx.set(sdk.doc(group(expected.dataset,'catalog'),p.id),catalog(p));});await listData();}
 }
 export async function roster(){
   const snap=await sdk.getDocsFromServer(sdk.query(sdk.collection(db,'members'),sdk.where('shop','==',access.shop)));
