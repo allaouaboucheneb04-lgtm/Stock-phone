@@ -1,6 +1,6 @@
 import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=23';
+import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=24';
 import {money} from './core.mjs';
 
 const bilingual=(fr,ar)=>language==='ar'?ar:fr;
@@ -16,6 +16,13 @@ function field(parent,label,type='text'){
   const input=element('input','',wrap);
   input.type=type;input.required=true;
   return input;
+}
+const countryName=code=>({CA:bilingual('Canada','كندا'),DZ:bilingual('Algérie','الجزائر'),transit:bilingual('En transit','قيد الشحن')})[code]||bilingual('Non défini','غير محدد');
+function countryPicker(parent,current=''){
+  const wrap=element('label',bilingual('Pays de travail','بلد العمل'),parent);wrap.className='form-field';
+  const select=element('select','',wrap);select.required=true;
+  for(const code of ['','CA','DZ'])element('option',code?countryName(code):bilingual('Choisir un pays','اختر البلد'),select).value=code;
+  select.value=['CA','DZ'].includes(current)?current:'';return select;
 }
 function button(parent,label,action){
   const b=element('button',label,parent);
@@ -72,9 +79,10 @@ async function applicationForm(panel){
         const input=field(f,employee?t('Code fourni par le magasin'):t('Nom du magasin'));
         input.maxLength=employee?20:120;
         if(employee && chosen)input.value=chosen;
+        const workCountry=countryPicker(f);
         return async()=>{
           const value=input.value.trim();
-          await callShop('requestAccess',employee?{role:'employee',shop:value}:{role:'admin',name:value});
+          await callShop('requestAccess',employee?{role:'employee',shop:value,workCountry:workCountry.value}:{role:'admin',name:value,workCountry:workCountry.value});
           await refresh();
         };
       });
@@ -95,10 +103,12 @@ async function approvals(panel){
       const row=element('article','',list);row.className='approval-card';
       element('strong',a.name,row);
       element('p',a.email+' · '+(a.scope==='existing'?bilingual('Coadministrateur','مسؤول مشارك'):a.role==='admin'?t('Responsable du magasin'):t('Employé')),row);
+      const country=countryPicker(row,a.workCountry);
       for(const [approve,label] of [[true,t('Activer')],[false,t('Refuser')]]){
         button(row,label,async()=>{
+          if(approve&&!country.value){message(row,bilingual('Sélectionne le pays de travail.','اختر بلد العمل.'));return;}
           if(!confirm(label+t(' le compte de ')+a.email+t(' pour ')+a.name+' ?'))return;
-          await callShop('decideAccess',{uid:a.uid,approve});await refresh();
+          await callShop('decideAccess',{uid:a.uid,approve,workCountry:country.value});await refresh();
         });
       }
     }
@@ -112,8 +122,9 @@ async function team(panel){
     form(panel,t('Créer et ouvrir mon magasin'),f=>{
       const name=field(f,t('Nom de mon magasin'));
       name.maxLength=120;
+      const workCountry=countryPicker(f);
       return async()=>{
-        await callShop('createOwnStore',{name:name.value.trim()});
+        await callShop('createOwnStore',{name:name.value.trim(),workCountry:workCountry.value});
         location.reload();
       };
     });
@@ -135,7 +146,7 @@ async function team(panel){
     if(!invites.length)element('p',t('Aucune invitation.'),listing);
     for(const i of invites){
       const status=i.status==='accepted'?t('Acceptée'):i.status==='submitted'?t('Inscription à valider'):i.status==='rejected'?t('Refusée'):i.status==='cancelled'?t('Annulée'):i.expires<Date.now()?t('Expirée'):t('En attente');
-      const row=element('p',(i.name?i.name+' · ':'')+i.email+' · '+(i.scope==='existing'?bilingual('Coadministrateur','مسؤول مشارك'):i.role==='admin'?t('Responsable du magasin'):t('Employé'))+' · '+status,listing);
+      const row=element('p',(i.name?i.name+' · ':'')+i.email+' · '+(i.scope==='existing'?bilingual('Coadministrateur','مسؤول مشارك'):i.role==='admin'?t('Responsable du magasin'):t('Employé'))+' · '+status+' · '+countryName(i.workCountry),listing);
       if(status===t('En attente')){
         button(row,t('Copier l’invitation'),async()=>{
           const link=new URL(location.pathname,location.origin);
@@ -149,7 +160,9 @@ async function team(panel){
     if(access.role==='admin'){
       element('h3',t('Équipe'),listing);
       for(const m of members){
-        const row=element('p',m.email+' · '+(m.role==='admin'?t('Administrateur'):t('Employé')),listing);
+        const row=element('article','',listing);row.className='approval-card';element('strong',m.email+' · '+(m.role==='admin'?t('Administrateur'):t('Employé'))+' · '+countryName(m.workCountry),row);
+        const country=countryPicker(row,m.workCountry);
+        button(row,bilingual('Enregistrer le pays','حفظ البلد'),async()=>{if(!country.value)throw Error(bilingual('Choisis un pays.','اختر البلد.'));await callShop('setWorkCountry',{uid:m.uid,workCountry:country.value});if(m.uid===access.uid)location.reload();else await refresh();});
         if(m.role==='employee')button(row,t('Retirer'),async()=>{
           if(confirm(t('Retirer l’accès de ')+m.email+' ?')){await removeEmployee(m.uid);await refresh();}
         });
@@ -160,9 +173,9 @@ async function team(panel){
     element('h2',title,panel);
     form(panel,t('Créer le lien d’invitation'),f=>{
       const name=role==='admin'&&scope!=='existing'?field(f,t('Nom du magasin')):null;
-      const email=field(f,t('Courriel'),'email');
+      const email=field(f,t('Courriel'),'email');const workCountry=countryPicker(f);
       return async()=>{
-        const result=await callShop('inviteMember',{email:email.value,name:name?.value || '',role,scope});
+        const result=await callShop('inviteMember',{email:email.value,name:name?.value || '',role,scope,workCountry:workCountry.value});
         f.reset();message(panel,t('Lien prêt à partager.'));
         if(result.url)shareLink(panel,t('Lien de l’invitation'),result.url);await refresh();
       };
@@ -185,13 +198,13 @@ async function team(panel){
       hint.style.cssText='font-size:13px;color:#536a73;margin:0 0 14px';
       const updateHint=()=>{hint.textContent=select.value==='admin'?bilingual('Accès complet à ce magasin : stock, prix, bénéfices, invitations et transferts. Activation après approbation.','وصول كامل لهذا المتجر: المخزون والأسعار والأرباح والدعوات والتحويلات. التفعيل بعد الموافقة.'):bilingual('Accès aux ventes et à sa propre recette.','الوصول إلى المبيعات وإيراداته الخاصة.');};
       select.onchange=updateHint;updateHint();
-      const email=field(f,t('Courriel'),'email');
+      const email=field(f,t('Courriel'),'email');const workCountry=countryPicker(f);
       return async()=>{
         const role=select.value;
         if(role==='admin'&&!confirm(bilingual('Confirmer l’invitation d’un administrateur avec accès complet à ce magasin ?','تأكيد دعوة مسؤول بصلاحيات كاملة لهذا المتجر؟')))return;
         links.replaceChildren();
         try{
-          const result=await callShop('inviteMember',{email:email.value.trim(),name:'',role,scope:role==='admin'?'existing':'new'});
+          const result=await callShop('inviteMember',{email:email.value.trim(),name:'',role,scope:role==='admin'?'existing':'new',workCountry:workCountry.value});
           if(result.url)shareLink(links,t('Lien de l’invitation'),result.url);
           message(links,t('Lien prêt à partager.'));
           f.reset();updateHint();
@@ -203,12 +216,13 @@ async function team(panel){
       };
     });
     invitationSection.append(links);
-    const version=element('p','Stock Phone · v23',invitationSection);
+    const version=element('p','Stock Phone · v24',invitationSection);
     version.style.cssText='font-size:11px;color:#536a73;margin:8px 0 0';
   }
   panel.append(listing);await Promise.all([approvals(reviews),refresh()]);
 }
-async function employee(panel){
+async function employee(panel,scan){
+  element('p',bilingual('Pays de travail : ','بلد العمل: ')+countryName(access.workCountry),panel);
   element('h2',t('Enregistrer une vente'),panel);
   const sale=element('section','',panel);
   const confirmSale=element('section','',panel);
@@ -225,12 +239,15 @@ async function employee(panel){
   form(sale,t('Rechercher le téléphone'),f=>{
     const imei=field(f,t('IMEI du téléphone'));imei.inputMode='numeric';imei.pattern='[0-9]{15}';
     imei.oninput=()=>confirmSale.replaceChildren();
+    if(scan)button(f,bilingual('Scanner un IMEI','مسح IMEI'),async()=>{await scan(code=>{imei.value=code;f.requestSubmit();});});
     return async()=>{
       const code=imei.value;
       confirmSale.replaceChildren();
       const phone=await callShop('staffDesk',{action:'lookup',imei:code});
       if(imei.value!==code)return;
       element('h3',phone.model,confirmSale);
+      element('p',bilingual('Pays du téléphone : ','بلد الهاتف: ')+countryName(phone.physicalCountry),confirmSale);
+      if(!phone.canSell){element('p',bilingual('Vente indisponible : vérifie le pays de travail, le pays du téléphone et son statut.','البيع غير متاح: تحقق من بلد العمل وبلد الهاتف وحالته.'),confirmSale);return;}
       form(confirmSale,t('Confirmer la vente'),g=>{
         const amount=field(g,t('Montant encaissé (')+phone.currency+')','number');amount.min='0.01';amount.step='0.01';
         return async()=>{
@@ -242,7 +259,7 @@ async function employee(panel){
   });
   await receipts();
 }
-export async function openPortal(){
+export async function openPortal(scan){
   const admin=access.role==='admin';
   const parent=admin?document.querySelector('#view-settings'):document.body;
   const panel=element('section','',parent);panel.className='panel settings-panel account-portal'+(admin?'':' standalone-portal');
@@ -255,8 +272,9 @@ export async function openPortal(){
     button(panel,t('Se déconnecter'),async()=>{await logout();location.reload();});
   }
   try{
+    if(admin){element('h2',bilingual('Mon pays de travail','بلد عملي'),panel);form(panel,bilingual('Enregistrer mon pays','حفظ بلدي'),f=>{const country=countryPicker(f,access.workCountry);return async()=>{await callShop('setWorkCountry',{uid:access.uid,workCountry:country.value});location.reload();};});}
     if(admin || access.superAdmin)team(panel).catch(error=>message(panel,error.message));
-    if(access.role==='employee')await employee(panel);
+    if(access.role==='employee')await employee(panel,scan);
     if(!access.role && !access.superAdmin)await applicationForm(panel);
   }catch(e){message(panel,e.message);}
   return admin;
