@@ -1,6 +1,6 @@
 import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs';
+import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=21';
 import {money} from './core.mjs';
 
 const bilingual=(fr,ar)=>language==='ar'?ar:fr;
@@ -169,9 +169,42 @@ async function team(panel){
     });
   }
   if(access.superAdmin) invite('admin',t('Inviter un magasin'));
-  if(access.role==='admin') {
-    invite('employee',t('Inviter un employé'));
-    invite('admin',bilingual('Inviter un administrateur de ce magasin','دعوة مسؤول لهذا المتجر'),'existing');
+  if(access.role==='admin'){
+    const invitationSection=element('section','',panel);
+    invitationSection.className='team-invitations';
+    element('h2',bilingual('Inviter un membre de l’équipe','دعوة عضو في الفريق'),invitationSection);
+    const links=element('div','',invitationSection);
+    form(invitationSection,t('Créer le lien d’invitation'),f=>{
+      const picker=element('label',bilingual('Rôle du compte','دور الحساب'),f);
+      picker.className='form-field';
+      const select=element('select','',picker);
+      select.required=true;
+      element('option',bilingual('Employé','موظف'),select).value='employee';
+      element('option',bilingual('Administrateur du magasin','مسؤول المتجر'),select).value='admin';
+      const hint=element('p','',f);
+      hint.style.cssText='font-size:13px;color:#536a73;margin:0 0 14px';
+      const updateHint=()=>{hint.textContent=select.value==='admin'?bilingual('Accès complet à ce magasin : stock, prix, bénéfices, invitations et transferts. Activation après approbation.','وصول كامل لهذا المتجر: المخزون والأسعار والأرباح والدعوات والتحويلات. التفعيل بعد الموافقة.'):bilingual('Accès aux ventes et à sa propre recette.','الوصول إلى المبيعات وإيراداته الخاصة.');};
+      select.onchange=updateHint;updateHint();
+      const email=field(f,t('Courriel'),'email');
+      return async()=>{
+        const role=select.value;
+        if(role==='admin'&&!confirm(bilingual('Confirmer l’invitation d’un administrateur avec accès complet à ce magasin ?','تأكيد دعوة مسؤول بصلاحيات كاملة لهذا المتجر؟')))return;
+        links.replaceChildren();
+        try{
+          const result=await callShop('inviteMember',{email:email.value.trim(),name:'',role,scope:role==='admin'?'existing':'new'});
+          if(result.url)shareLink(links,t('Lien de l’invitation'),result.url);
+          message(links,t('Lien prêt à partager.'));
+          f.reset();updateHint();
+          try{await refresh();}catch(e){message(invitationSection,e.message);}
+        }catch(e){
+          if(role==='admin'&&e.code==='permission-denied')throw Error(bilingual('Invitation administrateur refusée par Firebase. Publie les nouvelles règles de sécurité du projet, puis réessaie.','رفض Firebase دعوة المسؤول. انشر قواعد الأمان الجديدة ثم أعد المحاولة.'));
+          throw e;
+        }
+      };
+    });
+    invitationSection.append(links);
+    const version=element('p','Stock Phone · v21',invitationSection);
+    version.style.cssText='font-size:11px;color:#536a73;margin:8px 0 0';
   }
   panel.append(listing);await Promise.all([approvals(reviews),refresh()]);
 }
