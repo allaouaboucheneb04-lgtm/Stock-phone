@@ -1,4 +1,5 @@
 import { t } from './language.mjs';
+import { physicalCountry } from './core.mjs?v=22';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -152,7 +153,7 @@ export async function callShop(action,data){
   throw Error(t('Opération inconnue.'));
 }
 function catalog(p){
-  return {model:p.brand+' '+p.model,imeis:[p.imei,p.imei2].filter(Boolean),currency:p.route?.endsWith('_DZ')?'DZD':'CAD',status:p.status};
+  return {model:p.brand+' '+p.model,imeis:[p.imei,p.imei2].filter(Boolean),currency:p.route?.endsWith('_DZ')?'DZD':'CAD',status:['stock','reserve'].includes(p.status)&&physicalCountry(p)!==(p.route?.endsWith('_DZ')?'DZ':'CA')?'transit':p.status};
 }
 async function staffDesk(data,uid){
   const current=getVersion(await sdk.getDocFromServer(meta()));
