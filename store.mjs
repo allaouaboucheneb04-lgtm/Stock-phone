@@ -183,7 +183,7 @@ async function staffDesk(data,uid){
 }
 export async function syncCatalogCountries(phones){
   if(access.role!=='admin')throw Error('Admin requis');
-  for(let i=0;i<phones.length;i+=150){const expected=version;await change(expected,expected?.dataset,tx=>{for(const p of phones.slice(i,i+150))tx.set(sdk.doc(group(expected.dataset,'catalog'),p.id),catalog(p));});await listData();}
+  const ids=phones.map(p=>p.id);for(let i=0;i<ids.length;i+=150){const fresh=await listData(),expected=version,selected=new Set(ids.slice(i,i+150));const batch=fresh.phones.filter(p=>selected.has(p.id));if(batch.length)await change(expected,expected?.dataset,tx=>{for(const p of batch)tx.set(sdk.doc(group(expected.dataset,'catalog'),p.id),catalog(p));});}
 }
 export async function roster(){
   const snap=await sdk.getDocsFromServer(sdk.query(sdk.collection(db,'members'),sdk.where('shop','==',access.shop)));
