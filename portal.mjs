@@ -1,6 +1,6 @@
 import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=26';
+import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=27';
 import {money} from './core.mjs';
 
 const bilingual=(fr,ar)=>language==='ar'?ar:fr;
@@ -216,7 +216,7 @@ async function team(panel){
       };
     });
     invitationSection.append(links);
-    const version=element('p','Stock Phone · v26',invitationSection);
+    const version=element('p','Stock Phone · v27',invitationSection);
     version.style.cssText='font-size:11px;color:#536a73;margin:8px 0 0';
   }
   panel.append(listing);await Promise.all([approvals(reviews),refresh()]);
@@ -261,7 +261,7 @@ async function employee(panel,scan){
 }
 export async function openPortal(scan){
   const admin=access.role==='admin';
-  const parent=admin?document.querySelector('#view-settings'):document.body;
+  const parent=admin?document.querySelector('#view-team'):document.body;
   const panel=element('section','',parent);panel.className='panel settings-panel account-portal'+(admin?'':' standalone-portal');
   if(!admin){
     panel.append(languagePicker());
