@@ -6,6 +6,8 @@ service cloud.firestore {
   function superUser(){return signed() && exists(/databases/$(database)/documents/superAdmins/$(uid())) && get(/databases/$(database)/documents/superAdmins/$(uid())).data.active==true;}
   function role(shop,r){return signed() && exists(/databases/$(database)/documents/members/$(uid())) && get(/databases/$(database)/documents/members/$(uid())).data.role==r && get(/databases/$(database)/documents/members/$(uid())).data.shop==shop;}
   function reviews(a){return (a.role=='admin' && superUser()) || role(a.shop,'admin');}
+  function validCountry(a){return a.get('workCountry','') in ['CA','DZ'];}
+  function optionalCountry(a){return !('workCountry' in a) || validCountry(a);}
   function existingScope(a){return a.get('scope','new')=='existing';}
   function adminInvite(a){
     let path=/databases/$(database)/documents/invitations/$(a.inviteId);
@@ -19,15 +21,16 @@ service cloud.firestore {
   match /members/{id}{
     allow get: if signed() && uid()==id;
     allow list: if role(resource.data.shop,'admin');
+    allow update: if (superUser() || role(resource.data.shop,'admin')) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['workCountry']) && validCountry(request.resource.data);
     allow delete: if resource.data.role=='employee' && role(resource.data.shop,'admin');
-    allow create: if (superUser() && uid()==id && request.resource.data.role=='admin') ||
+    allow create: if (superUser() && uid()==id && request.resource.data.role=='admin' && optionalCountry(request.resource.data)) ||
       (reviews(request.resource.data) && uid()!=id &&
        get(/databases/$(database)/documents/applications/$(id)).data.status=='pending' &&
        getAfter(/databases/$(database)/documents/applications/$(id)).data.status=='approved' &&
-       request.resource.data=={'shop':getAfter(/databases/$(database)/documents/applications/$(id)).data.shop,'role':getAfter(/databases/$(database)/documents/applications/$(id)).data.role,'email':getAfter(/databases/$(database)/documents/applications/$(id)).data.email});
+       request.resource.data.keys().hasOnly(['shop','role','email','workCountry']) && optionalCountry(request.resource.data) && request.resource.data.shop==getAfter(/databases/$(database)/documents/applications/$(id)).data.shop && request.resource.data.role==getAfter(/databases/$(database)/documents/applications/$(id)).data.role && request.resource.data.email==getAfter(/databases/$(database)/documents/applications/$(id)).data.email);
   }
   match /applications/{id}{
-    function submits(){let a=request.resource.data;return signed() && uid()==id && request.auth.token.email_verified && a.uid==id && a.email==request.auth.token.email && a.role in ['admin','employee'] && a.status=='pending' && a.shop.matches('^[a-zA-Z0-9]{20}$') && a.name is string && a.name.size()>0 && a.name.size()<=120 && !exists(/databases/$(database)/documents/members/$(id)) && (a.role=='employee' && !existingScope(a) || a.role=='admin' && ((!existingScope(a) && !exists(/databases/$(database)/documents/stores/$(a.shop))) || (existingScope(a) && exists(/databases/$(database)/documents/stores/$(a.shop)) && a.inviteId is string && adminInvite(a))));}
+    function submits(){let a=request.resource.data;return signed() && uid()==id && request.auth.token.email_verified && a.uid==id && a.email==request.auth.token.email && a.role in ['admin','employee'] && a.status=='pending' && optionalCountry(a) && a.shop.matches('^[a-zA-Z0-9]{20}$') && a.name is string && a.name.size()>0 && a.name.size()<=120 && !exists(/databases/$(database)/documents/members/$(id)) && (a.role=='employee' && !existingScope(a) || a.role=='admin' && ((!existingScope(a) && !exists(/databases/$(database)/documents/stores/$(a.shop))) || (existingScope(a) && exists(/databases/$(database)/documents/stores/$(a.shop)) && a.inviteId is string && adminInvite(a))));}
     allow get: if signed() && (uid()==id || reviews(resource.data));
     allow list: if reviews(resource.data);
     allow create: if submits();
@@ -37,7 +40,7 @@ service cloud.firestore {
     function recipient(){return signed() && request.auth.token.email_verified && request.auth.token.email.lower()==resource.data.email;}
     allow get: if recipient() || reviews(resource.data);
     allow list: if superUser() || role(resource.data.shop,'admin');
-    allow create: if request.resource.data.status=='pending' && (
+    allow create: if request.resource.data.status=='pending' && optionalCountry(request.resource.data) && (
       (request.resource.data.role=='employee' && !existingScope(request.resource.data) && role(request.resource.data.shop,'admin')) ||
       (request.resource.data.role=='admin' && existingScope(request.resource.data) && role(request.resource.data.shop,'admin') && exists(/databases/$(database)/documents/stores/$(request.resource.data.shop))) ||
       (request.resource.data.role=='admin' && !existingScope(request.resource.data) && superUser() && !exists(/databases/$(database)/documents/stores/$(request.resource.data.shop)))
@@ -57,7 +60,9 @@ service cloud.firestore {
         function active(){return get(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.dataset==dataset;}
         function device(){return /databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(dataset)/catalog/$(id);}
         function sale(){return /databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(dataset)/sales/$(id);}
-        function selling(){return employee() && active() && get(device()).data.status in ['stock','reserve'] && getAfter(device()).data.status=='sold' && !exists(sale()) && getAfter(sale()).data.sellerUid==uid() && getAfter(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.revision==get(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.revision+1;}
+        function employeeCountry(){return get(/databases/$(database)/documents/members/$(uid())).data.get('workCountry','');}
+        function inWorkCountry(){return employeeCountry() in ['CA','DZ'] && get(device()).data.get('physicalCountry','unknown')==employeeCountry();}
+        function selling(){return employee() && inWorkCountry() && active() && get(device()).data.status in ['stock','reserve'] && getAfter(device()).data.status=='sold' && !exists(sale()) && getAfter(sale()).data.sellerUid==uid() && getAfter(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.revision==get(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.revision+1;}
         allow read,write: if role(shop,'admin') && kind in ['phones','events','catalog','sales'];
         allow read: if employee() && active() && (kind=='catalog' || (kind=='sales' && resource.data.sellerUid==uid()));
         allow update: if kind=='catalog' && selling() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
