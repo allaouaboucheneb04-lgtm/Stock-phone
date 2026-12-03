@@ -203,7 +203,7 @@ async function team(panel){
       };
     });
     invitationSection.append(links);
-    const version=element('p','Stock Phone · v21',invitationSection);
+    const version=element('p','Stock Phone · v22',invitationSection);
     version.style.cssText='font-size:11px;color:#536a73;margin:8px 0 0';
   }
   panel.append(listing);await Promise.all([approvals(reviews),refresh()]);
