@@ -839,7 +839,7 @@ function wireShipments(){
 function wire() {
   if(language==='ar'){
     const names={CA:'مخزون كندا',DZ:'مخزون الجزائر',transit:'قيد الشحن',unknown:'غير محدد'};
-    for(const b of $('[data-country-jump]'))b.querySelector('span').textContent=names[b.dataset.countryJump];
+    for(const b of $$('[data-country-jump]'))b.querySelector('span').textContent=names[b.dataset.countryJump];
     for(const o of $('#country-filter').options)o.textContent=o.value?names[o.value]:'جميع البلدان';
     const chip=$('[data-filter="transit"]');chip.firstChild.textContent='قيد الشحن ';
     $('#shipment-open small').textContent='النقل والاستلام';
@@ -880,7 +880,7 @@ function wire() {
   $('#report-controls').addEventListener('input', renderSalesReport);
   $('#report-controls').addEventListener('change', renderSalesReport);
   $('#country-filter').addEventListener('change',e=>{state.countryFilter=e.target.value;renderInventory();});
-  $('[data-country-jump]').forEach(b=>b.addEventListener('click',()=>{state.countryFilter=b.dataset.countryJump;$('#country-filter').value=state.countryFilter;state.filter='all';$('.filter-chip').forEach(n=>n.classList.toggle('active',n.dataset.filter==='all'));renderInventory();setView('inventory');}));
+  $$('[data-country-jump]').forEach(b=>b.addEventListener('click',()=>{state.countryFilter=b.dataset.countryJump;$('#country-filter').value=state.countryFilter;state.filter=['CA','DZ'].includes(state.countryFilter)?'stock':state.countryFilter==='transit'?'transit':'all';state.routeFilter='';$('#route-filter').value='';state.brand='';state.query='';$('#search-input').value='';$$('.filter-chip').forEach(n=>n.classList.toggle('active',n.dataset.filter===state.filter));renderInventory();setView('inventory');}));
   $('#route-filter').addEventListener('change', e => { state.routeFilter=e.target.value; renderInventory(); });
   $('#brand-filter').addEventListener('change',e=>{state.brand=e.target.value;renderInventory();});
   $$('.filter-chip').forEach(b=>b.addEventListener('click',()=>{state.filter=b.dataset.filter;$$('.filter-chip').forEach(n=>n.classList.toggle('active',n===b));renderInventory();}));
