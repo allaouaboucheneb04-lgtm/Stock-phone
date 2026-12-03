@@ -104,3 +104,11 @@ export function validatePhoneDraft(draft, phones, editingId = null) {
   if (conflict) return t('Cet IMEI existe déjà : ') + ` ${conflict.brand} ${conflict.model} (${conflict.imei}).`;
   return '';
 }
+export function resolveReceipt(phones,shipmentId,imeis){
+  const matches=phones.filter(p=>[p.imei,p.imei2].some(v=>v&&imeis.includes(v)));
+  if(matches.length!==1)return {error:matches.length?'ambiguous':'unknown'};
+  const phone=matches[0];
+  if(phone.shipmentId!==shipmentId)return {error:'other'};
+  if(phone.status!=='transit')return {error:phone.arrivedAt?'received':'unavailable'};
+  return {phone};
+}
