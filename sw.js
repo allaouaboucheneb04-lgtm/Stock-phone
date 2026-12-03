@@ -1,5 +1,5 @@
-const CACHE_NAME = 'stock-imei-app-v22-logistics';
-const PRE_CACHE = ['./','./index.html','./styles.css','./app.mjs','./app.mjs?v=22','./language.mjs','./labels.mjs','./vendor/code128.js','./vendor/qrcode.mjs','./tac.mjs','./db.mjs','./store.mjs','./store.mjs?v=22','./portal.mjs','./portal.mjs?v=22','./config.mjs','./core.mjs','./core.mjs?v=22','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
+const CACHE_NAME = 'stock-imei-app-v23-receipt';
+const PRE_CACHE = ['./','./index.html','./styles.css','./app.mjs','./app.mjs?v=23','./language.mjs','./labels.mjs','./vendor/code128.js','./vendor/qrcode.mjs','./tac.mjs','./db.mjs','./store.mjs','./store.mjs?v=23','./portal.mjs','./portal.mjs?v=23','./config.mjs','./core.mjs','./core.mjs?v=23','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRE_CACHE.map(url=>new Request(url,{cache:'reload'})))).then(() => self.skipWaiting()));
 });
