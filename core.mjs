@@ -32,11 +32,23 @@ export const routes = {
   CA_DZ: [t('Canada → Algérie'), 'CAD', 'DZD'],
   DZ_DZ: [t('Algérie → Algérie'), 'DZD', 'DZD']
 };
+export function physicalCountry(p){
+  if(p.status==='transit')return 'transit';
+  if(p.physicalCountry==='CA'||p.physicalCountry==='DZ')return p.physicalCountry;
+  if(p.route==='DZ_DZ'||(p.route==='CA_DZ'&&p.status==='sold'))return 'DZ';
+  if(p.route==='CA_DZ')return 'unknown';
+  return 'CA';
+}
+export function shippingShares(count,amount){
+  const cents=Math.round(Number(amount)*100);
+  if(!Number.isInteger(count)||count<1||count>150||!Number.isFinite(Number(amount))||Number(amount)<0||!Number.isSafeInteger(cents))throw Error('Frais ou quantité invalides');
+  return Array.from({length:count},(_,i)=>(Math.floor(cents/count)+(i<cents%count?1:0))/100);
+}
 export function trade(p) {
   const [,buy,sell] = routes[p.route || 'CA_CA'];
   if(p.route==='CA_DZ'){
     const settled=p.status==='sold'&&!!p.remittanceId&&Number.isFinite(p.receivedCAD)&&p.receivedCAD>0&&Number(p.remittanceRate)>0;
-    const cost=Number(p.purchasePrice||0)+(settled?Number(p.shipping||0)/p.remittanceRate:0);
+    const cost=Number(p.purchasePrice||0)+Number(p.shipmentCostCAD||0)+Number(p.priorCostCAD||0)+(settled?Number(p.shipping||0)/p.remittanceRate:0);
     return {buy,sell,transfer:0,cost,costCurrency:'CAD',profit:settled?p.receivedCAD-cost:null,profitCurrency:'CAD',settled};
   }
   const converted=Number(p.purchasePrice||0);
@@ -54,7 +66,7 @@ export function allocateTransfer(phones,amount){
 }
 export function tradeError(p) {
   if (!Object.hasOwn(routes, p.route ?? 'CA_CA')) return t('Trajet inconnu.');
-  if ([p.purchasePrice,p.salePrice,p.listPrice,p.transferPct,p.shipping].some(v => !Number.isFinite(Number(v ?? 0)) || Number(v)<0)) return t('Montant ou frais invalide.');
+  if ([p.purchasePrice,p.salePrice,p.listPrice,p.transferPct,p.shipping,p.shipmentCostCAD,p.priorCostCAD].some(v => !Number.isFinite(Number(v ?? 0)) || Number(v)<0)) return t('Montant ou frais invalide.');
   return '';
 }
 export function inventorySummary(phones) {
