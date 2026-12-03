@@ -1,8 +1,8 @@
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, physicalCountry, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=23';
-import { openPortal } from './portal.mjs?v=23';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, invited, listData, commitChange, commitInvoiceChanges, restoreData, login, logout as endSession, shared } from './store.mjs?v=23';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, physicalCountry, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=24';
+import { openPortal } from './portal.mjs?v=24';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, invited, listData, commitChange, commitInvoiceChanges, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=24';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -14,6 +14,8 @@ function dateText(raw) { if (!raw) return '—'; const d = new Date(raw); return
 function todayDateText() { return new Intl.DateTimeFormat(locale, {day:'numeric',month:'long',year:'numeric'}).format(new Date()); }
 function uuid() { return globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`; }
 function statusText(status) { return ({stock:t('En stock'),reserve:t('Réservé'),sold:t('Vendu'),transit:boxMessage('En transit','قيد الشحن')})[status] || status; }
+function workCountry(){return ['CA','DZ'].includes(access?.workCountry)?access.workCountry:'';}
+function requireWorkCountry(){if(workCountry())return true;showToast(boxMessage('Définis ton pays de travail dans Réglages.','حدد بلد عملك في الإعدادات.'),true);return false;}
 function countryLabel(p){return ({CA:boxMessage('Canada','كندا'),DZ:boxMessage('Algérie','الجزائر'),transit:boxMessage('En transit','قيد الشحن'),unknown:boxMessage('À localiser','غير محدد')})[physicalCountry(p)];}
 function phoneLabel(phone) { return `${phone.brand} ${phone.model}${phone.capacity ? ` · ${phone.capacity}` : ''}`; }
 function phoneAvatar(phone) { const src = typeof phone.photo === 'string' && /^data:image\/(jpeg|jpg|png|webp);base64,/.test(phone.photo) ? `<img src="${phone.photo}" alt="Photo du téléphone">` : '<svg><use href="#i-phone"/></svg>'; return `<span class="phone-avatar">${src}</span>`; }
@@ -164,9 +166,10 @@ async function identifyByImei(value) {
 }
 
 function openCreate(imei='', imei2='') {
+  if(!requireWorkCountry())return;
   state.editingId=null; state.photo=''; state.lookupSeq++;
   $('#tac-lookup-status').hidden=true;
-  $('#phone-form').reset();$('#form-id').value='';$('#form-route').disabled=false;updateRoute();
+  $('#phone-form').reset();$('#form-id').value='';$('#form-route').disabled=false;$('#form-route').value=workCountry()==='DZ'?'DZ_DZ':'CA_CA';updateRoute();
   $('#phone-dialog-title').textContent=t('Ajouter un téléphone');$('#phone-submit').textContent=t('Enregistrer le téléphone');
   $('#form-imei').readOnly=false;
   $('#form-imei').value=imei;$('#form-imei2').value=imei2;
@@ -202,7 +205,8 @@ async function saveForm(event) {
   if(error){$('#form-error').hidden=false;$('#form-error').textContent=error;$('#form-error').scrollIntoView({block:'nearest'});return;}
   const old=state.phones.find(p=>p.id===state.editingId);
   const now=new Date().toISOString();
-  const country=old?physicalCountry(old):(draft.route==='DZ_DZ'?'DZ':'CA');
+  const country=old?physicalCountry(old):workCountry();
+  if(!old&&(!requireWorkCountry()||(country==='DZ'?draft.route!=='DZ_DZ':draft.route==='DZ_DZ'))){showToast(boxMessage('Le trajet doit correspondre au pays de travail pour un nouvel appareil.','يجب أن يتوافق المسار مع بلد العمل للهاتف الجديد.'),true);return;}
   if(old&&((country==='CA'&&draft.route==='DZ_DZ')||(country==='DZ'&&draft.route==='CA_CA')||(old.shipmentId&&draft.route!==old.route))){showToast(boxMessage('Utilise la rubrique expéditions pour changer de pays.','استخدم قسم الشحن لتغيير البلد.'),true);return;}
   const phone={...(old||{}),...draft,physicalCountry:country,id:old?.id||uuid(),status:old?.status||'stock',createdAt:old?.createdAt||now,updatedAt:now};
   const evt={id:uuid(),phoneId:phone.id,type:old?'modification':'entree',at:now,brand:phone.brand,model:phone.model,imei:phone.imei,summary:old?'Données de la fiche mises à jour':'Ajout au stock'};
@@ -262,7 +266,7 @@ async function detailAction(action) {
 async function saveSale(event) {
   event.preventDefault();
   const phone=state.phones.find(p=>p.id===state.saleId);if(!phone)return;
-  if(!['stock','reserve'].includes(phone.status)||physicalCountry(phone)!==(phone.route?.endsWith('_DZ')?'DZ':'CA')){showToast(boxMessage('Téléphone non disponible dans le pays de vente.','الهاتف غير متاح في بلد البيع.'),true);return;}
+  if(!requireWorkCountry()||!['stock','reserve'].includes(phone.status)||physicalCountry(phone)!==workCountry()||physicalCountry(phone)!==(phone.route?.endsWith('_DZ')?'DZ':'CA')){showToast(boxMessage('Téléphone non disponible dans le pays de vente.','الهاتف غير متاح في بلد البيع.'),true);return;}
   const price=Number($('#sale-price').value);
   if(!Number.isFinite(price)||price<0){$('#sale-error').textContent=t('Indique un prix de vente valide.');$('#sale-error').hidden=false;return;}
   const button=$('#sale-form button[type="submit"]');button.disabled=true;
@@ -381,6 +385,7 @@ async function onCodeFound(raw) {
 }
 function resolveScan(imei,imei2='') {
   if(!isValidImei(imei)){scanStatus(t('IMEI invalide. Vérifie les 15 chiffres.'),true);showToast(t('IMEI invalide. Vérifie les 15 chiffres.'),true);return;}
+  if(state.scanOrigin==='employee'){state.onStaffScan?.(imei);return;}
   if(state.scanOrigin==='shipment-receipt') {void state.onReceiptScan?.([imei,imei2].filter(Boolean));return;}
   if(state.scanOrigin==='form') {
     $('#form-imei').value=imei;if(imei2)$('#form-imei2').value=imei2;
@@ -389,7 +394,7 @@ function resolveScan(imei,imei2='') {
   }
   const scanned=[imei,imei2].filter(Boolean);
   const existing=state.phones.find(p=>[p.imei,p.imei2].some(v=>v&&scanned.includes(v)));
-  if(existing){openDetail(existing);showToast(t('Téléphone déjà présent dans le stock.'));}
+  if(existing){openDetail(existing);const country=physicalCountry(existing);showToast(boxMessage('Pays enregistré : ','البلد المسجل: ')+countryLabel(existing)+(workCountry()&&country!==workCountry()?boxMessage(' — différent de ton pays de travail.',' — مختلف عن بلد عملك.'):''),!!workCountry()&&country!==workCountry());}
   else{openCreate(imei,imei2);showToast(t('Nouvel IMEI détecté : complète sa fiche.'));}
 }
 async function scanImage(file) {
@@ -626,7 +631,7 @@ function wireInvoiceImport(){
   q('[data-update]').onchange=()=>{if(parsed&&!saving)preview();};
   q('[data-cancel]').onclick=()=>{if(!saving)dialog.close();};
   dialog.addEventListener('cancel',e=>{if(saving)e.preventDefault();});
-  for(const b of buttons)b.onclick=()=>{if(!busy&&!saving)file.click();};
+  for(const b of buttons)b.onclick=()=>{if(workCountry()!=='CA'){showToast(boxMessage('Import de factures CAD réservé au Canada.','استيراد فواتير الدولار الكندي مخصص لكندا.'),true);return;}if(!busy&&!saving)file.click();};
   file.onchange=async()=>{
     const picked=file.files?.[0];file.value='';if(!picked||busy)return;
     busy=true;setDisabled(true);
@@ -769,6 +774,7 @@ function wireShipments(){
     content.replaceChildren();
     for(const b of d.querySelectorAll('[data-tab]')){b.textContent=labels[b.dataset.tab];b.classList.toggle('btn-dark',tab===b.dataset.tab);b.classList.toggle('btn-outline',tab!==b.dataset.tab);}
     if(tab==='send'){
+      if(workCountry()!=='CA'){line(content,tr('Expédition réservée aux comptes affectés au Canada.','الشحن مخصص لحسابات كندا.'));return;}
       line(content,tr('Sélectionne les téléphones physiquement au Canada. Ils ne seront disponibles en Algérie qu’après réception.','حدد الهواتف الموجودة في كندا. لن تصبح متاحة في الجزائر إلا بعد الاستلام.'));
       const carrier=field(content,tr('Nom du transporteur','اسم الناقل'));carrier.maxLength=120;
       const amount=field(content,tr('Coût total du transport (CAD)','إجمالي تكلفة النقل بالدولار الكندي'),'number');amount.min='0';amount.step='0.01';amount.inputMode='decimal';
@@ -806,6 +812,7 @@ function wireShipments(){
       const records=[...groups.values()].sort((a,b)=>b.at.localeCompare(a.at));
 
       if(tab==='receive'){
+        if(workCountry()!=='DZ'){line(content,tr('Réception réservée aux comptes affectés en Algérie.','الاستلام مخصص لحسابات الجزائر.'));return;}
         const pending=state.phones.filter(p=>p.status==='transit'&&p.shipmentId);
         const lotIds=new Set([...pending.map(p=>p.shipmentId),...(receiptLot?[receiptLot]:[])]);
         if(!lotIds.size)line(content,tr('Aucune expédition en attente.','لا توجد شحنات في الانتظار.'));
@@ -865,7 +872,7 @@ function wireShipments(){
     }
   }
   state.onReceiptScan=async imeis=>{
-    if(!d.open||tab!=='receive'||!receiptLot||busy)return;
+    if(!d.open||tab!=='receive'||!receiptLot||busy||workCountry()!=='DZ')return;
     candidate=null;
     try{
       await reload();
@@ -914,12 +921,7 @@ function wire() {
     if (isValidImei(imei)) void identifyByImei(imei);
     else {state.lookupSeq++;$('#tac-lookup-status').hidden=true;}
   });
-  $('#scan-retry').addEventListener('click',async()=>{await stopScanner();await startScanner();});
-  $('#scan-photo').addEventListener('click',()=>$('#scan-image-input').click());
-  $('#scan-image-input').addEventListener('change',e=>scanImage(e.target.files?.[0]));
-  $('#scan-manual-form').addEventListener('submit',async e=>{e.preventDefault();const imei=normalizeImei($('#manual-imei').value);if(!isValidImei(imei)){scanStatus(t('IMEI invalide : 15 chiffres avec clé de contrôle correcte.'),true);return;}await stopScanner();dialogClose('scan-dialog');resolveScan(imei);});
-  $('#scan-dialog').addEventListener('close',stopScanner);
-  $$('[data-close]').forEach(b=>b.addEventListener('click',()=>dialogClose(b.dataset.close)));
+  $$('[data-close]:not([data-close="scan-dialog"])').forEach(b=>b.addEventListener('click',()=>dialogClose(b.dataset.close)));
   $$('.modal').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)dialogClose(d.id)}));
   $('#search-input').addEventListener('input',e=>{state.query=e.target.value;renderInventory();});
   const today = localDay(new Date());
@@ -940,10 +942,17 @@ function wire() {
     const action=e.target.closest('[data-detail-action]');if(action){detailAction(action.dataset.detailAction);return;}
     const copy=e.target.closest('[data-copy-imei]');if(copy){navigator.clipboard?.writeText(copy.dataset.copyImei).then(()=>showToast(t('IMEI copié.'))).catch(()=>showToast(t('Copie impossible.'),true));}
   });
-  document.addEventListener('visibilitychange',()=>{if(document.hidden && $('#scan-dialog').open)stopScanner();});
+
 }
 async function init() {
   localizePage();
+  $('#scan-retry').addEventListener('click',async()=>{await stopScanner();await startScanner();});
+  $('#scan-photo').addEventListener('click',()=>$('#scan-image-input').click());
+  $('#scan-image-input').addEventListener('change',e=>scanImage(e.target.files?.[0]));
+  $('#scan-manual-form').addEventListener('submit',async e=>{e.preventDefault();const imei=normalizeImei($('#manual-imei').value);if(!isValidImei(imei)){scanStatus(t('IMEI invalide : 15 chiffres avec clé de contrôle correcte.'),true);return;}await stopScanner();dialogClose('scan-dialog');resolveScan(imei);});
+  $('#scan-dialog').addEventListener('close',stopScanner);
+  $$('[data-close="scan-dialog"]').forEach(b=>b.addEventListener('click',()=>dialogClose('scan-dialog')));
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('#scan-dialog').open)stopScanner();});
   if('serviceWorker' in navigator && globalThis.isSecureContext)navigator.serviceWorker.register('./sw.js').catch(err=>console.warn('Service worker indisponible :',err));
   $('#form-route').addEventListener('change',updateRoute);
   if(shared) {
@@ -987,16 +996,17 @@ async function init() {
     });
     dialogClose('login');
     watchAccess();
-    if(!await openPortal())return;
+    if(!await openPortal(async callback=>{state.onStaffScan=callback;await openScanner('employee');}))return;
     $('.app-shell').style.removeProperty('display');
     $('.app-shell').hidden=false;
-    $('.privacy-chip').textContent=access.name || t('Magasin partagé');
+    $('.privacy-chip').textContent=(access.name || t('Magasin partagé'))+' · '+(workCountry()==='CA'?'🇨🇦 Canada':workCountry()==='DZ'?'🇩🇿 '+boxMessage('Algérie','الجزائر'):boxMessage('Pays à définir','حدد البلد'));
     $('.sidebar-bottom').textContent=access.name || t('Session administrateur');
     const logout=document.createElement('button');
     logout.className='btn btn-outline';
     logout.textContent=t('Se déconnecter');
     logout.onclick=async()=>{ await endSession(); location.reload(); };
     $('#view-settings .page-heading').after(logout);
+    const sync=document.createElement('button');sync.className='btn btn-outline';sync.textContent=boxMessage('Actualiser les pays pour les scans employés','تحديث البلدان لمسح الموظفين');sync.onclick=async()=>{sync.disabled=true;try{await reload();await syncCatalogCountries(state.phones);await reload();showToast(boxMessage('Catalogue actualisé.','تم تحديث الكتالوج.'));}catch(e){showToast(e.message,true);}finally{sync.disabled=false;}};logout.after(sync);
   }
   for (const button of $$('[data-create-label]')) button.onclick=()=>openLabel();
   wire();setView('home');
