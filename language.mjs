@@ -1,4 +1,10 @@
 const arabic = {
+  "Pages de la fiche": "صفحات البطاقة",
+  "Identité": "الهوية",
+  "Prix": "الأسعار",
+  "Transport": "النقل",
+  "Précédent": "السابق",
+  "Suivant": "التالي",
   "Identification du téléphone": "تعريف الهاتف",
   "Localisation du stock": "موقع المخزون",
   "Pays actuel": "البلد الحالي",
