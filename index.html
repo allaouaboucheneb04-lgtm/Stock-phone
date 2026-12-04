@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
-  <link rel="stylesheet" href="./styles.css?v=34">
+  <link rel="stylesheet" href="./styles.css?v=35">
   <title>Stock IMEI — Gestion de téléphones</title>
 </head>
 <body>
@@ -92,8 +92,8 @@
             <article class="stat-card"><span class="stat-label">Disponibles <span class="stat-symbol mint">↗</span></span><strong id="stat-stock">0</strong><small>Téléphones en stock</small></article>
             <article class="stat-card"><span class="stat-label">Réservés <span class="stat-symbol amber">◷</span></span><strong id="stat-reserved">0</strong><small>Mis de côté</small></article>
             <article class="stat-card"><span class="stat-label">Vendus <span class="stat-symbol blue">✓</span></span><strong id="stat-sold">0</strong><small>Ventes enregistrées</small></article>
-            <article class="stat-card"><span class="stat-label">Valeur du stock <span class="stat-symbol violet">$</span></span><strong id="stat-value">0 $</strong><small>Coût de revient, réservés inclus</small></article>
-            <article class="stat-card"><span class="stat-label">Marge sur les ventes</span><strong id="stat-profit"></strong><small>Après achat, transfert et envoi</small></article>
+            <article class="stat-card stat-money"><span class="stat-label">Valeur du stock <span class="stat-symbol violet">$</span></span><div id="stat-value" class="currency-totals"></div><small id="stock-value-note">Coût de revient, réservés inclus</small></article>
+            <article class="stat-card stat-money"><span class="stat-label">Marge sur les ventes</span><div id="stat-profit" class="currency-totals"></div><small>Après achat, transfert et envoi</small></article>
           </div>
           <div class="home-grid"><div class="panel"><div class="panel-heading"><div><span class="eyebrow">DERNIERS AJOUTS</span><h2>Téléphones récents</h2></div><button type="button" class="link-button" id="see-inventory">Tout voir <svg><use href="#i-arrow"/></svg></button></div><div id="recent-phones" class="recent-list"></div></div>
             <div class="panel quick-panel"><div class="panel-heading"><div><span class="eyebrow">ACTIONS RAPIDES</span><h2>Gérer mon stock</h2></div></div><button type="button" class="quick-action" id="quick-scan"><span class="quick-icon mint-bg"><svg><use href="#i-scan"/></svg></span><span><strong>Scanner un appareil</strong><small>Ajout ou recherche par IMEI</small></span><svg class="chevron"><use href="#i-chevron"/></svg></button><button type="button" class="quick-action" id="quick-add"><span class="quick-icon lilac-bg"><svg><use href="#i-plus"/></svg></span><span><strong>Ajouter au stock</strong><small>Remplir une nouvelle fiche</small></span><svg class="chevron"><use href="#i-chevron"/></svg></button><button type="button" class="quick-action" id="quick-export"><span class="quick-icon peach-bg"><svg><use href="#i-download"/></svg></span><span><strong>Sauvegarder le stock</strong><small>Télécharger un fichier de sécurité</small></span><svg class="chevron"><use href="#i-chevron"/></svg></button></div>
@@ -189,6 +189,6 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
 }
 </script>
-<script type="module" src="./app.mjs?v=34"></script>
+<script type="module" src="./app.mjs?v=35"></script>
 </body>
 </html>
