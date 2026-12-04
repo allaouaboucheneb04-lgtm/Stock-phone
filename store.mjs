@@ -1,5 +1,5 @@
 import { t } from './language.mjs';
-import { physicalCountry } from './core.mjs?v=27';
+import { physicalCountry } from './core.mjs?v=28';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -64,7 +64,7 @@ export function watchAccess(){
   const refresh=()=>location.reload();
   authSdk.onAuthStateChanged(auth,user=>{if(user?.uid!==uid)refresh();});
   sdk.onSnapshot(sdk.doc(db,'members',uid),snap=>{
-    if(snap.metadata.fromCache)return;
+    if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
     const member=snap.data();
     if(member?.role!==access.role || member?.shop!==access.shop || member?.workCountry!==access.workCountry)refresh();
   });
@@ -94,7 +94,13 @@ export async function callShop(action,data){
   const validCountry=country=>['CA','DZ'].includes(country);
   if(['createOwnStore','inviteMember','setWorkCountry'].includes(action)&&!validCountry(data.workCountry))throw Error('Pays de travail requis / بلد العمل مطلوب');
   if(action==='setWorkCountry'){
-    await sdk.updateDoc(ref('members',data.uid),{workCountry:data.workCountry});return;
+    if(access?.role!=='admin')throw Error(t('Accès refusé.'));
+    const target=ref('members',data.uid);
+    await sdk.updateDoc(target,{workCountry:data.workCountry});
+    // Only report success once the server confirms the persisted country.
+    const saved=data.uid===uid?await value(target):(await roster()).find(m=>m.uid===data.uid);
+    if(saved?.workCountry!==data.workCountry)throw Error('Pays non confirmé par le serveur / لم يؤكد الخادم البلد');
+    return {workCountry:saved.workCountry};
   }
   if(action==='createOwnStore'){
     const shop=autoId('stores');
