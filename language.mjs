@@ -1,4 +1,6 @@
 const arabic = {
+"Caisse & dépenses":"الصندوق والمصاريف",
+"Registre des mouvements réellement encaissés ou payés.":"سجل الأموال المقبوضة والمدفوعة فعليًا.",
   "GESTION DE STOCK": "إدارة المخزون",
   "Un téléphone.": "هاتف واحد.",
   "Un IMEI.": "رقم IMEI واحد.",
