@@ -1,5 +1,5 @@
-const CACHE_NAME = 'stock-imei-app-v27-modules';
-const PRE_CACHE = ['./','./index.html','./styles.css','./app.mjs','./app.mjs?v=27','./language.mjs','./labels.mjs','./vendor/code128.js','./vendor/qrcode.mjs','./tac.mjs','./db.mjs','./store.mjs','./store.mjs?v=27','./portal.mjs','./portal.mjs?v=27','./config.mjs','./core.mjs','./core.mjs?v=27','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
+const CACHE_NAME = 'stock-imei-app-v28-country-save';
+const PRE_CACHE = ['./','./index.html','./styles.css','./app.mjs','./app.mjs?v=28','./language.mjs','./labels.mjs','./vendor/code128.js','./vendor/qrcode.mjs','./tac.mjs','./db.mjs','./store.mjs','./store.mjs?v=28','./portal.mjs','./portal.mjs?v=28','./config.mjs','./core.mjs','./core.mjs?v=28','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRE_CACHE.map(url=>new Request(url,{cache:'reload'})))).then(() => self.skipWaiting()));
 });
