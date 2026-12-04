@@ -1,7 +1,14 @@
 {
-  "functions": {
-    "source": "functions"
-  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default"
+    },
+    {
+      "source": "imei-functions",
+      "codebase": "imei-check"
+    }
+  ],
   "firestore": {
     "rules": "firestore.rules"
   }
