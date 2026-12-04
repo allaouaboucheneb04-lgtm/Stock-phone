@@ -180,3 +180,14 @@ export function feeCorrectionPlan(phones,group,amount,currency){
   const shares=shippingShares(members.length,amount);
   return members.map((p,i)=>({phone:p,shipmentCostCAD:currency==='CAD'?shares[i]:0,shipmentCostDZD:currency==='DZD'?shares[i]:0,shipmentCurrency:currency}));
 }
+
+export function correctionRoute(phone,choice){
+  if(!phone||!choice)return {route:phone?.route||'CA_CA',country:phone?.physicalCountry||'',changed:false};
+  if(phone.shipmentId||!['stock','reserve'].includes(phone.status)||phone.remittanceId||phone.remittanceBatchId)throw Error('Location locked');
+  const route=choice;
+  if(!['CA_CA','CA_DZ','DZ_DZ'].includes(route))throw Error('Invalid route');
+  const old=phone.route||'CA_CA',country=route.endsWith('_DZ')?'DZ':'CA';
+  if(old.slice(0,2)!==route.slice(0,2)&&Number(phone.priorCostCAD||0))throw Error('Prior fees');
+  if(old.slice(-2)!==route.slice(-2)&&Number(phone.shipping||0))throw Error('Prior fees');
+  return {route,country,changed:old!==route||phone.physicalCountry!==country,changeBuy:old.slice(0,2)!==route.slice(0,2),changeSell:old.slice(-2)!==route.slice(-2)};
+}
