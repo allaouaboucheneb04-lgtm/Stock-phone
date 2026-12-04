@@ -341,3 +341,5 @@ input[type=checkbox]{accent-color:var(--sp-accent);width:20px;height:20px;flex:n
 @media(max-width:360px){.currency-totals{grid-template-columns:1fr;gap:0}.currency-total{flex-direction:row;justify-content:space-between;align-items:center;padding:8px 0}.currency-total+.currency-total{padding-inline-start:0;border-inline-start:0;border-top:1px solid var(--sp-line)}}
 
 #form-country-correction{padding:12px;border:1px solid #d4e7de;border-radius:12px;background:#f4faf7;margin:12px 0}#form-correction-section{border-color:#d4e7de}#form-country-correction .form-field{margin-bottom:8px}#detail-actions>p{flex-basis:100%;font-size:13px;color:#536a73;line-height:1.5}
+
+.detail-toolbar{flex:none;padding:10px 16px;border-bottom:1px solid var(--sp-line);background:white}.detail-toolbar .btn{width:100%;min-height:44px;justify-content:center}.detail-build{font-size:10px;letter-spacing:0;color:var(--sp-muted)}.detail-footer{flex-wrap:wrap}.detail-footer>p{margin:0;white-space:normal;overflow-wrap:break-word;max-width:100%;min-width:0}.detail-footer .btn{min-height:44px}
