@@ -1,4 +1,6 @@
 const arabic = {
+  "Fournisseurs":"الموردون",
+  "Contacts, achats et factures par fournisseur.":"جهات الاتصال والمشتريات والفواتير حسب المورد",
 "Caisse & dépenses":"الصندوق والمصاريف",
 "Registre des mouvements réellement encaissés ou payés.":"سجل الأموال المقبوضة والمدفوعة فعليًا.",
   "GESTION DE STOCK": "إدارة المخزون",
