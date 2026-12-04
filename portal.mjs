@@ -1,6 +1,6 @@
 import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=29';
+import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=30';
 import {money} from './core.mjs';
 
 const bilingual=(fr,ar)=>language==='ar'?ar:fr;
@@ -236,7 +236,7 @@ async function team(panel){
       };
     });
     invitationSection.append(links);
-    const version=element('p','Stock Phone · v29',invitationSection);
+    const version=element('p','Stock Phone · v30',invitationSection);
     version.style.cssText='font-size:11px;color:#536a73;margin:8px 0 0';
   }
   panel.append(listing);await Promise.all([approvals(reviews),refresh()]);
@@ -253,7 +253,7 @@ async function employee(panel,scan){
     const totals={};
     rows.sort((a,b)=>b.at.localeCompare(a.at));
     for(const r of rows)totals[r.currency]=(totals[r.currency] || 0)+Math.round(r.amount*100);
-    element('strong',Object.entries(totals).map(([c,v])=>money(v/100,c)).join(' · ') || t('Aucune vente.'),report);
+    const today={};const date=new Date().toLocaleDateString('en-CA');for(const r of rows.filter(r=>new Date(r.at).toLocaleDateString('en-CA')===date))today[r.currency]=(today[r.currency]||0)+Math.round(r.amount*100);element('h3',bilingual('Recette du jour','إيرادات اليوم'),report);element('strong',Object.entries(today).map(([c,v])=>money(v/100,c)).join(' · ')||'0',report);element('h3',bilingual('Total de mes ventes','إجمالي مبيعاتي'),report);element('strong',Object.entries(totals).map(([c,v])=>money(v/100,c)).join(' · ') || t('Aucune vente.'),report);
     for(const r of rows)element('p',new Date(r.at).toLocaleDateString(locale)+' · '+r.model+' · '+money(r.amount,r.currency),report);
   }
   form(sale,t('Rechercher le téléphone'),f=>{
