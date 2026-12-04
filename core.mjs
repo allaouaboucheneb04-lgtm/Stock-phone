@@ -153,23 +153,25 @@ export function supplierDirectory(events,phones){
 }
 
 export function shipmentRecords(events){
-  const groups=new Map(), corrections=new Map();
+  const groups=new Map(), corrections=new Map(), cancelled=new Set();
   for(const e of events){
     if(!e.shipmentId||!e.phoneId)continue;
     if(e.shipmentPhase==='sent'){
       const g=groups.get(e.shipmentId)||{id:e.shipmentId,carrier:e.carrier,at:e.at,sent:new Map()};
       g.sent.set(e.phoneId,e);groups.set(g.id,g);
+    }else if(e.shipmentPhase==='cancelled'){
+      cancelled.add(e.shipmentId+'|'+e.phoneId);
     }else if(e.shipmentPhase==='fee_corrected'){
       const k=e.shipmentId+'|'+e.phoneId,prev=corrections.get(k);
       if(!prev||String(e.at)>String(prev.at)||(e.at===prev.at&&String(e.id)>String(prev.id)))corrections.set(k,e);
     }
   }
   return [...groups.values()].map(g=>{
-    const sent=[...g.sent.values()].sort((a,b)=>String(a.phoneId).localeCompare(String(b.phoneId)));
+    const sent=[...g.sent.values()].filter(e=>!cancelled.has(g.id+'|'+e.phoneId)).sort((a,b)=>String(a.phoneId).localeCompare(String(b.phoneId)));
     const fees=sent.map(e=>corrections.get(g.id+'|'+e.phoneId)||e);
     const cad=fees.reduce((n,e)=>n+Math.round(Number(e.shipmentCostCAD||0)*100),0)/100;
     const dzd=fees.reduce((n,e)=>n+Math.round(Number(e.shipmentCostDZD||0)*100),0)/100;
-    return {id:g.id,carrier:g.carrier,at:g.at,phoneIds:sent.map(e=>e.phoneId),imeis:sent.map(e=>e.imei),count:sent.length,shipmentCostCAD:cad,shipmentCostDZD:dzd,shipmentCurrency:fees[0]?.shipmentCurrency||(dzd?'DZD':'CAD'),correctedAt:fees.filter(e=>e.shipmentPhase==='fee_corrected').map(e=>e.at).sort().pop()||''};
+    return {id:g.id,carrier:g.carrier,at:g.at,phoneIds:sent.map(e=>e.phoneId),imeis:sent.map(e=>e.imei),count:sent.length,cancelledCount:g.sent.size-sent.length,originalCount:g.sent.size,shipmentCostCAD:cad,shipmentCostDZD:dzd,shipmentCurrency:fees[0]?.shipmentCurrency||(dzd?'DZD':'CAD'),correctedAt:fees.filter(e=>e.shipmentPhase==='fee_corrected').map(e=>e.at).sort().pop()||''};
   }).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
 }
 export function feeCorrectionPlan(phones,group,amount,currency){
@@ -190,4 +192,16 @@ export function correctionRoute(phone,choice){
   if(old.slice(0,2)!==route.slice(0,2)&&Number(phone.priorCostCAD||0))throw Error('Prior fees');
   if(old.slice(-2)!==route.slice(-2)&&Number(phone.shipping||0))throw Error('Prior fees');
   return {route,country,changed:old!==route||phone.physicalCountry!==country,changeBuy:old.slice(0,2)!==route.slice(0,2),changeSell:old.slice(-2)!==route.slice(-2)};
+}
+
+export function transitCorrection(phone,lotId,target,actorCountry,now,note,verifiedImei=''){
+  if(!phone||phone.status!=='transit'||phone.shipmentId!==lotId||phone.remittanceId||phone.remittanceBatchId||!['CA','DZ'].includes(target)||target!==actorCountry||!note.trim())throw Error('invalid');
+  if(target==='DZ'){
+    if(![phone.imei,phone.imei2].filter(Boolean).includes(verifiedImei))throw Error('imei');
+    return {...phone,status:'stock',physicalCountry:'DZ',arrivedAt:now,receiptCheckedAt:now,receiptScannedImei:verifiedImei,receiptIssue:'',receiptNote:note,updatedAt:now};
+  }
+  if(Number(phone.shipping||0)!==0||phone.route!=='CA_DZ')throw Error('legacy');
+  const result={...phone,status:'stock',physicalCountry:'CA',route:'CA_CA',rate:1,shipping:Number(phone.priorCostCAD||0),priorCostCAD:0,transferPct:0,listPrice:0,shipmentCostCAD:0,shipmentCostDZD:0,updatedAt:now};
+  for(const key of ['shipmentId','shipmentCurrency','carrier','shippedAt','arrivedAt','receiptCheckedAt','receiptCheckedBy','receiptCheckedEmail','receiptScannedImei','receiptIssue','receiptNote'])delete result[key];
+  return result;
 }
