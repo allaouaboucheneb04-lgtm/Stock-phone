@@ -1,5 +1,5 @@
 import { t } from './language.mjs';
-import { physicalCountry } from './core.mjs?v=29';
+import { physicalCountry } from './core.mjs?v=30';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -293,4 +293,9 @@ export async function commitInvoiceChanges(changes) {
       tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event);
     }
   });
+}
+
+export async function commitCashEvent(event){
+  if(access.role!=='admin'||!['CA','DZ'].includes(event.cashCountry)||event.cashCountry!==access.workCountry||!['in','out'].includes(event.cashDirection)||!Number.isFinite(event.cashAmount)||event.cashAmount<=0||!event.id)throw Error('Mouvement de caisse invalide');
+  const expected=version;await change(expected,expected?.dataset,tx=>tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event));
 }
