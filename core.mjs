@@ -54,16 +54,19 @@ export function shipmentCostAtRate(p,rate){
 }
 export function trade(p) {
   const [,buy,sell] = routes[p.route || 'CA_CA'];
+  const priorDZD=Number(p.priorCostDZD||0),priorRate=Number(p.priorCostDZDRate||0);
+  const fixedPriorCAD=priorRate>0?priorDZD/priorRate:0;
   if(p.route==='CA_DZ'){
     const settled=p.status==='sold'&&!!p.remittanceId&&Number.isFinite(p.receivedCAD)&&p.receivedCAD>0&&Number(p.remittanceRate)>0;
     const shipment=shipmentCostAtRate(p,settled?p.remittanceRate:0);
-    const cost=Number(p.purchasePrice||0)+shipment.cad+Number(p.priorCostCAD||0)+(settled?Number(p.shipping||0)/p.remittanceRate:0);
-    return {buy,sell,transfer:0,cost,costCurrency:'CAD',profit:settled?p.receivedCAD-cost:null,profitCurrency:'CAD',settled,pendingShipmentDZD:shipment.pendingDZD};
+    const cost=Number(p.purchasePrice||0)+shipment.cad+Number(p.priorCostCAD||0)+(settled?Number(p.shipping||0)/p.remittanceRate:0)+fixedPriorCAD+(settled&&!priorRate?priorDZD/p.remittanceRate:0);
+    return {buy,sell,transfer:0,cost,costCurrency:'CAD',profit:settled?p.receivedCAD-cost:null,profitCurrency:'CAD',settled,pendingShipmentDZD:shipment.pendingDZD+(!settled&&!priorRate?priorDZD:0)};
   }
   const converted=Number(p.purchasePrice||0);
   const transfer=converted*Number(p.transferPct||0)/100;
-  const cost=converted+transfer+Number(p.shipping||0);
-  return {buy,sell,transfer,cost,costCurrency:sell,profit:Number(p.salePrice||0)-cost,profitCurrency:sell,settled:p.status==='sold'};
+  const pending= sell==='CAD'&&!priorRate?priorDZD:0;
+  const cost=converted+transfer+Number(p.shipping||0)+(sell==='CAD'?fixedPriorCAD:priorDZD);
+  return {buy,sell,transfer,cost,costCurrency:sell,profit:pending?null:Number(p.salePrice||0)-cost,profitCurrency:sell,settled:p.status==='sold'&&!pending,pendingShipmentDZD:pending};
 }
 export function allocateTransfer(phones,amount){
   const total=phones.reduce((n,p)=>n+Number(p.salePrice),0),cents=Math.round(amount*100);
@@ -75,7 +78,7 @@ export function allocateTransfer(phones,amount){
 }
 export function tradeError(p) {
   if (!Object.hasOwn(routes, p.route ?? 'CA_CA')) return t('Trajet inconnu.');
-  if ([p.purchasePrice,p.salePrice,p.listPrice,p.transferPct,p.shipping,p.shipmentCostCAD,p.shipmentCostDZD,p.priorCostCAD].some(v => !Number.isFinite(Number(v ?? 0)) || Number(v)<0)) return t('Montant ou frais invalide.');
+  if ([p.purchasePrice,p.salePrice,p.listPrice,p.transferPct,p.shipping,p.shipmentCostCAD,p.shipmentCostDZD,p.priorCostCAD,p.priorCostDZD,p.priorCostDZDRate].some(v => !Number.isFinite(Number(v ?? 0)) || Number(v)<0)) return t('Montant ou frais invalide.');
   return '';
 }
 export function inventorySummary(phones) {
@@ -200,8 +203,10 @@ export function transitCorrection(phone,lotId,target,actorCountry,now,note,verif
     if(![phone.imei,phone.imei2].filter(Boolean).includes(verifiedImei))throw Error('imei');
     return {...phone,status:'stock',physicalCountry:'DZ',arrivedAt:now,receiptCheckedAt:now,receiptScannedImei:verifiedImei,receiptIssue:'',receiptNote:note,updatedAt:now};
   }
-  if(Number(phone.shipping||0)!==0||phone.route!=='CA_DZ')throw Error('legacy');
-  const result={...phone,status:'stock',physicalCountry:'CA',route:'CA_CA',rate:1,shipping:Number(phone.priorCostCAD||0),priorCostCAD:0,transferPct:0,listPrice:0,shipmentCostCAD:0,shipmentCostDZD:0,updatedAt:now};
+  if(phone.route!=='CA_DZ')throw Error('invalid');
+  const oldDZD=Number(phone.shipping||0)+Number(phone.priorCostDZD||0);
+  if(!Number.isFinite(oldDZD)||oldDZD<0)throw Error('legacy');
+  const result={...phone,status:'stock',physicalCountry:'CA',route:'CA_CA',rate:1,shipping:Number(phone.priorCostCAD||0),priorCostCAD:0,priorCostDZD:oldDZD,priorCostDZDRate:0,transferPct:0,listPrice:0,shipmentCostCAD:0,shipmentCostDZD:0,updatedAt:now};
   for(const key of ['shipmentId','shipmentCurrency','carrier','shippedAt','arrivedAt','receiptCheckedAt','receiptCheckedBy','receiptCheckedEmail','receiptScannedImei','receiptIssue','receiptNote'])delete result[key];
   return result;
 }
