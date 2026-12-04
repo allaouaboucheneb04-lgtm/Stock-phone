@@ -1,5 +1,5 @@
 import { t } from './language.mjs';
-import { physicalCountry } from './core.mjs?v=28';
+import { physicalCountry } from './core.mjs?v=29';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -27,7 +27,8 @@ export async function login(email, password) {
   await connect();
   return authorize(() => authSdk.signInWithEmailAndPassword(auth,email,password));
 }
-export function loginGoogle() {
+export async function loginGoogle() {
+  if(!db)await connect();
   return authorize(() => authSdk.signInWithPopup(auth,new authSdk.GoogleAuthProvider()));
 }
 async function authorize(signIn) {
@@ -77,6 +78,11 @@ export async function register(email,password) {
   await connect();
   await authSdk.createUserWithEmailAndPassword(auth,email,password);
   try { await authSdk.sendEmailVerification(auth.currentUser); } finally { await authSdk.signOut(auth); }
+}
+export async function resetPassword(email) {
+  await connect();
+  try{await authSdk.sendPasswordResetEmail(auth,email);}
+  catch(e){if(e.code!=='auth/user-not-found')throw e;}
 }
 export async function verifyAccount(email,password) {
   await connect(); await authSdk.signInWithEmailAndPassword(auth,email,password);
