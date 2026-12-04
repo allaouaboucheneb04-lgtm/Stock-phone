@@ -1,8 +1,8 @@
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=37';
-import { openPortal } from './portal.mjs?v=37';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=37';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=38';
+import { openPortal } from './portal.mjs?v=38';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=38';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -416,7 +416,7 @@ async function saveForm(event) {
   const changes={};if(old)for(const key of ['imei','imei2','brand','model','capacity','color','condition','serial','purchasePrice','listPrice','supplier','location','notes','route','physicalCountry','rate','transferPct','shipping'])if((old[key]??null)!==(phone[key]??null))changes[key]={before:old[key]??null,after:phone[key]??null};
   const evt={id:uuid(),phoneId:phone.id,type:old?'modification':'entree',at:now,brand:phone.brand,model:phone.model,imei:phone.imei,summary:old?boxMessage('Correction de la fiche : ','تصحيح البطاقة: ')+reason:'Ajout au stock',...(old?{correctionReason:reason,correctionFields:changes,actorUid:access.uid,actorEmail:access.email||''}:{})};
   const button=$('#phone-submit');button.disabled=true;
-  try{if(old){await reload();const fresh=state.phones.find(p=>p.id===old.id);if(!fresh||JSON.stringify(fresh,Object.keys(fresh).sort())!==state.editSnapshot)throw Error(boxMessage('La fiche a changé ailleurs. Ferme-la et rouvre-la avant de corriger.','تم تغيير البطاقة من مكان آخر. أغلقها وافتحها قبل التصحيح.'));const newError=validatePhoneDraft(draft,state.phones,old.id);if(newError)throw Error(newError);}await commitChange(phone,evt);dialogClose('phone-dialog');await reload();showToast(old?t('Téléphone modifié.'):t('Téléphone ajouté au stock.'));}
+  try{if(old){await reload();const fresh=state.phones.find(p=>p.id===old.id);if(!fresh||JSON.stringify(fresh,Object.keys(fresh).sort())!==state.editSnapshot)throw Error(boxMessage('La fiche a changé ailleurs. Ferme-la et rouvre-la avant de corriger.','تم تغيير البطاقة من مكان آخر. أغلقها وافتحها قبل التصحيح.'));const newError=validatePhoneDraft(draft,state.phones,old.id);if(newError)throw Error(newError);}await commitChange(phone,evt);dialogClose('phone-dialog');await reload();if(old?.shipmentId&&['shipmenthistory','receipts'].includes(state.view))await state.showShipmentPage?.(state.view,shipmentPages[state.view],false);showToast(old?t('Téléphone modifié.'):t('Téléphone ajouté au stock.'));}
   catch(e){$('#form-error').hidden=false;$('#form-error').textContent=e?.name==='ConstraintError'?t('Cet IMEI est déjà enregistré.'):`${t("Erreur de sauvegarde : ")}${e.message}`;}
   finally{button.disabled=false;}
 }
@@ -953,6 +953,7 @@ function wireShipments(){
   (button.querySelector('[data-action-label]')||button).textContent=q('h2').textContent;
   q('[data-close-ship]').textContent=tr('Actualiser','تحديث');
   let busy=false,tab='send',receiptLot='',candidate=null,editingFeeLot='';
+  const expandedLots=new Set();
   const field=(parent,label,type='text')=>{const wrap=document.createElement('label');wrap.className='form-field';wrap.textContent=label;const input=document.createElement('input');input.type=type;wrap.append(input);parent.append(wrap);return input;};
   const btn=(parent,label,fn,cls='btn btn-outline')=>{const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=label;b.onclick=fn;parent.append(b);return b;};
   const line=(parent,text)=>{const p=document.createElement('p');p.textContent=text;parent.append(p);return p;};
@@ -981,6 +982,28 @@ function wireShipments(){
     search.oninput=()=>{const key=search.value.trim().toLowerCase();for(const label of list.children)label.hidden=!label.textContent.toLowerCase().includes(key);};
     content.append(list);update();if(!records.length)line(content,tr('Aucun téléphone disponible.','لا توجد هواتف متاحة.'));
     return ()=>records.filter(p=>selected.has(p.id));
+  }
+  function drawLotPhones(section,g){
+    const details=document.createElement('details');details.className='shipment-devices';details.open=expandedLots.has(g.id);
+    const summary=document.createElement('summary');summary.textContent=tr('Voir et modifier les téléphones','عرض وتعديل الهواتف')+' ('+g.count+')';details.append(summary);
+    details.ontoggle=()=>{if(details.open)expandedLots.add(g.id);else expandedLots.delete(g.id);};
+    const search=field(details,tr('Rechercher modèle ou IMEI','البحث عن الطراز أو IMEI'),'search');
+    const list=document.createElement('div');list.className='shipment-device-list';details.append(list);
+    const results=g.phoneIds.map((id,i)=>({id,phone:state.phones.find(p=>p.id===id&&p.shipmentId===g.id),originalImei:g.imeis[i]}));
+    for(const {phone:p,originalImei} of results){
+      const row=document.createElement('article');row.className='shipment-device-row';list.append(row);
+      const heading=document.createElement('strong');heading.textContent=p?phoneLabel(p):tr('Fiche indisponible','البطاقة غير متاحة');row.append(heading);
+      const imei=line(row,'IMEI : '+(p?.imei||originalImei||'—'));imei.dir='ltr';imei.className='shipment-imei';
+      if(p?.imei2){const second=line(row,'IMEI 2 : '+p.imei2);second.dir='ltr';second.className='shipment-imei';}
+      if(!p)continue;
+      const status=line(row,statusText(p.status)+' · '+countryLabel(p)+(p.receiptIssue?' · '+tr('Anomalie','مشكلة')+': '+p.receiptIssue:''));status.className='shipment-device-status';
+      const moneyLine=line(row,tr('Achat : ','الشراء: ')+money(p.purchasePrice,trade(p).buy)+' · '+tr('Transport : ','النقل: ')+shipmentFeeLabel(p));moneyLine.className='shipment-device-cost';
+      const actions=document.createElement('div');actions.className='shipment-device-actions';row.append(actions);
+      btn(actions,tr('Détails','التفاصيل'),()=>{if(!busy)openDetail(p);});
+      if(editablePhone(p))btn(actions,tr('Modifier la fiche','تعديل البطاقة'),()=>{if(!busy){expandedLots.add(g.id);openEdit(p);}},'btn btn-dark');
+    }
+    search.oninput=()=>{const q=search.value.trim().toLowerCase();for(const row of list.children)row.hidden=!row.textContent.toLowerCase().includes(q);};
+    section.append(details);
   }
   function drawFeeEditor(section,g){
     if(access.role!=='admin'||!workCountry())return;
@@ -1113,7 +1136,7 @@ function wireShipments(){
           if(phones.length){
             const details=document.createElement('details'),summary=document.createElement('summary');
             summary.textContent=tr('Voir les téléphones non confirmés','عرض الهواتف غير المؤكدة');details.append(summary);
-            for(const p of phones)line(details,(p.receiptIssue?'⚠ ':'')+phoneLabel(p)+' · '+p.imei+(p.receiptIssue?' — '+p.receiptIssue:''));
+            for(const p of phones){const row=document.createElement('div');row.className='shipment-device-row';details.append(row);line(row,(p.receiptIssue?'⚠ ':'')+phoneLabel(p)+' · '+p.imei+(p.receiptIssue?' — '+p.receiptIssue:''));const actions=document.createElement('div');actions.className='shipment-device-actions';row.append(actions);btn(actions,tr('Détails','التفاصيل'),()=>openDetail(p));if(editablePhone(p))btn(actions,tr('Modifier la fiche','تعديل البطاقة'),()=>openEdit(p),'btn btn-dark');}
             section.append(details);
           }else line(section,tr('Réception complète','تم استلام الشحنة كاملة'));
         }
@@ -1122,11 +1145,14 @@ function wireShipments(){
         for(const g of records){
           const section=document.createElement('article');section.className='shipment-card';content.append(section);
           const n=[...received].filter(key=>key.startsWith(g.id+'|')).length;
-          line(section,g.carrier+' · '+dateText(g.at));
-          line(section,g.count+' '+tr('téléphones','هاتف')+' · '+shipmentFeeLabel(g)+' · '+n+'/'+g.count+' '+tr('reçus','تم الاستلام'));
+          const title=document.createElement('h3');title.textContent=g.carrier||'—';section.append(title);
+          const date=line(section,dateText(g.at));date.className='shipment-card-date';
+          const stats=document.createElement('div');stats.className='shipment-card-kpis';section.append(stats);
+          for(const [label,value] of [[tr('Téléphones','الهواتف'),String(g.count)],[tr('Frais du lot','تكلفة الشحنة'),shipmentFeeLabel(g)],[tr('Réception','الاستلام'),n+'/'+g.count]]){const tile=document.createElement('div');const l=document.createElement('small');l.textContent=label;const v=document.createElement('strong');v.textContent=value;tile.append(l,v);stats.append(tile);}
+          const progress=document.createElement('progress');progress.max=Math.max(g.count,1);progress.value=n;progress.setAttribute('aria-label',tr('Progression de réception','تقدم الاستلام'));section.append(progress);
           if(g.correctedAt)line(section,tr('Frais corrigés le ','تم تعديل الرسوم في ')+dateText(g.correctedAt));
           drawFeeEditor(section,g);
-          const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=tr('Voir les IMEI','عرض أرقام IMEI');details.append(summary);line(details,g.imeis.join('\n')).style.whiteSpace='pre-line';section.append(details);
+          drawLotPhones(section,g);
         }
       }
     }
