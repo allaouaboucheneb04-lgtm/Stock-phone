@@ -5,7 +5,10 @@ service cloud.firestore {
   function uid(){return request.auth.uid;}
   function superUser(){return signed() && exists(/databases/$(database)/documents/superAdmins/$(uid())) && get(/databases/$(database)/documents/superAdmins/$(uid())).data.active==true;}
   function role(shop,r){return signed() && exists(/databases/$(database)/documents/members/$(uid())) && get(/databases/$(database)/documents/members/$(uid())).data.role==r && get(/databases/$(database)/documents/members/$(uid())).data.shop==shop;}
-  function reviews(a){return (a.role=='admin' && superUser()) || role(a.shop,'admin');}
+  function memberData(){return get(/databases/$(database)/documents/members/$(uid())).data;}
+  function permitted(shop,key){return role(shop,'admin') && (!('permissions' in memberData()) || key in memberData().permissions);}
+  function manager(shop){return role(shop,'admin') && !('permissions' in memberData());}
+  function reviews(a){return (a.role=='admin' && superUser()) || manager(a.shop);}
   function validCountry(a){return a.get('workCountry','') in ['CA','DZ'];}
   function optionalCountry(a){return !('workCountry' in a) || validCountry(a);}
   function existingScope(a){return a.get('scope','new')=='existing';}
@@ -21,8 +24,9 @@ service cloud.firestore {
   match /members/{id}{
     allow get: if signed() && uid()==id;
     allow list: if role(resource.data.shop,'admin');
-    allow update: if (superUser() || role(resource.data.shop,'admin')) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['workCountry']) && validCountry(request.resource.data);
-    allow delete: if resource.data.role=='employee' && role(resource.data.shop,'admin');
+    allow update: if (superUser() || manager(resource.data.shop) || (signed() && uid()==id && role(resource.data.shop,'admin'))) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['workCountry']) && validCountry(request.resource.data);
+    allow update: if signed() && uid()!=id && (superUser() || manager(resource.data.shop)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['permissions']) && (!('permissions' in request.resource.data) || (request.resource.data.permissions is list && request.resource.data.permissions.hasOnly(resource.data.role=='employee'?['sales']:['suppliers','cash','closing','transfers'])));
+    allow delete: if resource.data.role=='employee' && manager(resource.data.shop);
     allow create: if (superUser() && uid()==id && request.resource.data.role=='admin' && optionalCountry(request.resource.data)) ||
       (reviews(request.resource.data) && uid()!=id &&
        get(/databases/$(database)/documents/applications/$(id)).data.status=='pending' &&
@@ -41,8 +45,8 @@ service cloud.firestore {
     allow get: if recipient() || reviews(resource.data);
     allow list: if superUser() || role(resource.data.shop,'admin');
     allow create: if request.resource.data.status=='pending' && optionalCountry(request.resource.data) && (
-      (request.resource.data.role=='employee' && !existingScope(request.resource.data) && role(request.resource.data.shop,'admin')) ||
-      (request.resource.data.role=='admin' && existingScope(request.resource.data) && role(request.resource.data.shop,'admin') && exists(/databases/$(database)/documents/stores/$(request.resource.data.shop))) ||
+      (request.resource.data.role=='employee' && !existingScope(request.resource.data) && manager(request.resource.data.shop)) ||
+      (request.resource.data.role=='admin' && existingScope(request.resource.data) && manager(request.resource.data.shop) && exists(/databases/$(database)/documents/stores/$(request.resource.data.shop))) ||
       (request.resource.data.role=='admin' && !existingScope(request.resource.data) && superUser() && !exists(/databases/$(database)/documents/stores/$(request.resource.data.shop)))
     );
     allow update: if (reviews(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) && request.resource.data.status in ['cancelled','accepted','rejected']) ||
@@ -54,7 +58,8 @@ service cloud.firestore {
     match /shop/inventory{
       function employee(){return role(shop,'employee');}
       allow get: if employee() || role(shop,'admin');
-      allow create,update: if role(shop,'admin');
+      allow create: if role(shop,'admin');
+      allow update: if role(shop,'admin') && (request.resource.data.dataset==resource.data.dataset || manager(shop));
       allow update: if employee() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revision','lastSale']) && request.resource.data.revision==resource.data.revision+1 && !exists(/databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(resource.data.dataset)/sales/$(request.resource.data.lastSale)) && getAfter(/databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(resource.data.dataset)/sales/$(request.resource.data.lastSale)).data.sellerUid==uid();
       match /datasets/{dataset}/{kind}/{id}{
         function active(){return get(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.dataset==dataset;}
@@ -62,8 +67,31 @@ service cloud.firestore {
         function sale(){return /databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(dataset)/sales/$(id);}
         function employeeCountry(){return get(/databases/$(database)/documents/members/$(uid())).data.get('workCountry','');}
         function inWorkCountry(){return employeeCountry() in ['CA','DZ'] && get(device()).data.get('physicalCountry','unknown')==employeeCountry();}
-        function selling(){return employee() && inWorkCountry() && active() && get(device()).data.status in ['stock','reserve'] && getAfter(device()).data.status=='sold' && !exists(sale()) && getAfter(sale()).data.sellerUid==uid() && getAfter(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.revision==get(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.revision+1;}
-        allow read,write: if role(shop,'admin') && kind in ['phones','events','catalog','sales'];
+        function selling(){return employee() && (!('permissions' in memberData()) || 'sales' in memberData().permissions) && inWorkCountry() && active() && get(device()).data.status in ['stock','reserve'] && getAfter(device()).data.status=='sold' && !exists(sale()) && getAfter(sale()).data.sellerUid==uid() && getAfter(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.revision==get(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.revision+1;}
+        function transferKeys(){return ['remittanceBatchId','remittanceSentAt','remittanceSentBy','remittanceReference','remittanceId','remittanceAt','remittanceReceivedBy','receivedCAD','remittanceRate'];}
+        function hasTransfer(p){return p.get('remittanceId','')!='' && p.get('remittanceId','')!=null || p.get('remittanceBatchId','')!='' && p.get('remittanceBatchId','')!=null;}
+        function eventWrite(e){
+          return e.get('type','')=='supplier' ? permitted(shop,'suppliers') && e.actorUid==uid() :
+            e.get('type','')=='cash' ? permitted(shop,'cash') && e.actorUid==uid() && e.cashCountry==memberData().workCountry && e.cashCountry in ['CA','DZ'] && e.cashDay is string && e.cashDay.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && e.cashDirection in ['in','out'] && e.cashAmount is number && e.cashAmount>0 && !exists(/databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(dataset)/events/$('cash-close-'+e.cashCountry+'-'+e.cashDay)) :
+            e.get('type','')=='cash_close' ? permitted(shop,'closing') && e.actorUid==uid() && e.cashCountry==memberData().workCountry && e.cashCountry in ['CA','DZ'] && e.cashDay is string && e.cashDay.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && id=='cash-close-'+e.cashCountry+'-'+e.cashDay && e.counted is number && e.counted>=0 :
+            role(shop,'admin');
+        }
+        allow read: if role(shop,'admin') && kind in ['phones','events','catalog','sales'];
+        allow create: if role(shop,'admin') && (active() || manager(shop)) && (
+          kind=='phones' && (!hasTransfer(request.resource.data) || permitted(shop,'transfers')) ||
+          kind in ['catalog','sales'] ||
+          kind=='events' && (active()?eventWrite(request.resource.data):manager(shop))
+        );
+        allow update: if role(shop,'admin') && (active() || manager(shop)) && (
+          kind=='phones' && ((!hasTransfer(resource.data) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(transferKeys())) || permitted(shop,'transfers')) ||
+          kind in ['catalog','sales'] ||
+          kind=='events' && !(resource.data.get('type','') in ['supplier','cash','cash_close']) && !(request.resource.data.get('type','') in ['supplier','cash','cash_close'])
+        );
+        allow delete: if role(shop,'admin') && (active() || manager(shop)) && (
+          kind=='phones' && (!hasTransfer(resource.data)||permitted(shop,'transfers')) ||
+          kind in ['catalog','sales'] ||
+          kind=='events' && !(resource.data.get('type','') in ['supplier','cash','cash_close'])
+        );
         allow read: if employee() && active() && (kind=='catalog' || (kind=='sales' && resource.data.sellerUid==uid()));
         allow update: if kind=='catalog' && selling() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
         allow create: if kind=='sales' && selling() && request.resource.data.keys().hasOnly(['sellerUid','model','currency','at','amount']) && request.resource.data.amount is number && request.resource.data.amount>0 && request.resource.data.amount<=10000000000 && request.resource.data.currency==get(device()).data.currency && request.resource.data.model==get(device()).data.model && request.resource.data.at is string;
