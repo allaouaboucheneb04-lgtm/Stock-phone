@@ -1,5 +1,5 @@
 import { t } from './language.mjs';
-import { physicalCountry, canAccess, cashDay, cashFigures } from './core.mjs?v=36';
+import { physicalCountry, canAccess, cashDay, cashFigures } from './core.mjs?v=37';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
