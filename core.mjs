@@ -112,3 +112,33 @@ export function resolveReceipt(phones,shipmentId,imeis){
   if(phone.status!=='transit')return {error:phone.arrivedAt?'received':'unavailable'};
   return {phone};
 }
+
+export function cashDay(at,country){
+  const d=new Date(at);if(!Number.isFinite(d.getTime()))return '';
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:country==='DZ'?'Africa/Algiers':'America/Toronto',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d);
+  const fields=Object.fromEntries(parts.map(p=>[p.type,p.value]));
+  return fields.year+'-'+fields.month+'-'+fields.day;
+}
+export function cashFigures(events,country,day){
+  const rows=events.filter(e=>e.type==='cash'&&e.cashCountry===country&&['in','out'].includes(e.cashDirection)&&Number.isFinite(e.cashAmount)&&(e.cashDay||cashDay(e.at,country))<=day);
+  const sum=(items,direction)=>items.filter(e=>e.cashDirection===direction).reduce((n,e)=>n+Math.round(e.cashAmount*100),0)/100;
+  const today=rows.filter(e=>(e.cashDay||cashDay(e.at,country))===day);
+  const old=rows.filter(e=>(e.cashDay||cashDay(e.at,country))<day);
+  const opening=sum(old,'in')-sum(old,'out'),income=sum(today,'in'),expense=sum(today,'out');
+  return {opening,income,expense,expected:Math.round((opening+income-expense)*100)/100,count:today.length};
+}
+export function canAccess(member,key){
+  if(!member)return false;
+  if(member.role==='employee')return key==='sales'&&(!Array.isArray(member.permissions)||member.permissions.includes('sales'));
+  if(member.role!=='admin')return false;
+  return !Array.isArray(member.permissions)||member.permissions.includes(key);
+}
+export function supplierDirectory(events,phones){
+  const map=new Map();
+  for(const e of events.filter(e=>e.type==='supplier'&&e.supplierId).sort((a,b)=>String(a.at).localeCompare(String(b.at))))map.set(e.supplierId,e);
+  const norm=name=>String(name||'').trim().toLocaleLowerCase('fr');
+  const known=new Set([...map.values()].flatMap(e=>[e.supplierName,...(e.supplierAliases||[])]).map(norm));
+  const names=new Map();
+  for(const p of phones)if(p.supplier&&norm(p.supplier)&&!known.has(norm(p.supplier)))names.set(norm(p.supplier),p.supplier.trim());
+  return [...map.values(),...[...names].map(([key,name])=>({supplierId:'',supplierName:name,supplierAliases:[],legacy:true,legacyKey:key}))].sort((a,b)=>a.supplierName.localeCompare(b.supplierName,'fr'));
+}
