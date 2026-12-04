@@ -1,8 +1,8 @@
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, physicalCountry, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=30';
-import { openPortal } from './portal.mjs?v=30';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=30';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=31';
+import { openPortal } from './portal.mjs?v=31';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=31';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -29,7 +29,7 @@ async function reload() {
   state.events=result.events.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
   render();
 }
-function render() { renderDashboard(); renderInventory(); renderHistory(); if(state.view==='cash')renderCashSummary(); }
+function render() { renderDashboard(); renderInventory(); renderHistory(); if(state.view==='cash')renderCashSummary(); if(state.view==='suppliers')renderSupplierList(); syncSupplierOptions(); }
 function totals(values) {
   const parts = Object.entries(values).filter(([,v])=>v !== 0);
   return parts.length ? parts.map(([currency,v])=>money(v,currency)).join(' · ') : '0';
@@ -148,7 +148,7 @@ function wireManagementMenu(){
   const tr=boxMessage;
   const sections=[
     [tr('Stock','المخزون'),['inventory','canada','algerie','transit','classify']],
-    [tr('Achats','المشتريات'),['invoices']],
+    [tr('Achats','المشتريات'),['invoices','suppliers']],
     [tr('Logistique','اللوجستيات'),workCountry()==='DZ'?['receipts','shipmenthistory','shipments']:['shipments','shipmenthistory','receipts']],
     [tr('Finances','المالية'),['sales','finance','cash']],
     [tr('Administration','الإدارة'),['team','history','settings']]
@@ -165,14 +165,74 @@ function renderCashSummary(){
   const entries=state.events.filter(e=>e.type==='cash'&&['CA','DZ'].includes(e.cashCountry)&&['in','out'].includes(e.cashDirection)&&Number.isFinite(e.cashAmount));
   const sum=(country,direction)=>entries.filter(e=>e.cashCountry===country&&e.cashDirection===direction).reduce((n,e)=>n+Math.round(e.cashAmount*100),0)/100;
   host.innerHTML=['CA','DZ'].map(c=>'<div class="cash-card"><small>'+esc(c==='CA'?'🇨🇦 Canada':'🇩🇿 '+boxMessage('Algérie','الجزائر'))+'</small><strong>'+esc(money(sum(c,'in')-sum(c,'out'),c==='CA'?'CAD':'DZD'))+'</strong><p>'+esc(boxMessage('Entrées : ','الإيرادات: ')+money(sum(c,'in'),c==='CA'?'CAD':'DZD')+' · '+boxMessage('Sorties : ','المصروفات: ')+money(sum(c,'out'),c==='CA'?'CAD':'DZD'))+'</p></div>').join('');
+  renderClosingSummary();
   const list=$('#cash-list');list.replaceChildren();
   for(const e of entries.sort((a,b)=>b.at.localeCompare(a.at))){const row=document.createElement('article');row.className='cash-entry';const left=document.createElement('div');const title=document.createElement('strong');title.textContent=e.summary;const sub=document.createElement('small');sub.textContent=dateText(e.at)+' · '+e.cashCountry+' · '+(e.actorEmail||'');left.append(title,sub);const amount=document.createElement('strong');amount.textContent=(e.cashDirection==='in'?'+':'−')+money(e.cashAmount,e.cashCountry==='CA'?'CAD':'DZD');row.append(left,amount);list.append(row);}
 }
 function renderCash(){
   const host=$('#cash-host'),tr=boxMessage;if(!host||host.children.length){renderCashSummary();return;}
   host.innerHTML='<p class="cash-note">'+esc(tr('Registre manuel : saisissez le solde initial, les encaissements et les paiements réels. Les ventes, achats et transferts ne sont pas comptabilisés automatiquement dans cette caisse afin d’éviter les doubles comptes.','سجل يدوي: أدخل الرصيد الأولي والمبالغ المقبوضة والمدفوعة فعليًا. لا تُضاف المبيعات والمشتريات والتحويلات تلقائيًا لتجنب التكرار.'))+'</p><div id="cash-summary" class="work-kpis"></div><section class="panel module-panel"><h2>'+tr('Nouveau mouvement','حركة جديدة')+'</h2><form id="cash-form"><label class="form-field">'+tr('Sens','النوع')+'<select id="cash-direction"><option value="in">'+tr('Entrée / solde initial','إيراد / رصيد أولي')+'</option><option value="out">'+tr('Sortie / dépense','مصروف')+'</option></select></label><label class="form-field">'+tr('Montant','المبلغ')+'<input type="number" min="0.01" step="0.01" id="cash-amount" required></label><label class="form-field">'+tr('Motif','السبب')+'<input id="cash-note" maxlength="160" required></label><button type="submit" class="btn btn-dark">'+tr('Enregistrer le mouvement','حفظ الحركة')+'</button></form></section><section class="panel module-panel"><h2>'+tr('Historique de caisse','سجل الصندوق')+'</h2><div id="cash-list"></div></section>';
-  const form=$('#cash-form');form.onsubmit=async e=>{e.preventDefault();if(!requireWorkCountry())return;const amount=Number($('#cash-amount').value),summary=$('#cash-note').value.trim();if(!Number.isFinite(amount)||amount<=0||!summary)return;const b=form.querySelector('button');if(b.disabled)return;b.disabled=true;try{await reload();await commitCashEvent({id:uuid(),type:'cash',at:new Date().toISOString(),cashCountry:workCountry(),cashDirection:$('#cash-direction').value,cashAmount:Math.round(amount*100)/100,summary,actorEmail:access.email||'',brand:'',model:'',imei:''});form.reset();await reload();showToast(tr('Mouvement enregistré.','تم حفظ الحركة.'));}catch(e){showToast(e.message,true);}finally{b.disabled=false;}};
+  const form=$('#cash-form');form.hidden=!canAccess(access,'cash');form.onsubmit=async e=>{e.preventDefault();if(!requireWorkCountry()||!canAccess(access,'cash'))return;const amount=Number($('#cash-amount').value),summary=$('#cash-note').value.trim();if(!Number.isFinite(amount)||amount<=0||!summary)return;const b=form.querySelector('button');if(b.disabled)return;b.disabled=true;try{await reload();await commitCashEvent({id:uuid(),type:'cash',at:new Date().toISOString(),cashCountry:workCountry(),cashDirection:$('#cash-direction').value,cashAmount:Math.round(amount*100)/100,summary,actorEmail:access.email||'',brand:'',model:'',imei:''});form.reset();await reload();showToast(tr('Mouvement enregistré.','تم حفظ الحركة.'));}catch(e){showToast(e.message,true);}finally{b.disabled=false;}};
   renderCashSummary();
+  wireCashClosing(host);
+}
+
+
+function syncSupplierOptions(){
+  const node=$('#supplier-options');if(!node)return;
+  node.replaceChildren();for(const s of supplierDirectory(state.events,state.phones).filter(s=>!s.supplierArchived)){const option=document.createElement('option');option.value=s.supplierName;node.append(option);}
+}
+function renderSupplierList(){
+  const list=$('#suppliers-list');if(!list)return;
+  const tr=boxMessage,search=($('#supplier-search')?.value||'').trim().toLowerCase();
+  const norm=x=>String(x||'').trim().toLocaleLowerCase('fr');
+  const all=supplierDirectory(state.events,state.phones).filter(s=>!search||[s.supplierName,s.supplierEmail,s.supplierPhone,s.supplierContact].some(v=>norm(v).includes(search)));
+  list.replaceChildren();
+  for(const s of all){
+    const names=new Set([s.supplierName,...(s.supplierAliases||[])].map(norm));const phones=state.phones.filter(p=>names.has(norm(p.supplier)));
+    const card=document.createElement('article');card.className='supplier-card';list.append(card);
+    const heading=document.createElement('h3');heading.textContent=s.supplierName+(s.supplierArchived?' · '+tr('Archivé','مؤرشف'):'');card.append(heading);
+    const details=document.createElement('p');details.textContent=[s.supplierContact,s.supplierEmail,s.supplierPhone,s.supplierCountry,s.supplierNotes].filter(Boolean).join(' · ')||tr('Coordonnées non renseignées','لم يتم إدخال بيانات الاتصال');card.append(details);
+    const amounts={CAD:0,DZD:0};for(const p of phones)amounts[trade(p).buy]+=Number(p.purchasePrice||0);
+    const summary=document.createElement('p');summary.textContent=phones.length+' '+tr('téléphone(s) lié(s) · Achats liés : ','هاتف مرتبط · مشتريات مرتبطة: ')+totals(amounts);card.append(summary);
+    const groups=new Map();for(const p of phones){const key=p.invoiceRef||tr('Sans numéro de facture','دون رقم فاتورة');const g=groups.get(key)||[];g.push(p);groups.set(key,g);}
+    const toggle=document.createElement('details'),label=document.createElement('summary');label.textContent=tr('Factures et appareils','الفواتير والأجهزة')+' ('+groups.size+')';toggle.append(label);
+    for(const [ref,rows] of groups){const title=document.createElement('strong');title.textContent=ref+' · '+rows.length;toggle.append(title);for(const p of rows){const b=document.createElement('button');b.type='button';b.className='management-link';b.dataset.phoneId=p.id;b.textContent=phoneLabel(p)+' · '+p.imei+' · '+money(p.purchasePrice,trade(p).buy);toggle.append(b);}}
+    card.append(toggle);
+    if(canAccess(access,'suppliers')){const b=document.createElement('button');b.type='button';b.className='btn btn-outline';b.textContent=s.legacy?tr('Compléter le fournisseur','إكمال بيانات المورد'):tr('Modifier le fournisseur','تعديل المورد');b.onclick=()=>editSupplier(s);card.append(b);}
+  }
+  if(!all.length)list.textContent=tr('Aucun fournisseur correspondant.','لا يوجد مورد مطابق.');
+}
+let selectedSupplier=null;
+function editSupplier(s=null){
+  selectedSupplier=s;const form=$('#supplier-form');if(!form)return;form.reset();form.hidden=false;
+  for(const [id,key] of Object.entries({name:'supplierName',contact:'supplierContact',email:'supplierEmail',phone:'supplierPhone',country:'supplierCountry',notes:'supplierNotes'}))$('#supplier-'+id).value=s?.[key]||'';
+  $('#supplier-archived').checked=!!s?.supplierArchived;form.scrollIntoView({block:'nearest'});
+}
+function renderSuppliers(){
+  const tr=boxMessage,host=$('#suppliers-host');if(host.children.length){renderSupplierList();return;}
+  host.innerHTML='<section class="panel module-panel"><button type="button" class="btn btn-dark" id="supplier-new">'+tr('Ajouter un fournisseur','إضافة مورد')+'</button><form id="supplier-form" hidden><label class="form-field">'+tr('Nom de l’entreprise','اسم الشركة')+'<input id="supplier-name" required maxlength="120"></label><label class="form-field">'+tr('Contact','جهة الاتصال')+'<input id="supplier-contact" maxlength="120"></label><label class="form-field">'+tr('Courriel','البريد الإلكتروني')+'<input type="email" id="supplier-email" maxlength="160"></label><label class="form-field">'+tr('Téléphone','الهاتف')+'<input type="tel" id="supplier-phone" maxlength="50"></label><label class="form-field">'+tr('Pays','البلد')+'<select id="supplier-country"><option value="">—</option><option value="CA">Canada</option><option value="DZ">'+tr('Algérie','الجزائر')+'</option><option value="other">'+tr('Autre','أخرى')+'</option></select></label><label class="form-field">'+tr('Notes','ملاحظات')+'<textarea id="supplier-notes" maxlength="500"></textarea></label><label class="supplier-check"><input type="checkbox" id="supplier-archived">'+tr('Archiver (conserve l’historique)','أرشفة مع حفظ السجل')+'</label><div class="modal-footer"><button type="button" class="btn btn-outline" id="supplier-cancel">'+tr('Annuler','إلغاء')+'</button><button type="submit" class="btn btn-dark">'+tr('Enregistrer','حفظ')+'</button></div></form></section><p class="cash-note">'+tr('Les montants ci-dessous correspondent aux fiches actuellement liées, et non aux soldes dus aux fournisseurs.','المبالغ أدناه تخص الهواتف المرتبطة حاليًا وليست الديون المستحقة للموردين.')+'</p><section class="panel module-panel"><label class="form-field">'+tr('Rechercher un fournisseur','البحث عن مورد')+'<input type="search" id="supplier-search"></label><div id="suppliers-list"></div></section>';
+  $('#supplier-new').hidden=!canAccess(access,'suppliers');
+  $('#supplier-new').onclick=()=>editSupplier();$('#supplier-cancel').onclick=()=>{$('#supplier-form').hidden=true;selectedSupplier=null;};$('#supplier-search').oninput=renderSupplierList;
+  $('#supplier-form').onsubmit=async e=>{e.preventDefault();if(!canAccess(access,'suppliers'))return;const form=e.currentTarget,b=form.querySelector('[type=submit]');if(b.disabled)return;b.disabled=true;
+    const original=selectedSupplier,name=$('#supplier-name').value.trim(),data={id:uuid(),type:'supplier',at:new Date().toISOString(),supplierId:original?.supplierId||uuid(),supplierName:name,supplierAliases:[...new Set([...(original?.supplierAliases||[]),...(original?.supplierName&&original.supplierName!==name?[original.supplierName]:[])])],supplierContact:$('#supplier-contact').value.trim(),supplierEmail:$('#supplier-email').value.trim(),supplierPhone:$('#supplier-phone').value.trim(),supplierCountry:$('#supplier-country').value,supplierNotes:$('#supplier-notes').value.trim(),supplierArchived:$('#supplier-archived').checked,summary:name,brand:'',model:'',imei:'',actorEmail:access.email||''};
+    try{await reload();const norm=s=>String(s||'').trim().toLowerCase();const duplicate=supplierDirectory(state.events,state.phones).some(s=>s.supplierId!==data.supplierId&&s!==original&&!(s.legacy&&original?.legacy&&norm(s.supplierName)===norm(original.supplierName))&&[s.supplierName,...(s.supplierAliases||[])].some(n=>norm(n)===norm(name)));if(!name||duplicate)throw Error(tr('Nom vide ou déjà utilisé.','الاسم فارغ أو مستخدم بالفعل.'));await commitSupplier(data);form.hidden=true;selectedSupplier=null;await reload();showToast(tr('Fournisseur enregistré.','تم حفظ المورد.'));}catch(err){showToast(err.message,true);}finally{b.disabled=false;}
+  };
+  renderSupplierList();
+}
+function renderClosingSummary(){
+  const host=$('#closing-summary'),list=$('#closing-history');if(!host||!list)return;
+  const tr=boxMessage,c=workCountry(),day=c?cashDay(new Date(),c):'',currency=c==='DZ'?'DZD':'CAD';
+  const close=state.events.find(e=>e.type==='cash_close'&&e.cashCountry===c&&e.cashDay===day);
+  const figures=cashFigures(state.events,c,day);
+  host.textContent=c?day+' · '+tr('Solde initial : ','الرصيد الأولي: ')+money(figures.opening,currency)+' · '+tr('Entrées : ','الإيرادات: ')+money(figures.income,currency)+' · '+tr('Sorties : ','المصروفات: ')+money(figures.expense,currency)+' · '+tr('Solde théorique : ','الرصيد النظري: ')+money(figures.expected,currency)+(close?' · '+tr('Clôturée','مغلقة'):''):tr('Définis ton pays de travail.','حدد بلد العمل.');
+  $('#closing-form').hidden=!c||!!close||!canAccess(access,'closing');
+  if($('#cash-form'))$('#cash-form').hidden=!canAccess(access,'cash')||!!close;
+  list.replaceChildren();for(const e of state.events.filter(e=>e.type==='cash_close').sort((a,b)=>b.cashDay.localeCompare(a.cashDay))){const row=document.createElement('article');row.className='supplier-card';const cur=e.cashCountry==='DZ'?'DZD':'CAD';const h=document.createElement('strong');h.textContent=e.cashDay+' · '+e.cashCountry;const p=document.createElement('p');p.textContent=tr('Théorique : ','نظري: ')+money(e.expected,cur)+' · '+tr('Compté : ','محسوب: ')+money(e.counted,cur)+' · '+tr('Écart : ','الفرق: ')+money(e.difference,cur);const note=document.createElement('small');note.textContent=[e.summary,e.actorEmail].filter(Boolean).join(' · ');row.append(h,p,note);list.append(row);}
+}
+function wireCashClosing(host){
+  const tr=boxMessage;const section=document.createElement('section');section.className='panel module-panel';section.innerHTML='<h2>'+tr('Clôture journalière','الإغلاق اليومي')+'</h2><p class="cash-note">'+tr('Le solde théorique vient uniquement du registre manuel. Un écart n’est pas une correction automatique. Une fois clôturée, la journée ne peut plus recevoir de nouveaux mouvements dans ce registre.','الرصيد النظري من السجل اليدوي فقط. لا يصحح الفرق تلقائيًا. بعد الإغلاق لا يمكن إضافة حركات جديدة لهذا اليوم.')+'</p><p id="closing-summary"></p><form id="closing-form"><label class="form-field">'+tr('Montant réellement compté','المبلغ المحسوب فعليًا')+'<input type="number" min="0" step="0.01" required id="closing-counted"></label><label class="form-field">'+tr('Commentaire / justification de l’écart','ملاحظة / تبرير الفرق')+'<textarea id="closing-note" maxlength="500"></textarea></label><button type="submit" class="btn btn-dark">'+tr('Clôturer la caisse du jour','إغلاق صندوق اليوم')+'</button></form><h3>'+tr('Clôtures précédentes','الإغلاقات السابقة')+'</h3><div id="closing-history"></div>';
+  host.append(section);$('#closing-form').onsubmit=async e=>{e.preventDefault();if(!canAccess(access,'closing')||!requireWorkCountry())return;const form=e.currentTarget,b=form.querySelector('button');if(b.disabled)return;const counted=Number($('#closing-counted').value),note=$('#closing-note').value.trim();if(!Number.isFinite(counted)||counted<0)return;if(!confirm(tr('Clôturer définitivement la journée du registre ?','إغلاق سجل اليوم نهائيًا؟')))return;b.disabled=true;try{await commitCashClose(workCountry(),counted,note);form.reset();await reload();showToast(tr('Caisse clôturée.','تم إغلاق الصندوق.'));}catch(err){showToast(err.message,true);}finally{b.disabled=false;}};renderClosingSummary();
 }
 
 function renderBusinessLists(){
@@ -200,12 +260,12 @@ function eventSummary(value) {
   return t(value);
 }
 function renderHistory() {
-  const titles={entree:t('Entrée en stock'),vente:t('Vente enregistrée'),reservation:'Téléphone réservé',retour:t('Retour en stock'),modification:t('Fiche modifiée'),suppression:'Fiche supprimée'};
+  const titles={cash:boxMessage('Mouvement de caisse','حركة الصندوق'),cash_close:boxMessage('Clôture de caisse','إغلاق الصندوق'),supplier:boxMessage('Fournisseur','المورد'),entree:t('Entrée en stock'),vente:t('Vente enregistrée'),reservation:'Téléphone réservé',retour:t('Retour en stock'),modification:t('Fiche modifiée'),suppression:'Fiche supprimée'};
   const query=state.eventQuery.toLocaleLowerCase('fr').trim();
   const events=state.events.filter(e=>(state.eventFilter==='all'||e.type===state.eventFilter)&&(!query||[e.brand,e.model,e.imei,e.summary].some(v=>String(v||'').toLocaleLowerCase('fr').includes(query))));
   $('#history-list').innerHTML=events.length ? events.map(e=>`<div class="history-entry"><span class="event-icon ${esc(e.type)}"><svg><use href="#i-${e.type==='vente'?'check':e.type==='suppression'?'trash':e.type==='modification'?'edit':e.type==='entree'?'plus':'history'}"/></svg></span><div class="history-info"><strong>${esc(t(titles[e.type] || e.type))} — ${esc(`${e.brand} ${e.model}`)}</strong><small>IMEI ${esc(e.imei)}${e.summary?' · '+esc(eventSummary(e.summary)):''}</small></div><span class="event-at">${esc(dateText(e.at))}</span></div>`).join('') : emptyHTML(t('Aucun mouvement'),t('Les entrées, réservations et ventes apparaîtront ici.'));
 }
-const pageNames={"cash":["Caisse & dépenses","الصندوق والمصاريف"],"home":["Accueil","الرئيسية"],"inventory":["Tous les téléphones","جميع الهواتف"],"canada":["Stock Canada","مخزون كندا"],"algerie":["Stock Algérie","مخزون الجزائر"],"transit":["En transit","قيد الشحن"],"invoices":["Achats & factures","المشتريات والفواتير"],"shipments":["Expéditions","الشحنات"],"receipts":["Réceptions","الاستلام"],"shipmenthistory":["Suivi des expéditions","متابعة الشحنات"],"classify":["Stock à localiser","تحديد المخزون"],"sales":["Ventes & bénéfices","المبيعات والأرباح"],"finance":["Transferts d’argent","تحويل الأموال"],"team":["Équipe & invitations","الفريق والدعوات"],"history":["Historique","السجل"],"settings":["Réglages","الإعدادات"],"operations":["Opérations","العمليات"],"menu":["Menu","القائمة"]};
+const pageNames={"suppliers":["Fournisseurs","الموردون"],"cash":["Caisse & dépenses","الصندوق والمصاريف"],"home":["Accueil","الرئيسية"],"inventory":["Tous les téléphones","جميع الهواتف"],"canada":["Stock Canada","مخزون كندا"],"algerie":["Stock Algérie","مخزون الجزائر"],"transit":["En transit","قيد الشحن"],"invoices":["Achats & factures","المشتريات والفواتير"],"shipments":["Expéditions","الشحنات"],"receipts":["Réceptions","الاستلام"],"shipmenthistory":["Suivi des expéditions","متابعة الشحنات"],"classify":["Stock à localiser","تحديد المخزون"],"sales":["Ventes & bénéfices","المبيعات والأرباح"],"finance":["Transferts d’argent","تحويل الأموال"],"team":["Équipe & invitations","الفريق والدعوات"],"history":["Historique","السجل"],"settings":["Réglages","الإعدادات"],"operations":["Opérations","العمليات"],"menu":["Menu","القائمة"]};
 const inventoryPages={inventory:'',canada:'CA',algerie:'DZ',transit:'transit'};
 const shipmentPages={shipments:'send',receipts:'receive',shipmenthistory:'history',classify:'classify'};
 function pageName(id){const pair=pageNames[id];return pair?boxMessage(pair[0],pair[1]):id;}
@@ -240,6 +300,7 @@ function setView(name,historyMode='push') {
   if(Object.hasOwn(shipmentPages,name))state.showShipmentPage?.(name,shipmentPages[name],old!==name);
   if(name==='finance')state.showFinancePage?.(old!==name);
   if(name==='cash')renderCash();
+  if(name==='suppliers')renderSuppliers();
   window.scrollTo({top:0,behavior:'instant'});
 }
 function formValue(id) { return $(`#form-${id}`).value.trim(); }
@@ -703,6 +764,7 @@ function wireInvoiceImport(){
   dialog.innerHTML='<div class="modal-head"><h2></h2></div><div class="modal-body"><p data-summary role="status"></p><label class="form-field"><span data-supplier-label></span><input data-supplier></label><label class="form-field"><span data-route-label></span><select data-route><option value="CA_CA">Canada → Canada</option><option value="CA_DZ">Canada → Algérie</option></select></label><label class="form-field" data-rate-wrap hidden><span data-rate-label></span><input type="number" min="0.000001" step="any" data-rate></label><label><input type="checkbox" data-update> <span data-update-label></span></label><div data-preview style="max-height:36vh;overflow:auto"></div><div class="modal-footer"><button type="button" class="btn btn-outline" data-cancel></button><button type="button" class="btn btn-dark" data-confirm></button></div></div>';
   document.body.append(dialog);
   const q=s=>dialog.querySelector(s);
+  q('[data-supplier]').setAttribute('list','supplier-options');
   q('h2').id='invoice-title';q('h2').textContent=fr('Importer une facture PDF','استيراد فاتورة PDF');
   q('[data-supplier-label]').textContent=fr('Fournisseur','المورد');
   q('[data-route-label]').textContent=fr('Trajet des nouveaux téléphones (achat CAD)','مسار الهواتف الجديدة (الشراء بالدولار الكندي)');
@@ -791,16 +853,17 @@ function wireRemittance(){
   const field=(parent,label,type)=>{const wrap=text(parent,'label',label);wrap.className='form-field';const el=document.createElement('input');el.type=type;wrap.append(el);return el;};
   const event=(p,now,summary)=>({id:uuid(),phoneId:p.id,type:'modification',at:now,brand:p.brand,model:p.model,imei:p.imei,summary});
   async function commit(changes){
-    if(saving)return;saving=true;panel.querySelectorAll('button,input').forEach(x=>x.disabled=true);
+    if(saving||!canAccess(access,'transfers'))return;saving=true;panel.querySelectorAll('button,input').forEach(x=>x.disabled=true);
     try{await commitInvoiceChanges(changes);await reload();showToast(tr('Transfert enregistré.','تم حفظ التحويل.'));}catch(e){showToast(e.message,true);}finally{saving=false;draw();}
   }
   function draw(){
     if(saving)return;panel.replaceChildren();
     const records=pending(),unsent=records.filter(p=>!p.remittanceBatchId);
+    if(!canAccess(access,'transfers'))text(panel,'p',tr('Consultation uniquement : permission de transfert désactivée.','للقراءة فقط: صلاحية التحويل معطلة.'));
     text(panel,'h2',tr('Transferts Algérie → Canada','التحويلات من الجزائر إلى كندا'));
     text(panel,'p',tr('À envoyer : ','بانتظار الإرسال: ')+money(sum(unsent),'DZD'));
     text(panel,'p',tr('Envoyé, à confirmer : ','مرسل بانتظار التأكيد: ')+money(sum(records.filter(p=>p.remittanceBatchId)),'DZD'));
-    if(workCountry()==='DZ'){
+    if(workCountry()==='DZ'&&canAccess(access,'transfers')){
       text(panel,'h3',tr('Préparer un envoi','إعداد تحويل'));
       const list=document.createElement('div');list.className='shipment-list';panel.append(list);
       for(const p of unsent){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=p.id;label.append(input,document.createTextNode(phoneLabel(p)+' · '+p.imei+' · '+money(p.salePrice,'DZD')));list.append(label);}
@@ -822,7 +885,7 @@ function wireRemittance(){
       const card=document.createElement('article');card.className='shipment-card';panel.append(card);
       text(card,'h3',phones[0].remittanceReference||id);
       text(card,'p',dateText(phones[0].remittanceSentAt)+' · '+phones.length+' · '+money(sum(phones),'DZD'));
-      if(workCountry()==='CA'){
+      if(workCountry()==='CA'&&canAccess(access,'transfers')){
         const amount=field(card,tr('Montant net reçu (CAD)','المبلغ الصافي المستلم بالدولار الكندي'),'number');amount.min='0.01';amount.step='0.01';
         const rate=text(card,'p','');amount.oninput=()=>{rate.textContent=Number(amount.value)>0?tr('Taux net : ','سعر الصرف: ')+(sum(phones)/Number(amount.value)).toFixed(2)+' DZD/CAD':'';};
         btn(card,tr('Confirmer la réception de l’argent','تأكيد استلام الأموال'),async()=>{try{const shares=allocateTransfer(phones,Number(amount.value));if(!confirm(tr('Confirmer le montant réellement reçu ?','تأكيد المبلغ المستلم فعليًا؟')))return;const now=new Date().toISOString();await commit(phones.map((p,i)=>({phone:{...p,...shares[i],remittanceId:id,remittanceAt:now,remittanceReceivedBy:access.email||'',updatedAt:now},event:event(p,now,tr('Transfert reçu : ','تم استلام التحويل: ')+money(shares[i].receivedCAD,'CAD'))})));}catch(e){showToast(e.message,true);}});
@@ -1152,6 +1215,7 @@ async function init() {
     logout.textContent=t('Se déconnecter');
     logout.onclick=async()=>{ await endSession(); location.reload(); };
     $('#view-settings .page-heading').after(logout);
+    if(Array.isArray(access.permissions))$('#import-json').disabled=true;
     const sync=document.createElement('button');sync.className='btn btn-outline';sync.textContent=boxMessage('Actualiser les pays pour les scans employés','تحديث البلدان لمسح الموظفين');sync.onclick=async()=>{sync.disabled=true;try{await reload();await syncCatalogCountries(state.phones);await reload();showToast(boxMessage('Catalogue actualisé.','تم تحديث الكتالوج.'));}catch(e){showToast(e.message,true);}finally{sync.disabled=false;}};logout.after(sync);
   }
   for (const button of $$('[data-create-label]')) button.onclick=()=>openLabel();
