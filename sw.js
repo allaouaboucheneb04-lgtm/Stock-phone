@@ -1,5 +1,5 @@
-const CACHE_NAME = 'stock-imei-app-v29-login';
-const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=29','./app.mjs','./app.mjs?v=29','./language.mjs','./labels.mjs','./vendor/code128.js','./vendor/qrcode.mjs','./tac.mjs','./db.mjs','./store.mjs','./store.mjs?v=29','./portal.mjs','./portal.mjs?v=29','./config.mjs','./core.mjs','./core.mjs?v=29','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
+const CACHE_NAME = 'stock-imei-app-v30-workspace';
+const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=30','./app.mjs','./app.mjs?v=30','./language.mjs','./labels.mjs','./vendor/code128.js','./vendor/qrcode.mjs','./tac.mjs','./db.mjs','./store.mjs','./store.mjs?v=30','./portal.mjs','./portal.mjs?v=30','./config.mjs','./core.mjs','./core.mjs?v=30','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRE_CACHE.map(url=>new Request(url,{cache:'reload'})))).then(() => self.skipWaiting()));
 });
