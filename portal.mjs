@@ -1,7 +1,7 @@
 import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=30';
-import {money} from './core.mjs';
+import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=31';
+import {money,canAccess} from './core.mjs?v=31';
 
 const bilingual=(fr,ar)=>language==='ar'?ar:fr;
 function element(tag,text,parent) {
@@ -147,6 +147,7 @@ async function team(panel){
     });
   }
   const reviews=element('section','',panel);
+  const manages=access.superAdmin||(access.role==='admin'&&!Array.isArray(access.permissions));
   if(access.role==='admin'){
     element('h2',t('Inscription des employés'),panel);
     element('p',t('Code magasin · ')+access.shop,panel);
@@ -183,7 +184,16 @@ async function team(panel){
           if(!await saveMemberCountry(row,m.uid,country.value))return;
           if(m.uid===access.uid)location.reload();else await refresh();
         });
-        if(m.role==='employee')button(row,t('Retirer'),async()=>{
+        if(manages&&m.uid!==access.uid){
+          const details=element('details','',row);details.className='permission-editor';element('summary',bilingual('Permissions par fonction','الصلاحيات حسب الوظيفة'),details);
+          const fullWrap=element('label','',details),full=element('input','',fullWrap);full.type='checkbox';full.checked=!Array.isArray(m.permissions);fullWrap.append(document.createTextNode(bilingual('Accès par défaut (complet pour son rôle)','الوصول الافتراضي الكامل حسب الدور')));
+          const options=m.role==='employee'?[['sales','Enregistrer des ventes','تسجيل المبيعات']]:[['suppliers','Gérer les fournisseurs','إدارة الموردين'],['cash','Enregistrer les mouvements de caisse','تسجيل حركات الصندوق'],['closing','Clôturer la caisse','إغلاق الصندوق'],['transfers','Envoyer / confirmer les transferts d’argent','إرسال وتأكيد التحويلات']];
+          const checks=options.map(([id,fr,ar])=>{const label=element('label','',details),input=element('input','',label);input.type='checkbox';input.value=id;input.checked=!Array.isArray(m.permissions)||m.permissions.includes(id);label.append(document.createTextNode(bilingual(fr,ar)));return input;});
+          const refreshChecks=()=>checks.forEach(c=>c.disabled=full.checked);full.onchange=refreshChecks;refreshChecks();
+          element('p',bilingual('Les administrateurs conservent la lecture de toutes les données et les fonctions de stock, ventes et logistique. Les permissions ci-dessus contrôlent les écritures des quatre modules.','يحتفظ المسؤولون بقراءة البيانات ووظائف المخزون والمبيعات واللوجستيات. تتحكم الصلاحيات أعلاه في الكتابة في الوحدات الأربع.'),details);
+          button(details,bilingual('Enregistrer les permissions','حفظ الصلاحيات'),async()=>{await callShop('setPermissions',{uid:m.uid,full:full.checked,permissions:checks.filter(x=>x.checked).map(x=>x.value)});message(details,bilingual('Permissions enregistrées.','تم حفظ الصلاحيات.'));await refresh();});
+        }
+        if(manages&&m.role==='employee')button(row,t('Retirer'),async()=>{
           if(confirm(t('Retirer l’accès de ')+m.email+' ?')){await removeEmployee(m.uid);await refresh();}
         });
       }
@@ -202,7 +212,7 @@ async function team(panel){
     });
   }
   if(access.superAdmin) invite('admin',t('Inviter un magasin'));
-  if(access.role==='admin'){
+  if(access.role==='admin'&&manages){
     const invitationSection=element('section','',panel);
     invitationSection.className='team-invitations';
     element('h2',bilingual('Inviter un membre de l’équipe','دعوة عضو في الفريق'),invitationSection);
@@ -236,10 +246,10 @@ async function team(panel){
       };
     });
     invitationSection.append(links);
-    const version=element('p','Stock Phone · v30',invitationSection);
+    const version=element('p','Stock Phone · v31',invitationSection);
     version.style.cssText='font-size:11px;color:#536a73;margin:8px 0 0';
   }
-  panel.append(listing);await Promise.all([approvals(reviews),refresh()]);
+  panel.append(listing);await Promise.all([manages?approvals(reviews):Promise.resolve(),refresh()]);
 }
 async function employee(panel,scan){
   element('p',bilingual('Pays de travail : ','بلد العمل: ')+countryName(access.workCountry),panel);
@@ -256,7 +266,8 @@ async function employee(panel,scan){
     const today={};const date=new Date().toLocaleDateString('en-CA');for(const r of rows.filter(r=>new Date(r.at).toLocaleDateString('en-CA')===date))today[r.currency]=(today[r.currency]||0)+Math.round(r.amount*100);element('h3',bilingual('Recette du jour','إيرادات اليوم'),report);element('strong',Object.entries(today).map(([c,v])=>money(v/100,c)).join(' · ')||'0',report);element('h3',bilingual('Total de mes ventes','إجمالي مبيعاتي'),report);element('strong',Object.entries(totals).map(([c,v])=>money(v/100,c)).join(' · ') || t('Aucune vente.'),report);
     for(const r of rows)element('p',new Date(r.at).toLocaleDateString(locale)+' · '+r.model+' · '+money(r.amount,r.currency),report);
   }
-  form(sale,t('Rechercher le téléphone'),f=>{
+  if(!canAccess(access,'sales'))element('p',bilingual('Enregistrement des ventes désactivé. Contactez votre administrateur.','تم تعطيل تسجيل المبيعات. اتصل بالمسؤول.'),sale);
+  else form(sale,t('Rechercher le téléphone'),f=>{
     const imei=field(f,t('IMEI du téléphone'));imei.inputMode='numeric';imei.pattern='[0-9]{15}';
     imei.oninput=()=>confirmSale.replaceChildren();
     if(scan)button(f,bilingual('Scanner un IMEI','مسح IMEI'),async()=>{await scan(code=>{imei.value=code;f.requestSubmit();});});
