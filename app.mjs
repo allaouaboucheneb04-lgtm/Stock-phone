@@ -1,8 +1,8 @@
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=42';
-import { openPortal } from './portal.mjs?v=42';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=42';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=43';
+import { openPortal } from './portal.mjs?v=43';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=43';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -139,8 +139,64 @@ function renderSalesReport() {
   }
   result.textContent = caption + count + (count === 1 ? t(' vente') : t(' ventes')) + t(' · Recettes ') + totals(revenue) + t(' · Marge ') + totals(profit) + (pending?' · '+boxMessage('En attente de transfert : ','في انتظار التحويل: ')+money(pending,'DZD'):'');
 }
+let financialDetailKind='';
+function showFinancialDetail(kind){
+  financialDetailKind=kind;const tr=boxMessage,host=$('#finance-detail-content');
+  const titles={stock:tr('Téléphones disponibles','الهواتف المتاحة'),reserve:tr('Téléphones réservés','الهواتف المحجوزة'),sold:tr('Ventes enregistrées','المبيعات المسجلة'),value:tr('Détail de la valeur du stock','تفاصيل قيمة المخزون'),profit:tr('Détail des marges','تفاصيل الأرباح')};
+  $('#finance-detail-title').textContent=titles[kind]||'Stock Phone';host.replaceChildren();
+  const node=(parent,tag,value,cls)=>{const e=document.createElement(tag);e.textContent=value;if(cls)e.className=cls;parent.append(e);return e;};
+  const button=(parent,label,fn,cls='btn btn-outline')=>{const b=node(parent,'button',label,cls);b.type='button';b.onclick=fn;return b;};
+  const phones=state.phones.filter(p=>kind==='value'?p.status!=='sold':kind==='profit'||kind==='sold'?p.status==='sold':kind==='stock'?p.status==='stock'&&['CA','DZ'].includes(physicalCountry(p)):p.status==='reserve');
+  const summary=inventorySummary(phones);
+  node(host,'p',phones.length+' '+tr('téléphone(s)','هاتف'));
+  if(kind==='value'||kind==='profit'||kind==='sold'){
+    const revenue={CAD:0,DZD:0};for(const p of phones)revenue[trade(p).sell]+=Number(p.salePrice||0);
+    const values=kind==='value'?summary.costs:kind==='profit'?summary.profits:revenue;
+    const total=node(host,'div','','finance-detail-total');
+    for(const c of ['CAD','DZD'])node(total,'strong',money(values[c],c));
+    if(kind!=='value'){const pending=phones.filter(p=>trade(p).profit===null).length;if(pending)node(host,'p',pending+' '+tr('vente(s) avec bénéfice en attente de conversion ou de transfert.','مبيعات بأرباح معلقة للتحويل أو صرف العملة.'));}
+  }
+  const links=node(host,'div','','finance-detail-links');
+  button(links,tr('Caisse et paiements','الصندوق والمدفوعات'),()=>{dialogClose('finance-detail-dialog');setView('cash');});
+  button(links,tr('Transferts d’argent','تحويل الأموال'),()=>{dialogClose('finance-detail-dialog');setView('finance');});
+  const searchLabel=node(host,'label',tr('Rechercher modèle ou IMEI','البحث عن الطراز أو IMEI'),'form-field');const search=document.createElement('input');search.type='search';searchLabel.append(search);
+  const list=node(host,'div','','finance-detail-list');
+  for(const p of phones){
+    const row=node(list,'article','','shipment-device-row');
+    node(row,'strong',phoneLabel(p));node(row,'p','IMEI : '+p.imei);node(row,'p',statusText(p.status)+' · '+countryLabel(p));
+    node(row,'p',tr('Achat : ','الشراء: ')+money(p.purchasePrice,trade(p).buy));
+    node(row,'p',tr('Transport du lot : ','نقل الشحنة: ')+shipmentFeeLabel(p));
+    if(Number(p.shipping||0))node(row,'p',tr('Autres frais : ','تكاليف أخرى: ')+money(p.shipping,trade(p).sell));
+    if(Number(p.priorCostCAD||0))node(row,'p',tr('Frais antérieurs CAD : ','تكاليف سابقة CAD: ')+money(p.priorCostCAD,'CAD'));
+    if(Number(p.priorCostDZD||0))node(row,'p',tr('Frais antérieurs DZD : ','تكاليف سابقة DZD: ')+money(p.priorCostDZD,'DZD'));
+    if(trade(p).feeReview)node(row,'p',tr('Frais à vérifier : ','تكاليف للمراجعة: ')+Object.entries(p.legacyFeeReview||{}).map(([k,v])=>k+' = '+v).join(' · '));
+    node(row,'p',tr('Coût de revient : ','التكلفة: ')+costLabel(p));
+    if(p.status==='sold'){
+      node(row,'p',tr('Vente : ','البيع: ')+money(p.salePrice,trade(p).sell));
+      node(row,'p',tr('Marge : ','الربح: ')+(trade(p).profit===null?tr('En attente','في الانتظار'):money(trade(p).profit,trade(p).profitCurrency)));
+      if(p.remittanceId)node(row,'p',tr('Montant reçu : ','المبلغ المستلم: ')+money(p.receivedCAD,'CAD'));
+    }
+    const actions=node(row,'div','','finance-detail-links');
+    button(actions,tr('Détails du téléphone','تفاصيل الهاتف'),()=>{dialogClose('finance-detail-dialog');openDetail(p);});
+    if(p.status==='sold'&&!p.remittanceId&&!p.remittanceBatchId&&access.role==='admin')button(actions,tr('Annuler la vente','إلغاء البيع'),async()=>{await cancelRecordedSale(p);if($('#finance-detail-dialog').open)showFinancialDetail(kind);});
+  }
+  if(!phones.length)node(list,'p',tr('Aucune opération.','لا توجد عمليات.'));
+  search.oninput=()=>{const q=search.value.trim().toLowerCase();for(const row of list.children)row.hidden=!row.textContent.toLowerCase().includes(q);};
+  dialogOpen('finance-detail-dialog');
+}
+async function cancelRecordedSale(snapshot){
+  const tr=boxMessage;if(access.role!=='admin')return;
+  const reason=prompt(tr('Motif de l’annulation de la vente :','سبب إلغاء البيع:'));if(!reason?.trim())return;
+  if(!confirm(tr('Annuler cette vente et remettre le téléphone en stock ?','إلغاء البيع وإعادة الهاتف إلى المخزون؟')))return;
+  try{await reload();const p=state.phones.find(x=>x.id===snapshot.id);
+    if(!p||p.status!=='sold'||p.soldAt!==snapshot.soldAt||p.salePrice!==snapshot.salePrice||p.remittanceId||p.remittanceBatchId)throw Error(tr('Vente modifiée ou liée à un transfert. Annule le transfert avant la vente.','تم تعديل البيع أو ربطه بتحويل. ألغ التحويل أولًا.'));
+    const now=new Date().toISOString(),phone={...p,status:'stock',salePrice:null,soldAt:null,sellerUid:null,saleCustomer:'',updatedAt:now};
+    await commitChange(phone,{id:uuid(),type:'retour',phoneId:p.id,at:now,brand:p.brand,model:p.model,imei:p.imei,summary:tr('Vente annulée : ','تم إلغاء البيع: ')+reason.trim(),cancelledSaleAmount:p.salePrice,cancelledSaleCurrency:trade(p).sell,cancelledSaleAt:p.soldAt||'',cancelledSellerUid:p.sellerUid||'',actorUid:access.uid,actorEmail:access.email||''});await reload();dialogClose('detail-dialog');showToast(tr('Vente annulée.','تم إلغاء البيع.'));
+  }catch(e){showToast(e.message,true);}
+}
 function renderDashboard() {
   renderSalesReport();
+  for(const el of $$('.stat-details-link'))el.textContent=boxMessage('Détails ›','التفاصيل ›');
   const summary=inventorySummary(state.phones);
   $('#stat-stock').textContent=state.phones.filter(p=>p.status==='stock'&&['CA','DZ'].includes(physicalCountry(p))).length;
   for(const country of ['CA','DZ','transit','unknown']){const count=state.phones.filter(p=>physicalCountry(p)===country&&(country==='transit'?p.status==='transit':country==='unknown'?['stock','reserve'].includes(p.status):p.status==='stock')).length;const el=$('#country-'+country);if(el)el.textContent=count;}
@@ -203,7 +259,17 @@ function renderCashSummary(){
   host.innerHTML=['CA','DZ'].map(c=>'<div class="cash-card"><small>'+esc(c==='CA'?'🇨🇦 Canada':'🇩🇿 '+boxMessage('Algérie','الجزائر'))+'</small><strong>'+esc(money(sum(c,'in')-sum(c,'out'),c==='CA'?'CAD':'DZD'))+'</strong><p>'+esc(boxMessage('Entrées : ','الإيرادات: ')+money(sum(c,'in'),c==='CA'?'CAD':'DZD')+' · '+boxMessage('Sorties : ','المصروفات: ')+money(sum(c,'out'),c==='CA'?'CAD':'DZD'))+'</p></div>').join('');
   renderClosingSummary();
   const list=$('#cash-list');list.replaceChildren();
-  for(const e of entries.sort((a,b)=>b.at.localeCompare(a.at))){const row=document.createElement('article');row.className='cash-entry';const left=document.createElement('div');const title=document.createElement('strong');title.textContent=e.summary;const sub=document.createElement('small');sub.textContent=dateText(e.at)+' · '+e.cashCountry+' · '+(e.actorEmail||'');left.append(title,sub);const amount=document.createElement('strong');amount.textContent=(e.cashDirection==='in'?'+':'−')+money(e.cashAmount,e.cashCountry==='CA'?'CAD':'DZD');row.append(left,amount);list.append(row);}
+  const reversed=new Set(entries.filter(e=>e.reversesCashId).map(e=>e.reversesCashId)),tr=boxMessage;
+  for(const e of entries.sort((a,b)=>b.at.localeCompare(a.at))){
+    const row=document.createElement('article');row.className='cash-entry';const left=document.createElement('div');const title=document.createElement('strong');title.textContent=(e.reversesCashId?tr('Contrepassation : ','قيد عكسي: '):'')+e.summary;const sub=document.createElement('small');sub.textContent=dateText(e.at)+' · '+e.cashCountry+' · '+(e.actorEmail||'');left.append(title,sub);
+    if(reversed.has(e.id)){const label=document.createElement('small');label.textContent=tr('Annulé — contrepassation enregistrée','ملغى — تم تسجيل القيد العكسي');left.append(label);}
+    const amount=document.createElement('strong');amount.textContent=(e.cashDirection==='in'?'+':'−')+money(e.cashAmount,e.cashCountry==='CA'?'CAD':'DZD');row.append(left,amount);
+    if(!e.reversesCashId&&!reversed.has(e.id)&&e.cashCountry===workCountry()&&canAccess(access,'cash')){
+      const cancel=document.createElement('button');cancel.type='button';cancel.className='btn btn-outline cash-reverse-btn';cancel.textContent=tr('Annuler le mouvement','إلغاء الحركة');row.append(cancel);
+      cancel.onclick=async()=>{if(cancel.disabled)return;const reason=prompt(tr('Motif de l’annulation :','سبب الإلغاء:'));if(!reason?.trim()||!confirm(tr('Créer un mouvement inverse à la date du jour ? Aucun paiement bancaire ne sera annulé.','إنشاء قيد عكسي بتاريخ اليوم؟ لن يتم إلغاء أي دفعة مصرفية.')))return;cancel.disabled=true;try{await reverseCashEvent(e.id,reason.trim());await reload();showToast(tr('Mouvement contrepassé.','تم تسجيل القيد العكسي.'));}catch(err){showToast(({ 'already-reversed':tr('Mouvement déjà annulé.','الحركة ملغاة بالفعل.'),'closed-cash-day':tr('La caisse du jour est déjà clôturée.','صندوق اليوم مغلق بالفعل.'),'invalid-cash-reversal':tr('Annulation non autorisée.','الإلغاء غير مسموح.')})[err.message]||err.message,true);}finally{cancel.disabled=false;}};
+    }
+    list.append(row);
+  }
 }
 function renderCash(){
   const host=$('#cash-host'),tr=boxMessage;if(!host||host.children.length){renderCashSummary();return;}
@@ -466,7 +532,7 @@ async function detailAction(action) {
     if((phone.remittanceId||phone.remittanceBatchId)&&['return','delete'].includes(action)){showToast(boxMessage('Transfert enregistré : fiche verrouillée pour préserver les comptes.','تم تسجيل التحويل: البطاقة مقفلة لحماية الحسابات.'),true);return;}
     if(action==='reserve'){await updateStatus(phone,'reserve','reservation','Téléphone réservé');}
     if(action==='return'){
-      if(phone.status==='sold'&&!window.confirm(t('Confirmer le retour en stock ? La vente précédente restera dans l’historique.')))return;
+      if(phone.status==='sold'){await cancelRecordedSale(phone);return;}
       await updateStatus(phone,'stock','retour','Remis en stock',{salePrice:null,saleCustomer:'',sellerUid:null,soldAt:null});
     }
     if(action==='sell'){
@@ -905,6 +971,15 @@ function wireRemittance(){
     if(saving||!canAccess(access,'transfers'))return;saving=true;panel.querySelectorAll('button,input').forEach(x=>x.disabled=true);
     try{await commitInvoiceChanges(changes);await reload();showToast(tr('Transfert enregistré.','تم حفظ التحويل.'));}catch(e){showToast(e.message,true);}finally{saving=false;draw();}
   }
+  async function cancelTransfer(stage,id,original){
+    if(saving||!canAccess(access,'transfers')||workCountry()!==(stage==='received'?'CA':'DZ'))return;
+    const reason=prompt(tr('Motif de l’annulation :','سبب الإلغاء:'));if(!reason?.trim())return;
+    if(!confirm(stage==='received'?tr('Annuler la confirmation du montant reçu ? Les ventes restent enregistrées.','إلغاء تأكيد المبلغ المستلم؟ تبقى المبيعات مسجلة.'):tr('Annuler la déclaration d’envoi ? Les ventes redeviennent à transférer.','إلغاء تصريح الإرسال؟ تعود المبيعات إلى قائمة التحويل.')))return;
+    saving=true;
+    try{await reload();const phones=state.phones.filter(p=>p.status==='sold'&&(stage==='received'?p.remittanceId===id:p.remittanceBatchId===id&&!p.remittanceId));if(phones.length!==original.length||!phones.every(p=>original.some(x=>x.id===p.id&&x.updatedAt===p.updatedAt)))throw Error(tr('Le transfert a changé. Actualise et réessaie.','تم تعديل التحويل. حدّث وحاول مجددًا.'));
+      const now=new Date().toISOString();await commitInvoiceChanges(phones.map(p=>({phone:reverseTransfer(p,stage,now),event:{...event(p,now,tr('Annulation du transfert : ','إلغاء التحويل: ')+reason.trim()),cancelledTransferId:id,cancelledTransferStage:stage,previousReceivedCAD:p.receivedCAD??null,previousSaleDZD:p.salePrice,previousTransferRate:p.remittanceRate??null,actorUid:access.uid,actorEmail:access.email||''}})));await reload();showToast(tr('Annulation enregistrée.','تم تسجيل الإلغاء.'));
+    }catch(e){showToast(e.message,true);}finally{saving=false;draw();}
+  }
   function draw(){
     if(saving)return;panel.replaceChildren();
     const records=pending(),unsent=records.filter(p=>!p.remittanceBatchId);
@@ -934,6 +1009,7 @@ function wireRemittance(){
       const card=document.createElement('article');card.className='shipment-card';panel.append(card);
       text(card,'h3',phones[0].remittanceReference||id);
       text(card,'p',dateText(phones[0].remittanceSentAt)+' · '+phones.length+' · '+money(sum(phones),'DZD'));
+      if(workCountry()==='DZ'&&canAccess(access,'transfers'))btn(card,tr('Annuler la déclaration d’envoi','إلغاء تصريح الإرسال'),()=>cancelTransfer('sent',id,phones)).className='btn btn-outline';
       if(workCountry()==='CA'&&canAccess(access,'transfers')){
         const amount=field(card,tr('Montant net reçu (CAD)','المبلغ الصافي المستلم بالدولار الكندي'),'number');amount.min='0.01';amount.step='0.01';
         const rate=text(card,'p','');amount.oninput=()=>{rate.textContent=Number(amount.value)>0?tr('Taux net : ','سعر الصرف: ')+(sum(phones)/Number(amount.value)).toFixed(2)+' DZD/CAD':'';};
@@ -942,8 +1018,9 @@ function wireRemittance(){
     }
     text(panel,'h3',tr('Historique des montants reçus','سجل المبالغ المستلمة'));
     const done=new Map();for(const p of state.phones.filter(p=>p.status==='sold'&&p.remittanceId)){const g=done.get(p.remittanceId)||[];g.push(p);done.set(p.remittanceId,g);}
-    for(const phones of [...done.values()].sort((a,b)=>String(b[0].remittanceAt).localeCompare(String(a[0].remittanceAt))))text(panel,'p',dateText(phones[0].remittanceAt)+' · '+money(sum(phones),'DZD')+' → '+money(phones.reduce((n,p)=>n+Number(p.receivedCAD||0),0),'CAD'));
+    for(const phones of [...done.values()].sort((a,b)=>String(b[0].remittanceAt).localeCompare(String(a[0].remittanceAt)))){const card=document.createElement('article');card.className='shipment-card';panel.append(card);text(card,'p',dateText(phones[0].remittanceAt)+' · '+money(sum(phones),'DZD')+' → '+money(phones.reduce((n,p)=>n+Number(p.receivedCAD||0),0),'CAD'));const details=document.createElement('details');text(details,'summary',tr('Détails des ventes','تفاصيل المبيعات'));for(const p of phones)text(details,'p',phoneLabel(p)+' · '+p.imei+' · '+money(p.salePrice,'DZD')+' → '+money(p.receivedCAD,'CAD'));card.append(details);if(workCountry()==='CA'&&canAccess(access,'transfers'))btn(card,tr('Annuler la confirmation du paiement','إلغاء تأكيد الدفع'),()=>cancelTransfer('received',phones[0].remittanceId,phones)).className='btn btn-outline';}
     if(!done.size)text(panel,'p',tr('Aucun transfert confirmé.','لا توجد تحويلات مؤكدة.'));
+    const cancelled=state.events.filter(e=>e.cancelledTransferId);if(cancelled.length){const audit=document.createElement('details');text(audit,'summary',tr('Annulations enregistrées','الإلغاءات المسجلة'));for(const e of cancelled)text(audit,'p',dateText(e.at)+' · '+e.imei+' · '+e.summary);panel.append(audit);}
     btn(panel,tr('Actualiser','تحديث'),()=>state.showFinancePage(true)).className='btn btn-outline';
   }
   state.showFinancePage=async(refresh=true)=>{if(saving)return;draw();if(refresh)try{await reload();if(state.view==='finance')draw();}catch(e){showToast(e.message,true);}};
@@ -1049,7 +1126,7 @@ function wireShipments(){
       const editor=document.createElement('div');editor.className='transit-editor bulk-transit-editor';editorHost.append(editor);
       const target=workCountry(),items=[...selected].map(id=>snapshots.get(id));
       const label=target==='CA'?tr('Retour au stock Canada','إرجاع إلى مخزون كندا'):tr('Réception confirmée en Algérie','تأكيد الاستلام في الجزائر');
-      line(editor,items.length+' · '+label+' · v42');
+      line(editor,items.length+' · '+label+' · v43');
       if(target==='CA')line(editor,tr('Les frais du lot seront annulés pour ces appareils. Les anciens frais restent dans leur devise d’origine. Les prix de vente prévus seront remis à zéro.','ستلغى رسوم الشحنة لهذه الأجهزة. تبقى التكاليف السابقة بعملتها الأصلية. ستعاد أسعار البيع المتوقعة إلى الصفر.'));
       else line(editor,tr('Vérifie physiquement chaque appareil. Saisis ou colle son IMEI vérifié ci-dessous, un numéro par appareil.','تحقق فعليًا من كل هاتف. أدخل أو الصق رقم IMEI المتحقق منه أدناه، رقم واحد لكل هاتف.'));
       const imeiInputs=new Map();
@@ -1296,6 +1373,7 @@ function wire() {
   wireInvoiceImport();
   wireBoxScan();
   $$('[data-nav]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.nav)));
+  $$('[data-finance-detail]').forEach(el=>{el.addEventListener('click',()=>showFinancialDetail(el.dataset.financeDetail));el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showFinancialDetail(el.dataset.financeDetail);}});});
   window.addEventListener('popstate',()=>setView(new URLSearchParams(location.hash.slice(1)).get('page')||'home','none'));
   for(const sel of ['#top-add','#home-add','#quick-add','#inventory-add']) $(sel).addEventListener('click',()=>openCreate());
   for(const sel of ['#home-scan','#quick-scan','#bottom-scan']) $(sel).addEventListener('click',()=>openScanner());
