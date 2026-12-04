@@ -1,8 +1,8 @@
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=39';
-import { openPortal } from './portal.mjs?v=39';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=39';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=40';
+import { openPortal } from './portal.mjs?v=40';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=40';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -1023,6 +1023,59 @@ function wireShipments(){
     const summary=document.createElement('summary');summary.textContent=tr('Voir les téléphones / corriger le transit','عرض الهواتف / تصحيح الشحن')+' ('+g.count+')';details.append(summary);
     details.ontoggle=()=>{if(details.open)expandedLots.add(g.id);else expandedLots.delete(g.id);};
     const search=field(details,tr('Rechercher modèle ou IMEI','البحث عن الطراز أو IMEI'),'search');
+    const canBulk=access.role==='admin'&&['CA','DZ'].includes(workCountry());
+    const selected=new Set(),checks=new Map(), snapshots=new Map();
+    const toolbar=document.createElement('div');toolbar.className='bulk-transit-toolbar';toolbar.hidden=!canBulk;details.append(toolbar);
+    const count=line(toolbar,'');count.className='bulk-transit-count';count.setAttribute('aria-live','polite');
+    const selectActions=document.createElement('div');selectActions.className='bulk-transit-select-actions';toolbar.append(selectActions);
+    const all=btn(selectActions,tr('Tout sélectionner (visibles)','تحديد الكل (الظاهر)'),()=>{if(busy)return;for(const [id,item] of checks)if(!item.row.hidden){selected.add(id);item.check.checked=true;}updateSelection();});
+    const none=btn(selectActions,tr('Tout désélectionner','إلغاء تحديد الكل'),()=>{if(busy)return;selected.clear();for(const item of checks.values())item.check.checked=false;updateSelection();});
+    const changeButton=btn(toolbar,tr('Changer le statut des sélectionnés','تغيير حالة الهواتف المحددة'),()=>openBulk(),'btn btn-dark');
+    const editorHost=document.createElement('div');details.append(editorHost);
+    function updateSelection(){
+      count.textContent=selected.size+' / '+checks.size+' '+tr('en transit sélectionné(s)','هاتف قيد الشحن محدد');
+      changeButton.disabled=!selected.size||busy;none.disabled=!selected.size;all.disabled=!checks.size;
+      editorHost.replaceChildren();
+    }
+    function openBulk(){
+      if(busy||!selected.size)return;
+      editorHost.replaceChildren();
+      const editor=document.createElement('div');editor.className='transit-editor bulk-transit-editor';editorHost.append(editor);
+      const target=workCountry(),items=[...selected].map(id=>snapshots.get(id));
+      const label=target==='CA'?tr('Retour au stock Canada','إرجاع إلى مخزون كندا'):tr('Réception confirmée en Algérie','تأكيد الاستلام في الجزائر');
+      line(editor,items.length+' · '+label);
+      if(target==='CA')line(editor,tr('Les appareils sélectionnés seront retirés du lot. Leurs frais seront retirés du total et les prix de vente prévus remis à zéro.','ستزال الهواتف المحددة وتكاليفها من الشحنة وستعاد أسعار البيع المتوقعة إلى الصفر.'));
+      else line(editor,tr('Vérifie physiquement chaque appareil. Saisis ou colle son IMEI vérifié ci-dessous, un numéro par appareil.','تحقق فعليًا من كل هاتف. أدخل أو الصق رقم IMEI المتحقق منه أدناه، رقم واحد لكل هاتف.'));
+      const imeiInputs=new Map();
+      if(target==='DZ'){
+        const verification=document.createElement('div');verification.className='bulk-imei-verification';editor.append(verification);
+        for(const p of items){const input=field(verification,phoneLabel(p)+' · '+p.imei);input.placeholder=tr('IMEI vérifié','رقم IMEI المتحقق منه');input.inputMode='numeric';input.maxLength=15;imeiInputs.set(p.id,input);}
+      }
+      const note=field(editor,tr('Motif commun de la correction','سبب التصحيح المشترك'));note.maxLength=300;
+      const feedback=line(editor,'');feedback.setAttribute('role','alert');
+      btn(editor,tr('Annuler','إلغاء'),()=>{if(!busy)editorHost.replaceChildren();});
+      btn(editor,tr('Confirmer pour ','تأكيد لـ ')+items.length+' '+tr('téléphones','هاتف'),async()=>{
+        if(busy)return;
+        const reason=note.value.trim();
+        if(!reason){feedback.textContent=tr('Indique le motif.','أدخل السبب.');return;}
+        const selection=items.map(p=>({id:p.id,imei:p.imei,imei2:p.imei2,updatedAt:p.updatedAt,verifiedImei:imeiInputs.has(p.id)?normalizeImei(imeiInputs.get(p.id).value):''}));
+        for(const item of selection)if(target==='DZ'&&![item.imei,item.imei2].filter(Boolean).includes(item.verifiedImei)){feedback.textContent=tr('IMEI non correspondant : ','رقم IMEI غير مطابق: ')+item.imei;imeiInputs.get(item.id).focus();return;}
+        if(!confirm(label+' · '+items.length+' '+tr('téléphones','هاتف')+' ?'))return;
+        busy=true;
+        try{
+          await reload();
+          if(workCountry()!==target||access.role!=='admin')throw Error('invalid');
+          const now=new Date().toISOString(),batchId=uuid(),plan=bulkTransitPlan(state.phones,selection,g.id,target,workCountry(),now,reason);
+          const changes=plan.map(({previous:p,phone})=>{
+            if(!editablePhone(p))throw Error('invalid');
+            if(target==='DZ')phone={...phone,receiptCheckedBy:access.uid,receiptCheckedEmail:access.email||''};
+            return {phone,event:eventFor(p,now,(target==='CA'?tr('Correction groupée : retour au stock Canada — ','تصحيح جماعي: إرجاع إلى مخزون كندا — '):tr('Réception groupée confirmée en Algérie — ','تأكيد استلام جماعي في الجزائر — '))+reason,{shipmentId:g.id,shipmentPhase:target==='CA'?'cancelled':'received',correctionBatchId:batchId,correctionReason:reason,previousStatus:'transit',newStatus:'stock',newCountry:target,previousShipmentCostCAD:Number(p.shipmentCostCAD||0),previousShipmentCostDZD:Number(p.shipmentCostDZD||0),...(target==='DZ'?{receiptScannedImei:phone.receiptScannedImei}:{}),actorUid:access.uid,actorEmail:access.email||''})};
+          });
+          busy=false;await save(changes);
+        }catch(e){feedback.textContent=({selection:tr('Sélection invalide.','تحديد غير صالح.'),invalid:tr('Statut ou pays incompatible.','الحالة أو البلد غير متوافق.'),imei:tr('IMEI non correspondant.','رقم IMEI غير مطابق.'),legacy:tr('Certains frais anciens doivent être vérifiés avant le retour.','يجب التحقق من بعض التكاليف السابقة قبل الإرجاع.'),changed:tr('Une fiche a changé ailleurs. Actualise puis réessaie. Aucun téléphone modifié.','تم تعديل بطاقة من مكان آخر. حدّث ثم حاول مجددًا. لم يتم تعديل أي هاتف.')})[e.message]||e.message;}
+        finally{busy=false;}
+      },'btn btn-dark');
+    }
     const list=document.createElement('div');list.className='shipment-device-list';details.append(list);
     const results=g.phoneIds.map((id,i)=>({id,phone:state.phones.find(p=>p.id===id&&p.shipmentId===g.id),originalImei:g.imeis[i]}));
     for(const {phone:p,originalImei} of results){
@@ -1031,6 +1084,7 @@ function wireShipments(){
       const imei=line(row,'IMEI : '+(p?.imei||originalImei||'—'));imei.dir='ltr';imei.className='shipment-imei';
       if(p?.imei2){const second=line(row,'IMEI 2 : '+p.imei2);second.dir='ltr';second.className='shipment-imei';}
       if(!p)continue;
+      if(canBulk&&p.status==='transit'&&editablePhone(p)){const label=document.createElement('label');label.className='bulk-phone-check';const input=document.createElement('input');input.type='checkbox';label.append(input,document.createTextNode(tr('Sélectionner','تحديد')));row.prepend(label);checks.set(p.id,{row,check:input});snapshots.set(p.id,p);input.onchange=()=>{if(busy){input.checked=selected.has(p.id);return;}if(input.checked)selected.add(p.id);else selected.delete(p.id);updateSelection();};}
       const status=line(row,statusText(p.status)+' · '+countryLabel(p)+(p.receiptIssue?' · '+tr('Anomalie','مشكلة')+': '+p.receiptIssue:''));status.className='shipment-device-status';
       const moneyLine=line(row,tr('Achat : ','الشراء: ')+money(p.purchasePrice,trade(p).buy)+' · '+tr('Transport : ','النقل: ')+shipmentFeeLabel(p));moneyLine.className='shipment-device-cost';
       const actions=document.createElement('div');actions.className='shipment-device-actions';row.append(actions);
@@ -1038,6 +1092,7 @@ function wireShipments(){
       drawTransitEditor(actions,p,g);
     }
     search.oninput=()=>{const q=search.value.trim().toLowerCase();for(const row of list.children)row.hidden=!row.textContent.toLowerCase().includes(q);};
+    toolbar.hidden=!canBulk||!checks.size;updateSelection();
     section.append(details);
   }
   function drawFeeEditor(section,g){
