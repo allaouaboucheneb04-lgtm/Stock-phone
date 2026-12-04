@@ -1,8 +1,8 @@
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=36';
-import { openPortal } from './portal.mjs?v=36';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=36';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=37';
+import { openPortal } from './portal.mjs?v=37';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=37';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -422,6 +422,8 @@ async function saveForm(event) {
 }
 function openDetail(phone) {
   state.detailId=phone.id;
+  $('#detail-toolbar').hidden=!editablePhone(phone);
+  $('#detail-edit-top span').textContent=boxMessage('Modifier la fiche','تعديل البطاقة');
   $('#detail-title').textContent=t('Détails du téléphone');
   const fields=[[t('IMEI principal'),`<span class="detail-imei">${esc(phone.imei)}<button class="copy-imei" data-copy-imei="${esc(phone.imei)}" type="button">${t("Copier")}</button></span>`],[t('IMEI secondaire'),esc(phone.imei2||'—')],[t('Numéro de série'),esc(phone.serial||'—')],[t('Capacité'),esc(phone.capacity||'—')],[t('Couleur'),esc(phone.color||'—')],[t('État'),esc(({neuf:t('Neuf'),occasion:t('Occasion'),reconditionne:t('Reconditionné')})[phone.condition]||'—')],[boxMessage('Pays actuel','البلد الحالي'),esc(countryLabel(phone))],[t('Trajet'),routes[phone.route || 'CA_CA'][0]],...(phone.shipmentId?[[boxMessage('Transporteur','الناقل'),esc(phone.carrier||'—')],[boxMessage('Transport par téléphone','تكلفة شحن الهاتف'),shipmentFeeLabel(phone)],[boxMessage('Expédié le','تاريخ الشحن'),esc(dateText(phone.shippedAt))],[boxMessage('Reçu le','تاريخ الاستلام'),phone.arrivedAt?esc(dateText(phone.arrivedAt)):'—'],[boxMessage('Contrôlé par','تم التحقق بواسطة'),esc(phone.receiptCheckedEmail||'—')],[boxMessage('Observation de réception','ملاحظة الاستلام'),esc(phone.receiptIssue||phone.receiptNote||'—')]]:[]),[t('Prix d’achat'),money(phone.purchasePrice,trade(phone).buy)],...(phone.route==='CA_DZ'?[[boxMessage('Transfert','التحويل'),phone.remittanceId?esc(String(Number(phone.remittanceRate).toFixed(2)))+' DZD / CAD':boxMessage('En attente','في الانتظار')],[boxMessage('Montant net reçu','المبلغ الصافي المستلم'),phone.remittanceId?money(phone.receivedCAD,'CAD'):'—']]:[[t('Commission de transfert'),money(trade(phone).transfer,trade(phone).sell)]]),[t('Frais d’envoi'),money(phone.shipping,trade(phone).sell)],[t('Coût de revient'),costLabel(phone)],...(phone.status==='sold'?[[t('Marge'),trade(phone).profit===null?boxMessage('En attente de transfert','في انتظار التحويل'):money(trade(phone).profit,trade(phone).profitCurrency)]]:[]),[t('Prix affiché'),money(phone.listPrice,trade(phone).sell)],[t('Prix de vente réel'),phone.status==='sold'?money(phone.salePrice,trade(phone).sell):'—'],[t('Fournisseur'),esc(phone.supplier||'—')],[t('Emplacement'),esc(phone.location||'—')],[t('Ajouté le'),esc(dateText(phone.createdAt))]];
   const timeline=state.events.filter(e=>e.phoneId===phone.id).slice(0,5);
@@ -1284,7 +1286,7 @@ async function init() {
   $('#scan-dialog').addEventListener('close',stopScanner);
   $$('[data-close="scan-dialog"]').forEach(b=>b.addEventListener('click',()=>dialogClose('scan-dialog')));
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('#scan-dialog').open)stopScanner();});
-  if('serviceWorker' in navigator && globalThis.isSecureContext)navigator.serviceWorker.register('./sw.js').catch(err=>console.warn('Service worker indisponible :',err));
+  if('serviceWorker' in navigator && globalThis.isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update()).catch(err=>console.warn('Service worker indisponible :',err));
   $('#form-route').addEventListener('change',updateRoute);
   $('#country-correction-select').addEventListener('change',()=>{const old=state.phones.find(p=>p.id===state.editingId);const select=$('#country-correction-select');if(!old)return;try{const plan=currentCorrection(old);const oldChoice=state.correctionChoice||'';const previous=correctionRoute(old,oldChoice);if(previous.route.slice(0,2)!==plan.route.slice(0,2))$('#form-cost').value='';if(previous.route.slice(-2)!==plan.route.slice(-2))$('#form-price').value='';$('#form-cost').required=!!plan.changeBuy;$('#form-price').required=!!plan.changeSell;state.correctionChoice=select.value;$('#country-correction-warning').textContent=plan.changeBuy||plan.changeSell?boxMessage('Devise modifiée : renseigne à nouveau les montants concernés dans la bonne devise.','تم تغيير العملة: أدخل المبالغ المعنية مجددًا بالعملة الصحيحة.'):boxMessage('Correction de localisation uniquement.','تصحيح الموقع فقط.');updateRoute();}catch(e){select.value=state.correctionChoice||'';showToast(correctionError(e),true);}});
   if(shared) {
