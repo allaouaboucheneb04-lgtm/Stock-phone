@@ -1,5 +1,5 @@
-const CACHE_NAME = 'stock-imei-app-v36-stock-corrections';
-const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=36','./app.mjs','./app.mjs?v=36','./language.mjs','./labels.mjs','./vendor/code128.js','./vendor/qrcode.mjs','./tac.mjs','./db.mjs','./store.mjs','./store.mjs?v=36','./portal.mjs','./portal.mjs?v=36','./config.mjs','./core.mjs','./core.mjs?v=36','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
+const CACHE_NAME = 'stock-imei-app-v37-visible-edit';
+const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=37','./app.mjs','./app.mjs?v=37','./language.mjs','./labels.mjs','./vendor/code128.js','./vendor/qrcode.mjs','./tac.mjs','./db.mjs','./store.mjs','./store.mjs?v=37','./portal.mjs','./portal.mjs?v=37','./config.mjs','./core.mjs','./core.mjs?v=37','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRE_CACHE.map(url=>new Request(url,{cache:'reload'})))).then(() => self.skipWaiting()));
 });
@@ -21,6 +21,13 @@ self.addEventListener('fetch', event => {
       if(response.ok) await (await caches.open(CACHE_NAME)).put('./index.html',response.clone());
       return response;
     }).catch(async()=>await caches.match('./index.html') || await caches.match('./')));
+    return;
+  }
+  if (url.origin === location.origin && /\.(mjs|js|css)$/.test(url.pathname)) {
+    event.respondWith(fetch(event.request,{cache:'no-store'}).then(async response=>{
+      if(response.ok){await (await caches.open(CACHE_NAME)).put(event.request,response.clone());return response;}
+      return await caches.match(event.request)||response;
+    }).catch(()=>caches.match(event.request)));
     return;
   }
   if (url.origin === location.origin) {
