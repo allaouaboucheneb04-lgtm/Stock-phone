@@ -1,5 +1,5 @@
 import { t } from './language.mjs';
-import { physicalCountry, canAccess, cashDay, cashFigures } from './core.mjs?v=33';
+import { physicalCountry, canAccess, cashDay, cashFigures } from './core.mjs?v=34';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -98,15 +98,15 @@ export async function callShop(action,data){
   const uid=auth.currentUser.uid,email=auth.currentUser.email;
   const own=ref('members',uid), app=ref('applications',uid);
   const validCountry=country=>['CA','DZ'].includes(country);
-  if(['createOwnStore','inviteMember','setWorkCountry'].includes(action)&&!validCountry(data.workCountry))throw Error('Pays de travail requis / بلد العمل مطلوب');
+  if(['createOwnStore','inviteMember','setWorkCountry'].includes(action)&&!validCountry(data.workCountry))throw Error(t("Pays de travail requis / بلد العمل مطلوب"));
   if(action==='setPermissions'){
     if(!(access.superAdmin||(access.role==='admin'&&!Array.isArray(access.permissions)))||data.uid===uid)throw Error(t('Accès refusé.'));
     const target=(await roster()).find(m=>m.uid===data.uid);
     if(!target)throw Error(t('Accès refusé.'));
     const allowed=target.role==='employee'?['sales']:['suppliers','cash','closing','transfers'];
-    if(!Array.isArray(data.permissions)||data.permissions.some(p=>!allowed.includes(p)))throw Error('Permissions invalides');
+    if(!Array.isArray(data.permissions)||data.permissions.some(p=>!allowed.includes(p)))throw Error(t("Permissions invalides"));
     const member=ref('members',data.uid);await sdk.updateDoc(member,{permissions:data.full?sdk.deleteField():[...new Set(data.permissions)]});
-    const saved=(await roster()).find(m=>m.uid===data.uid);if(!saved||(data.full?Array.isArray(saved.permissions):JSON.stringify(saved.permissions)!==JSON.stringify([...new Set(data.permissions)])))throw Error('Permissions non confirmées');return;
+    const saved=(await roster()).find(m=>m.uid===data.uid);if(!saved||(data.full?Array.isArray(saved.permissions):JSON.stringify(saved.permissions)!==JSON.stringify([...new Set(data.permissions)])))throw Error(t("Permissions non confirmées"));return;
   }
   if(action==='setWorkCountry'){
     if(access?.role!=='admin')throw Error(t('Accès refusé.'));
@@ -114,7 +114,7 @@ export async function callShop(action,data){
     await sdk.updateDoc(target,{workCountry:data.workCountry});
     // Only report success once the server confirms the persisted country.
     const saved=data.uid===uid?await value(target):(await roster()).find(m=>m.uid===data.uid);
-    if(saved?.workCountry!==data.workCountry)throw Error('Pays non confirmé par le serveur / لم يؤكد الخادم البلد');
+    if(saved?.workCountry!==data.workCountry)throw Error(t("Pays non confirmé par le serveur / لم يؤكد الخادم البلد"));
     return {workCountry:saved.workCountry};
   }
   if(action==='createOwnStore'){
@@ -168,7 +168,7 @@ export async function callShop(action,data){
       const record=ref('applications',data.uid),a=(await tx.get(record)).data();
       if(a?.status!=='pending')throw Error(t('Demande déjà traitée.'));
       if(data.approve){
-        if(!validCountry(data.workCountry))throw Error('Pays de travail requis / بلد العمل مطلوب');
+        if(!validCountry(data.workCountry))throw Error(t("Pays de travail requis / بلد العمل مطلوب"));
         if(a.role==='admin'&&a.scope!=='existing')tx.set(ref('stores',a.shop),{name:a.name});
         tx.set(ref('members',a.uid),{role:a.role,shop:a.shop,email:a.email,workCountry:data.workCountry});
       }
@@ -193,7 +193,7 @@ async function staffDesk(data,uid){
   const physical=phone.physicalCountry||'unknown';
   const canSell=canAccess(access,'sales')&&['CA','DZ'].includes(access.workCountry)&&physical===access.workCountry&&['stock','reserve'].includes(phone.status);
   if(data.action==='lookup')return {...phone,physicalCountry:physical,canSell};
-  if(!canSell)throw Error('Pays ou statut incompatible / البلد أو الحالة غير متوافقين');
+  if(!canSell)throw Error(t("Pays ou statut incompatible / البلد أو الحالة غير متوافقين"));
   if(data.currency!==phone.currency || !(data.amount>0))throw Error(t('Vérifie le montant et la devise.'));
   const at=new Date().toISOString(),device=sdk.doc(group(current.dataset,'catalog'),phone.id);
   await change(current,current.dataset,tx=>{
@@ -203,7 +203,7 @@ async function staffDesk(data,uid){
   return {sold:true};
 }
 export async function syncCatalogCountries(phones){
-  if(access.role!=='admin')throw Error('Admin requis');
+  if(access.role!=='admin')throw Error(t("Admin requis"));
   const ids=phones.map(p=>p.id);for(let i=0;i<ids.length;i+=150){const fresh=await listData(),expected=version,selected=new Set(ids.slice(i,i+150));const batch=fresh.phones.filter(p=>selected.has(p.id));if(batch.length)await change(expected,expected?.dataset,tx=>{for(const p of batch)tx.set(sdk.doc(group(expected.dataset,'catalog'),p.id),catalog(p));});}
 }
 export async function roster(){
@@ -269,7 +269,7 @@ export async function commitChange(phone,event,remove=false) {
   });
 }
 export async function restoreData(phones,events) {
-  if(Array.isArray(access.permissions))throw Error('Restauration réservée à un administrateur complet.');
+  if(Array.isArray(access.permissions))throw Error(t("Restauration réservée à un administrateur complet."));
   const expected=version;
   if (!expected) throw Error(t('Rechargez le stock avant la restauration.'));
   const dataset=crypto.randomUUID();
@@ -294,7 +294,7 @@ export async function restoreData(phones,events) {
 }
 
 export async function commitInvoiceChanges(changes) {
-  if(!Array.isArray(changes)||!changes.length||changes.length>150)throw Error('Import invalide.');
+  if(!Array.isArray(changes)||!changes.length||changes.length>150)throw Error(t("Import invalide."));
   const expected=version;
   await change(expected,expected?.dataset,tx=>{
     for(const {phone,event} of changes){
@@ -306,20 +306,20 @@ export async function commitInvoiceChanges(changes) {
 }
 
 export async function commitCashEvent(event){
-  if(!canAccess(access,'cash')||!['CA','DZ'].includes(event.cashCountry)||event.cashCountry!==access.workCountry||!['in','out'].includes(event.cashDirection)||!Number.isFinite(event.cashAmount)||event.cashAmount<=0||!event.id)throw Error('Mouvement de caisse invalide');
-  const expected=version;await change(expected,expected?.dataset,async tx=>{const day=cashDay(event.at,event.cashCountry);const close=sdk.doc(group(expected.dataset,'events'),'cash-close-'+event.cashCountry+'-'+day);if((await tx.get(close)).exists())throw Error('Cette journée de caisse est déjà clôturée.');tx.set(sdk.doc(group(expected.dataset,'events'),event.id),{...event,cashDay:day,actorUid:access.uid});});
+  if(!canAccess(access,'cash')||!['CA','DZ'].includes(event.cashCountry)||event.cashCountry!==access.workCountry||!['in','out'].includes(event.cashDirection)||!Number.isFinite(event.cashAmount)||event.cashAmount<=0||!event.id)throw Error(t("Mouvement de caisse invalide"));
+  const expected=version;await change(expected,expected?.dataset,async tx=>{const day=cashDay(event.at,event.cashCountry);const close=sdk.doc(group(expected.dataset,'events'),'cash-close-'+event.cashCountry+'-'+day);if((await tx.get(close)).exists())throw Error(t("Cette journée de caisse est déjà clôturée."));tx.set(sdk.doc(group(expected.dataset,'events'),event.id),{...event,cashDay:day,actorUid:access.uid});});
 }
 
 export async function commitSupplier(event){
-  if(!canAccess(access,'suppliers')||event.type!=='supplier'||!event.supplierId||!event.supplierName?.trim())throw Error('Fournisseur invalide ou accès refusé.');
+  if(!canAccess(access,'suppliers')||event.type!=='supplier'||!event.supplierId||!event.supplierName?.trim())throw Error(t("Fournisseur invalide ou accès refusé."));
   const expected=version;await change(expected,expected?.dataset,tx=>tx.set(sdk.doc(group(expected.dataset,'events'),event.id),{...event,actorUid:access.uid}));
 }
 export async function commitCashClose(country,counted,note){
-  if(!canAccess(access,'closing')||country!==access.workCountry||!['CA','DZ'].includes(country)||!Number.isFinite(counted)||counted<0)throw Error('Clôture invalide ou accès refusé.');
+  if(!canAccess(access,'closing')||country!==access.workCountry||!['CA','DZ'].includes(country)||!Number.isFinite(counted)||counted<0)throw Error(t("Clôture invalide ou accès refusé."));
   const fresh=await listData(),expected=version,at=new Date().toISOString(),day=cashDay(at,country),id='cash-close-'+country+'-'+day;
   const figures=cashFigures(fresh.events,country,day);
   const event={id,type:'cash_close',at,cashCountry:country,cashDay:day,...figures,counted:Math.round(counted*100)/100,difference:Math.round((counted-figures.expected)*100)/100,summary:note||'Clôture de caisse',actorUid:access.uid,actorEmail:access.email||'',brand:'',model:'',imei:''};
-  if(Math.abs(event.difference)>=0.01&&!note.trim())throw Error('Un commentaire est obligatoire en cas d’écart.');
-  await change(expected,expected?.dataset,async tx=>{const doc=sdk.doc(group(expected.dataset,'events'),id);if((await tx.get(doc)).exists())throw Error('Caisse déjà clôturée pour cette journée.');tx.set(doc,event);});
+  if(Math.abs(event.difference)>=0.01&&!note.trim())throw Error(t("Un commentaire est obligatoire en cas d’écart."));
+  await change(expected,expected?.dataset,async tx=>{const doc=sdk.doc(group(expected.dataset,'events'),id);if((await tx.get(doc)).exists())throw Error(t("Caisse déjà clôturée pour cette journée."));tx.set(doc,event);});
   return event;
 }
