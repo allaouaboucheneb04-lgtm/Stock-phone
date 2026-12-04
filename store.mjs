@@ -1,5 +1,5 @@
 import { t } from './language.mjs';
-import { physicalCountry } from './core.mjs?v=30';
+import { physicalCountry, canAccess, cashDay, cashFigures } from './core.mjs?v=31';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -67,7 +67,7 @@ export function watchAccess(){
   sdk.onSnapshot(sdk.doc(db,'members',uid),snap=>{
     if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
     const member=snap.data();
-    if(member?.role!==access.role || member?.shop!==access.shop || member?.workCountry!==access.workCountry)refresh();
+    if(member?.role!==access.role || member?.shop!==access.shop || member?.workCountry!==access.workCountry||JSON.stringify(member?.permissions??null)!==JSON.stringify(access.permissions??null))refresh();
   });
   sdk.onSnapshot(sdk.doc(db,'superAdmins',uid),snap=>{
     if(!snap.metadata.fromCache && (snap.data()?.active===true)!==access.superAdmin)refresh();
@@ -99,6 +99,15 @@ export async function callShop(action,data){
   const own=ref('members',uid), app=ref('applications',uid);
   const validCountry=country=>['CA','DZ'].includes(country);
   if(['createOwnStore','inviteMember','setWorkCountry'].includes(action)&&!validCountry(data.workCountry))throw Error('Pays de travail requis / بلد العمل مطلوب');
+  if(action==='setPermissions'){
+    if(!(access.superAdmin||(access.role==='admin'&&!Array.isArray(access.permissions)))||data.uid===uid)throw Error(t('Accès refusé.'));
+    const target=(await roster()).find(m=>m.uid===data.uid);
+    if(!target)throw Error(t('Accès refusé.'));
+    const allowed=target.role==='employee'?['sales']:['suppliers','cash','closing','transfers'];
+    if(!Array.isArray(data.permissions)||data.permissions.some(p=>!allowed.includes(p)))throw Error('Permissions invalides');
+    const member=ref('members',data.uid);await sdk.updateDoc(member,{permissions:data.full?sdk.deleteField():[...new Set(data.permissions)]});
+    const saved=(await roster()).find(m=>m.uid===data.uid);if(!saved||(data.full?Array.isArray(saved.permissions):JSON.stringify(saved.permissions)!==JSON.stringify([...new Set(data.permissions)])))throw Error('Permissions non confirmées');return;
+  }
   if(action==='setWorkCountry'){
     if(access?.role!=='admin')throw Error(t('Accès refusé.'));
     const target=ref('members',data.uid);
@@ -182,7 +191,7 @@ async function staffDesk(data,uid){
   const phone=devices[0];
   if(!phone)throw Error(t('Appareil indisponible.'));
   const physical=phone.physicalCountry||'unknown';
-  const canSell=['CA','DZ'].includes(access.workCountry)&&physical===access.workCountry&&['stock','reserve'].includes(phone.status);
+  const canSell=canAccess(access,'sales')&&['CA','DZ'].includes(access.workCountry)&&physical===access.workCountry&&['stock','reserve'].includes(phone.status);
   if(data.action==='lookup')return {...phone,physicalCountry:physical,canSell};
   if(!canSell)throw Error('Pays ou statut incompatible / البلد أو الحالة غير متوافقين');
   if(data.currency!==phone.currency || !(data.amount>0))throw Error(t('Vérifie le montant et la devise.'));
@@ -260,6 +269,7 @@ export async function commitChange(phone,event,remove=false) {
   });
 }
 export async function restoreData(phones,events) {
+  if(Array.isArray(access.permissions))throw Error('Restauration réservée à un administrateur complet.');
   const expected=version;
   if (!expected) throw Error(t('Rechargez le stock avant la restauration.'));
   const dataset=crypto.randomUUID();
@@ -296,6 +306,20 @@ export async function commitInvoiceChanges(changes) {
 }
 
 export async function commitCashEvent(event){
-  if(access.role!=='admin'||!['CA','DZ'].includes(event.cashCountry)||event.cashCountry!==access.workCountry||!['in','out'].includes(event.cashDirection)||!Number.isFinite(event.cashAmount)||event.cashAmount<=0||!event.id)throw Error('Mouvement de caisse invalide');
-  const expected=version;await change(expected,expected?.dataset,tx=>tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event));
+  if(!canAccess(access,'cash')||!['CA','DZ'].includes(event.cashCountry)||event.cashCountry!==access.workCountry||!['in','out'].includes(event.cashDirection)||!Number.isFinite(event.cashAmount)||event.cashAmount<=0||!event.id)throw Error('Mouvement de caisse invalide');
+  const expected=version;await change(expected,expected?.dataset,async tx=>{const day=cashDay(event.at,event.cashCountry);const close=sdk.doc(group(expected.dataset,'events'),'cash-close-'+event.cashCountry+'-'+day);if((await tx.get(close)).exists())throw Error('Cette journée de caisse est déjà clôturée.');tx.set(sdk.doc(group(expected.dataset,'events'),event.id),{...event,cashDay:day,actorUid:access.uid});});
+}
+
+export async function commitSupplier(event){
+  if(!canAccess(access,'suppliers')||event.type!=='supplier'||!event.supplierId||!event.supplierName?.trim())throw Error('Fournisseur invalide ou accès refusé.');
+  const expected=version;await change(expected,expected?.dataset,tx=>tx.set(sdk.doc(group(expected.dataset,'events'),event.id),{...event,actorUid:access.uid}));
+}
+export async function commitCashClose(country,counted,note){
+  if(!canAccess(access,'closing')||country!==access.workCountry||!['CA','DZ'].includes(country)||!Number.isFinite(counted)||counted<0)throw Error('Clôture invalide ou accès refusé.');
+  const fresh=await listData(),expected=version,at=new Date().toISOString(),day=cashDay(at,country),id='cash-close-'+country+'-'+day;
+  const figures=cashFigures(fresh.events,country,day);
+  const event={id,type:'cash_close',at,cashCountry:country,cashDay:day,...figures,counted:Math.round(counted*100)/100,difference:Math.round((counted-figures.expected)*100)/100,summary:note||'Clôture de caisse',actorUid:access.uid,actorEmail:access.email||'',brand:'',model:'',imei:''};
+  if(Math.abs(event.difference)>=0.01&&!note.trim())throw Error('Un commentaire est obligatoire en cas d’écart.');
+  await change(expected,expected?.dataset,async tx=>{const doc=sdk.doc(group(expected.dataset,'events'),id);if((await tx.get(doc)).exists())throw Error('Caisse déjà clôturée pour cette journée.');tx.set(doc,event);});
+  return event;
 }
