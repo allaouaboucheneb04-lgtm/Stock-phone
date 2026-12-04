@@ -55,18 +55,19 @@ export function shipmentCostAtRate(p,rate){
 export function trade(p) {
   const [,buy,sell] = routes[p.route || 'CA_CA'];
   const priorDZD=Number(p.priorCostDZD||0),priorRate=Number(p.priorCostDZDRate||0);
+  const feeReview=Object.keys(p.legacyFeeReview||{}).length>0;
   const fixedPriorCAD=priorRate>0?priorDZD/priorRate:0;
   if(p.route==='CA_DZ'){
     const settled=p.status==='sold'&&!!p.remittanceId&&Number.isFinite(p.receivedCAD)&&p.receivedCAD>0&&Number(p.remittanceRate)>0;
     const shipment=shipmentCostAtRate(p,settled?p.remittanceRate:0);
     const cost=Number(p.purchasePrice||0)+shipment.cad+Number(p.priorCostCAD||0)+(settled?Number(p.shipping||0)/p.remittanceRate:0)+fixedPriorCAD+(settled&&!priorRate?priorDZD/p.remittanceRate:0);
-    return {buy,sell,transfer:0,cost,costCurrency:'CAD',profit:settled?p.receivedCAD-cost:null,profitCurrency:'CAD',settled,pendingShipmentDZD:shipment.pendingDZD+(!settled&&!priorRate?priorDZD:0)};
+    return {buy,sell,transfer:0,cost,costCurrency:'CAD',profit:settled&&!feeReview?p.receivedCAD-cost:null,profitCurrency:'CAD',settled:settled&&!feeReview,feeReview,pendingShipmentDZD:shipment.pendingDZD+(!settled&&!priorRate?priorDZD:0)};
   }
   const converted=Number(p.purchasePrice||0);
   const transfer=converted*Number(p.transferPct||0)/100;
   const pending= sell==='CAD'&&!priorRate?priorDZD:0;
   const cost=converted+transfer+Number(p.shipping||0)+(sell==='CAD'?fixedPriorCAD:priorDZD);
-  return {buy,sell,transfer,cost,costCurrency:sell,profit:pending?null:Number(p.salePrice||0)-cost,profitCurrency:sell,settled:p.status==='sold'&&!pending,pendingShipmentDZD:pending};
+  return {buy,sell,transfer,cost,costCurrency:sell,profit:pending||feeReview?null:Number(p.salePrice||0)-cost,profitCurrency:sell,settled:p.status==='sold'&&!pending&&!feeReview,feeReview,pendingShipmentDZD:pending};
 }
 export function allocateTransfer(phones,amount){
   const total=phones.reduce((n,p)=>n+Number(p.salePrice),0),cents=Math.round(amount*100);
@@ -197,6 +198,16 @@ export function correctionRoute(phone,choice){
   return {route,country,changed:old!==route||phone.physicalCountry!==country,changeBuy:old.slice(0,2)!==route.slice(0,2),changeSell:old.slice(-2)!==route.slice(-2)};
 }
 
+// Accept amounts saved as numbers or older formatted text; never discard an uncertain value.
+export function legacyFeeAmount(value){
+  if(value==null||value==='')return 0;
+  if(typeof value==='number')return Number.isFinite(value)&&value>=0?value:null;
+  if(typeof value!=='string')return null;
+  const text=value.trim().replace(/[\s\u00a0\u202f]/g,'').replace(/(?:CAD|DZD|DA|\$CA|\$)$/i,'');
+  if(!text)return null;
+  if(!/^\d+(?:[.,]\d{1,2})?$/.test(text))return null;
+  const n=Number(text.replace(',','.'));return Number.isFinite(n)&&n>=0?n:null;
+}
 export function transitCorrection(phone,lotId,target,actorCountry,now,note,verifiedImei=''){
   if(!phone||phone.status!=='transit'||phone.shipmentId!==lotId||phone.remittanceId||phone.remittanceBatchId||!['CA','DZ'].includes(target)||target!==actorCountry||!note.trim())throw Error('invalid');
   if(target==='DZ'){
@@ -204,9 +215,11 @@ export function transitCorrection(phone,lotId,target,actorCountry,now,note,verif
     return {...phone,status:'stock',physicalCountry:'DZ',arrivedAt:now,receiptCheckedAt:now,receiptScannedImei:verifiedImei,receiptIssue:'',receiptNote:note,updatedAt:now};
   }
   if(phone.route!=='CA_DZ')throw Error('invalid');
-  const oldDZD=Number(phone.shipping||0)+Number(phone.priorCostDZD||0);
-  if(!Number.isFinite(oldDZD)||oldDZD<0)throw Error('legacy');
-  const result={...phone,status:'stock',physicalCountry:'CA',route:'CA_CA',rate:1,shipping:Number(phone.priorCostCAD||0),priorCostCAD:0,priorCostDZD:oldDZD,priorCostDZDRate:0,transferPct:0,listPrice:0,shipmentCostCAD:0,shipmentCostDZD:0,updatedAt:now};
+  const oldShipping=legacyFeeAmount(phone.shipping),oldCAD=legacyFeeAmount(phone.priorCostCAD),oldDZD=legacyFeeAmount(phone.priorCostDZD);
+  const review={...(phone.legacyFeeReview||{})};
+  for(const [key,value] of [['shipping',oldShipping],['priorCostCAD',oldCAD],['priorCostDZD',oldDZD]])if(value===null)review[key]=String(phone[key]);
+  const priorRate=oldShipping===0?legacyFeeAmount(phone.priorCostDZDRate)||0:0;
+  const result={...phone,status:'stock',physicalCountry:'CA',route:'CA_CA',rate:1,shipping:oldCAD??0,priorCostCAD:0,priorCostDZD:(oldShipping??0)+(oldDZD??0),priorCostDZDRate:priorRate,legacyFeeReview:review,transferPct:0,listPrice:0,shipmentCostCAD:0,shipmentCostDZD:0,updatedAt:now};
   for(const key of ['shipmentId','shipmentCurrency','carrier','shippedAt','arrivedAt','receiptCheckedAt','receiptCheckedBy','receiptCheckedEmail','receiptScannedImei','receiptIssue','receiptNote'])delete result[key];
   return result;
 }
