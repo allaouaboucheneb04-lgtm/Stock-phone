@@ -1,8 +1,8 @@
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=34';
-import { openPortal } from './portal.mjs?v=34';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=34';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=35';
+import { openPortal } from './portal.mjs?v=35';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=35';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -32,6 +32,17 @@ async function reload() {
   render();
 }
 function render() { renderDashboard(); renderInventory(); renderHistory(); if(state.view==='cash')renderCashSummary(); if(state.view==='suppliers')renderSupplierList(); syncSupplierOptions(); }
+function renderCurrencyTotals(id,values){
+  const node=document.getElementById(id);if(!node)return;
+  node.replaceChildren();
+  const format=new Intl.NumberFormat(locale,{minimumFractionDigits:2,maximumFractionDigits:2});
+  for(const code of ['CAD','DZD']){
+    const row=document.createElement('div');row.className='currency-total';
+    const tag=document.createElement('span');tag.className='currency-tag';tag.dir='ltr';tag.textContent=code;
+    const amount=document.createElement('strong');amount.className='currency-amount';amount.dir='ltr';amount.textContent=format.format(Number(values[code])||0);
+    row.append(tag,amount);node.append(row);
+  }
+}
 function totals(values) {
   const parts = Object.entries(values).filter(([,v])=>v !== 0);
   return parts.length ? parts.map(([currency,v])=>money(v,currency)).join(' · ') : '0';
@@ -113,8 +124,9 @@ function renderDashboard() {
   for(const country of ['CA','DZ','transit','unknown']){const count=state.phones.filter(p=>physicalCountry(p)===country&&(country==='transit'?p.status==='transit':country==='unknown'?['stock','reserve'].includes(p.status):p.status==='stock')).length;const el=$('#country-'+country);if(el)el.textContent=count;}
   $('#stat-reserved').textContent=summary.reserved;
   $('#stat-sold').textContent=summary.sold;
-  $('#stat-value').textContent=totals(summary.costs);
-  $('#stat-profit').textContent=totals(summary.profits);
+  renderCurrencyTotals('stat-value',summary.costs);
+  $('#stock-value-note').textContent=boxMessage('Coût de revient total, réservés et transit inclus.','إجمالي تكلفة المخزون بما فيه المحجوز وقيد الشحن.');
+  renderCurrencyTotals('stat-profit',summary.profits);
   $('#today-label').textContent=todayDateText();
   renderWorkDashboard();
   renderBusinessLists();
