@@ -1,6 +1,6 @@
 import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=27';
+import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=28';
 import {money} from './core.mjs';
 
 const bilingual=(fr,ar)=>language==='ar'?ar:fr;
@@ -34,6 +34,23 @@ function message(parent,text){
   let out=parent.querySelector('[role=status]');
   if(!out){out=element('p','',parent);out.setAttribute('role','status');}
   out.textContent=text;
+}
+function countrySaveFeedback(parent,error){
+  const out=element('div','',parent);out.className='country-save-error';out.setAttribute('role','alert');
+  if(error.code==='permission-denied'){
+    element('p',bilingual('Firebase refuse de modifier le pays. Publie les règles Firestore à jour, puis réessaie.','رفض Firebase تعديل البلد. انشر قواعد Firestore المحدثة ثم حاول مجددًا.'),out);
+    const rules=element('a',bilingual('Copier les règles à jour','نسخ القواعد المحدثة'),out);rules.href='https://raw.githubusercontent.com/allaouaboucheneb04-lgtm/Stock-phone/main/firestore.rules';rules.target='_blank';rules.rel='noopener noreferrer';
+    const consoleLink=element('a',bilingual('Ouvrir Firebase','فتح Firebase'),out);consoleLink.href='https://console.firebase.google.com/project/stock-phone-8179e/firestore/rules';consoleLink.target='_blank';consoleLink.rel='noopener noreferrer';
+  }else element('p',error.message,out);
+}
+async function saveMemberCountry(parent,uid,country){
+  parent.querySelectorAll('.country-save-error').forEach(n=>n.remove());
+  if(!country){message(parent,bilingual('Choisis un pays.','اختر البلد.'));return false;}
+  try{
+    const result=await callShop('setWorkCountry',{uid,workCountry:country});
+    message(parent,bilingual('Pays enregistré : ','تم حفظ البلد: ')+countryName(result.workCountry));
+    return true;
+  }catch(e){countrySaveFeedback(parent,e);return false;}
 }
 function form(parent,submit,build){
   const f=element('form','',parent);f.className='portal-form';
@@ -162,7 +179,10 @@ async function team(panel){
       for(const m of members){
         const row=element('article','',listing);row.className='approval-card';element('strong',m.email+' · '+(m.role==='admin'?t('Administrateur'):t('Employé'))+' · '+countryName(m.workCountry),row);
         const country=countryPicker(row,m.workCountry);
-        button(row,bilingual('Enregistrer le pays','حفظ البلد'),async()=>{if(!country.value)throw Error(bilingual('Choisis un pays.','اختر البلد.'));await callShop('setWorkCountry',{uid:m.uid,workCountry:country.value});if(m.uid===access.uid)location.reload();else await refresh();});
+        button(row,bilingual('Enregistrer le pays','حفظ البلد'),async()=>{
+          if(!await saveMemberCountry(row,m.uid,country.value))return;
+          if(m.uid===access.uid)location.reload();else await refresh();
+        });
         if(m.role==='employee')button(row,t('Retirer'),async()=>{
           if(confirm(t('Retirer l’accès de ')+m.email+' ?')){await removeEmployee(m.uid);await refresh();}
         });
@@ -216,7 +236,7 @@ async function team(panel){
       };
     });
     invitationSection.append(links);
-    const version=element('p','Stock Phone · v27',invitationSection);
+    const version=element('p','Stock Phone · v28',invitationSection);
     version.style.cssText='font-size:11px;color:#536a73;margin:8px 0 0';
   }
   panel.append(listing);await Promise.all([approvals(reviews),refresh()]);
@@ -272,7 +292,7 @@ export async function openPortal(scan){
     button(panel,t('Se déconnecter'),async()=>{await logout();location.reload();});
   }
   try{
-    if(admin){element('h2',bilingual('Mon pays de travail','بلد عملي'),panel);form(panel,bilingual('Enregistrer mon pays','حفظ بلدي'),f=>{const country=countryPicker(f,access.workCountry);return async()=>{await callShop('setWorkCountry',{uid:access.uid,workCountry:country.value});location.reload();};});}
+    if(admin){element('h2',bilingual('Mon pays de travail','بلد عملي'),panel);form(panel,bilingual('Enregistrer mon pays','حفظ بلدي'),f=>{const country=countryPicker(f,access.workCountry);return async()=>{if(await saveMemberCountry(f,access.uid,country.value))location.reload();};});}
     if(admin || access.superAdmin)team(panel).catch(error=>message(panel,error.message));
     if(access.role==='employee')await employee(panel,scan);
     if(!access.role && !access.superAdmin)await applicationForm(panel);
