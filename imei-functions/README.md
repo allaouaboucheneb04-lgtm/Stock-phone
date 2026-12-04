@@ -1,0 +1,5 @@
+# Activation iFreeiCloud
+
+Le contrôle manuel fonctionne sans API. L'API payante est désactivée tant que le serveur n'est pas déployé. Activer le PHP API dans le compte iFreeiCloud et vérifier les identifiants et prix actuels dans le catalogue officiel. Déployer uniquement le codebase imei-check. Firebase Functions peut nécessiter le forfait Blaze. Ne jamais transmettre la clé dans le code public ou le navigateur.
+
+Depuis le projet local : npm install dans imei-functions ; firebase functions:secrets:set IFREEICLOUD_API_KEY --project stock-phone-8179e ; firebase deploy --only functions:imei-check --project stock-phone-8179e. Renseigner IMEI_CHECK_SHOP (identifiant Firestore du magasin autorisé), IMEI_CHECK_SERVICES (tableau JSON de services autorisés, chaque objet id numérique, label, price texte). Vérifier les tarifs avant activation et tester un seul IMEI autorisé. Limite de 30 requêtes par jour UTC, sans relance automatique. L'interprétation reste manuelle; aucune réponse non confirmée ne doit être traitée comme appareil propre.
