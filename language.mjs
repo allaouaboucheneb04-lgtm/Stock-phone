@@ -1,4 +1,26 @@
 const arabic = {
+  "GESTION DE STOCK": "إدارة المخزون",
+  "Un téléphone.": "هاتف واحد.",
+  "Un IMEI.": "رقم IMEI واحد.",
+  "Gérez vos appareils, vos expéditions et vos ventes dans un seul espace.": "أدر أجهزتك وشحناتك ومبيعاتك في مساحة واحدة.",
+  "Inventaire par pays": "المخزون حسب البلد",
+  "Suivi individuel par IMEI": "متابعة كل جهاز برقم IMEI",
+  "Expéditions et transferts": "الشحنات والتحويلات",
+  "ESPACE PROFESSIONNEL": "مساحة العمل",
+  "Bienvenue": "مرحبًا",
+  "Connectez-vous pour gérer votre magasin.": "سجل الدخول لإدارة متجرك.",
+  "Utilisez le compte courriel qui a reçu l’invitation.": "استخدم البريد الإلكتروني الذي تلقى الدعوة.",
+  "Vérification de la session…": "جارٍ التحقق من الجلسة…",
+  "ou avec votre courriel": "أو باستخدام بريدك الإلكتروني",
+  "nom@exemple.com": "name@example.com",
+  "Votre mot de passe": "كلمة المرور الخاصة بك",
+  "Afficher le mot de passe": "إظهار كلمة المرور",
+  "Utilisez au moins 6 caractères.": "استخدم 6 أحرف على الأقل.",
+  "Mot de passe oublié ?": "نسيت كلمة المرور؟",
+  "Pas encore de compte ?": "ليس لديك حساب؟",
+  "Accès réservé aux comptes autorisés du magasin.": "الوصول مخصص لحسابات المتجر المصرح بها.",
+  "🇨🇦 Canada": "🇨🇦 كندا",
+  "🇩🇿 Algérie": "🇩🇿 الجزائر",
   "Tous les téléphones": "جميع الهواتف",
   "Stock Canada": "مخزون كندا",
   "Stock Algérie": "مخزون الجزائر",
@@ -483,6 +505,6 @@ export function localizePage() {
       for(const el of document.querySelectorAll('['+attr+']'))el.setAttribute(attr,t(el.getAttribute(attr)));
     }
   }
-  document.querySelector('#login-form').prepend(languagePicker());
+  (document.querySelector('#login-language')||document.querySelector('#login-form')).append(languagePicker());
   document.querySelector('.header-actions').prepend(languagePicker());
 }
