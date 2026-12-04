@@ -41,7 +41,7 @@ export function physicalCountry(p){
 }
 export function shippingShares(count,amount){
   const cents=Math.round(Number(amount)*100);
-  if(!Number.isInteger(count)||count<1||count>150||!Number.isFinite(Number(amount))||Number(amount)<0||!Number.isSafeInteger(cents))throw Error('Frais ou quantité invalides');
+  if(!Number.isInteger(count)||count<1||count>150||!Number.isFinite(Number(amount))||Number(amount)<0||!Number.isSafeInteger(cents))throw Error(t("Frais ou quantité invalides"));
   return Array.from({length:count},(_,i)=>(Math.floor(cents/count)+(i<cents%count?1:0))/100);
 }
 export function shipmentFees(p){
@@ -67,10 +67,10 @@ export function trade(p) {
 }
 export function allocateTransfer(phones,amount){
   const total=phones.reduce((n,p)=>n+Number(p.salePrice),0),cents=Math.round(amount*100);
-  if(!phones.length||!Number.isFinite(total)||total<=0||!Number.isSafeInteger(cents)||cents<phones.length||phones.some(p=>!Number.isFinite(Number(p.salePrice))||Number(p.salePrice)<=0))throw Error('Montants invalides');
+  if(!phones.length||!Number.isFinite(total)||total<=0||!Number.isSafeInteger(cents)||cents<phones.length||phones.some(p=>!Number.isFinite(Number(p.salePrice))||Number(p.salePrice)<=0))throw Error(t("Montants invalides"));
   let used=0,weight=0;
   const shares=phones.map((p,i)=>{weight+=Number(p.salePrice);const next=i===phones.length-1?cents:Math.round(cents*weight/total);const receivedCAD=(next-used)/100;used=next;return {receivedCAD,remittanceRate:total/(cents/100)};});
-  if(shares.some(p=>p.receivedCAD<=0))throw Error('Montants invalides');
+  if(shares.some(p=>p.receivedCAD<=0))throw Error(t("Montants invalides"));
   return shares;
 }
 export function tradeError(p) {
@@ -173,10 +173,10 @@ export function shipmentRecords(events){
   }).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
 }
 export function feeCorrectionPlan(phones,group,amount,currency){
-  if(!group||!['CAD','DZD'].includes(currency)||!group.phoneIds?.length||String(amount).trim()===''||!Number.isFinite(Number(amount))||Number(amount)<0)throw Error('Montant ou devise invalide.');
+  if(!group||!['CAD','DZD'].includes(currency)||!group.phoneIds?.length||String(amount).trim()===''||!Number.isFinite(Number(amount))||Number(amount)<0)throw Error(t("Montant ou devise invalide."));
   const byId=new Map(phones.map(p=>[p.id,p]));
   const members=group.phoneIds.map(id=>byId.get(id));
-  if(members.some(p=>!p||p.shipmentId!==group.id||p.route!=='CA_DZ'))throw Error('Lot incomplet : au moins une fiche a été supprimée ou déplacée.');
+  if(members.some(p=>!p||p.shipmentId!==group.id||p.route!=='CA_DZ'))throw Error(t("Lot incomplet : au moins une fiche a été supprimée ou déplacée."));
   const shares=shippingShares(members.length,amount);
   return members.map((p,i)=>({phone:p,shipmentCostCAD:currency==='CAD'?shares[i]:0,shipmentCostDZD:currency==='DZD'?shares[i]:0,shipmentCurrency:currency}));
 }
