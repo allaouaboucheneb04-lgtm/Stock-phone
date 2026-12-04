@@ -151,3 +151,32 @@ export function supplierDirectory(events,phones){
   for(const p of phones)if(p.supplier&&norm(p.supplier)&&!known.has(norm(p.supplier)))names.set(norm(p.supplier),p.supplier.trim());
   return [...map.values(),...[...names].map(([key,name])=>({supplierId:'',supplierName:name,supplierAliases:[],legacy:true,legacyKey:key}))].sort((a,b)=>a.supplierName.localeCompare(b.supplierName,'fr'));
 }
+
+export function shipmentRecords(events){
+  const groups=new Map(), corrections=new Map();
+  for(const e of events){
+    if(!e.shipmentId||!e.phoneId)continue;
+    if(e.shipmentPhase==='sent'){
+      const g=groups.get(e.shipmentId)||{id:e.shipmentId,carrier:e.carrier,at:e.at,sent:new Map()};
+      g.sent.set(e.phoneId,e);groups.set(g.id,g);
+    }else if(e.shipmentPhase==='fee_corrected'){
+      const k=e.shipmentId+'|'+e.phoneId,prev=corrections.get(k);
+      if(!prev||String(e.at)>String(prev.at)||(e.at===prev.at&&String(e.id)>String(prev.id)))corrections.set(k,e);
+    }
+  }
+  return [...groups.values()].map(g=>{
+    const sent=[...g.sent.values()].sort((a,b)=>String(a.phoneId).localeCompare(String(b.phoneId)));
+    const fees=sent.map(e=>corrections.get(g.id+'|'+e.phoneId)||e);
+    const cad=fees.reduce((n,e)=>n+Math.round(Number(e.shipmentCostCAD||0)*100),0)/100;
+    const dzd=fees.reduce((n,e)=>n+Math.round(Number(e.shipmentCostDZD||0)*100),0)/100;
+    return {id:g.id,carrier:g.carrier,at:g.at,phoneIds:sent.map(e=>e.phoneId),imeis:sent.map(e=>e.imei),count:sent.length,shipmentCostCAD:cad,shipmentCostDZD:dzd,shipmentCurrency:fees[0]?.shipmentCurrency||(dzd?'DZD':'CAD'),correctedAt:fees.filter(e=>e.shipmentPhase==='fee_corrected').map(e=>e.at).sort().pop()||''};
+  }).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+}
+export function feeCorrectionPlan(phones,group,amount,currency){
+  if(!group||!['CAD','DZD'].includes(currency)||!group.phoneIds?.length||String(amount).trim()===''||!Number.isFinite(Number(amount))||Number(amount)<0)throw Error('Montant ou devise invalide.');
+  const byId=new Map(phones.map(p=>[p.id,p]));
+  const members=group.phoneIds.map(id=>byId.get(id));
+  if(members.some(p=>!p||p.shipmentId!==group.id||p.route!=='CA_DZ'))throw Error('Lot incomplet : au moins une fiche a été supprimée ou déplacée.');
+  const shares=shippingShares(members.length,amount);
+  return members.map((p,i)=>({phone:p,shipmentCostCAD:currency==='CAD'?shares[i]:0,shipmentCostDZD:currency==='DZD'?shares[i]:0,shipmentCurrency:currency}));
+}
