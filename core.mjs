@@ -233,3 +233,15 @@ export function bulkTransitPlan(phones,selection,lotId,target,actorCountry,now,n
     return {previous:p,phone:transitCorrection(p,lotId,target,actorCountry,now,note,s.verifiedImei||'')};
   });
 }
+
+export function cashReversal(original,country,at,note,actorUid,actorEmail){
+  if(!original||original.type!=='cash'||original.cashCountry!==country||!['in','out'].includes(original.cashDirection)||!Number.isFinite(original.cashAmount)||original.cashAmount<=0||original.reversesCashId||!String(note||'').trim())throw Error('invalid-cash-reversal');
+  return {id:'cash-reverse-'+original.id,type:'cash',at,cashCountry:country,cashDay:cashDay(at,country),cashDirection:original.cashDirection==='in'?'out':'in',cashAmount:original.cashAmount,summary:String(note).trim(),reversesCashId:original.id,originalCashSummary:original.summary||'',actorUid,actorEmail,brand:'',model:'',imei:''};
+}
+export function reverseTransfer(phone,stage,now){
+  if(phone.status!=='sold'||phone.route!=='CA_DZ'||(stage==='received'?!phone.remittanceId:!phone.remittanceBatchId||phone.remittanceId))throw Error('invalid-transfer');
+  const next={...phone,updatedAt:now};
+  for(const key of ['remittanceId','remittanceAt','remittanceReceivedBy','receivedCAD','remittanceRate'])delete next[key];
+  if(stage==='sent')for(const key of ['remittanceBatchId','remittanceSentAt','remittanceSentBy','remittanceReference'])delete next[key];
+  return next;
+}
