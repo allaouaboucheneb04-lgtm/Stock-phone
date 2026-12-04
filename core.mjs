@@ -205,3 +205,13 @@ export function transitCorrection(phone,lotId,target,actorCountry,now,note,verif
   for(const key of ['shipmentId','shipmentCurrency','carrier','shippedAt','arrivedAt','receiptCheckedAt','receiptCheckedBy','receiptCheckedEmail','receiptScannedImei','receiptIssue','receiptNote'])delete result[key];
   return result;
 }
+
+export function bulkTransitPlan(phones,selection,lotId,target,actorCountry,now,note){
+  if(!Array.isArray(selection)||!selection.length||selection.length>150||new Set(selection.map(s=>s.id)).size!==selection.length)throw Error('selection');
+  const byId=new Map(phones.map(p=>[p.id,p]));
+  return selection.map(s=>{
+    const p=byId.get(s.id);
+    if(!p||p.updatedAt!==s.updatedAt||p.imei!==s.imei||p.imei2!==s.imei2)throw Error('changed');
+    return {previous:p,phone:transitCorrection(p,lotId,target,actorCountry,now,note,s.verifiedImei||'')};
+  });
+}
