@@ -1,8 +1,8 @@
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, physicalCountry, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=28';
-import { openPortal } from './portal.mjs?v=28';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, invited, listData, commitChange, commitInvoiceChanges, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=28';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, physicalCountry, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=29';
+import { openPortal } from './portal.mjs?v=29';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=29';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -999,6 +999,70 @@ function wire() {
   });
 
 }
+
+function loginScreen(){
+  const tr=boxMessage,form=$('#login-form'),email=$('#login-email'),password=$('#login-password'),google=$('#login-google'),submit=$('#login-submit'),toggle=$('#login-toggle-password'),feedback=$('#login-error'),session=$('#login-session');
+  let mode='login',busy=false,finished=false;
+  const actions=$$('#login-form button,#login-form input,#login-language select');
+  function notice(text,kind='error'){feedback.textContent=text||'';feedback.hidden=!text;feedback.dataset.kind=kind;}
+  function setBusy(value,text=''){
+    busy=value;actions.forEach(el=>el.disabled=value);
+    session.hidden=!value;session.querySelector('span:last-child').textContent=text||tr('Connexion en cours…','جارٍ تسجيل الدخول…');
+    form.setAttribute('aria-busy',String(value));
+  }
+  function setMode(next,clear=true){
+    mode=next;const creating=mode==='register';
+    $('#login-title').textContent=invited?tr('Accepter mon invitation','قبول الدعوة'):creating?tr('Créer un compte','إنشاء حساب'):tr('Bienvenue','مرحبًا');
+    $('#login-description').textContent=creating?tr('Inscrivez-vous puis confirmez votre adresse courriel.','أنشئ حسابًا ثم أكد بريدك الإلكتروني.'):tr('Connectez-vous pour gérer votre magasin.','سجل الدخول لإدارة متجرك.');
+    $('#login-invitation').hidden=!invited;
+    submit.textContent=creating?tr('Créer mon compte','إنشاء حسابي'):tr('Se connecter','تسجيل الدخول');
+    $('#login-switch-label').textContent=creating?tr('Déjà un compte ?','لديك حساب بالفعل؟'):tr('Pas encore de compte ?','ليس لديك حساب؟');
+    $('#login-switch').textContent=creating?tr('Se connecter','تسجيل الدخول'):tr('Créer mon compte','إنشاء حسابي');
+    $('#login-password-hint').hidden=!creating;$('#login-reset').hidden=creating;password.autocomplete=creating?'new-password':'current-password';
+    if(creating)password.minLength=6;else password.removeAttribute('minlength');
+    password.type='password';toggle.setAttribute('aria-pressed','false');toggle.setAttribute('aria-label',tr('Afficher le mot de passe','إظهار كلمة المرور'));$('#login-eye-slash').hidden=true;
+    if(clear)notice('');
+  }
+  function errorText(error){
+    const texts={
+      'auth/email-already-in-use':tr('Ce courriel est déjà associé à un compte. Connecte-toi ou réinitialise ton mot de passe.','هذا البريد مرتبط بحساب بالفعل. سجل الدخول أو أعد تعيين كلمة المرور.'),
+      'auth/weak-password':tr('Le mot de passe doit contenir au moins 6 caractères.','يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.'),
+      'auth/invalid-email':tr('Vérifie ton adresse courriel.','تحقق من بريدك الإلكتروني.'),
+      'auth/network-request-failed':tr('Connexion Internet indisponible. Réessaie.','الاتصال بالإنترنت غير متاح. حاول مجددًا.'),
+      'auth/popup-closed-by-user':tr('Connexion Google annulée. Tu peux réessayer.','تم إلغاء تسجيل الدخول باستخدام Google. يمكنك المحاولة مجددًا.'),
+      'auth/too-many-requests':tr('Trop de tentatives. Réessaie plus tard.','محاولات كثيرة. حاول لاحقًا.')
+    };return texts[error?.code]||error?.message||tr('Connexion impossible. Réessaie.','تعذر تسجيل الدخول. حاول مجددًا.');
+  }
+  function validate(needPassword=true){
+    email.value=email.value.trim();
+    if(!email.reportValidity())return false;
+    return !needPassword||password.reportValidity();
+  }
+  setMode('login');
+  toggle.onclick=()=>{if(busy)return;const show=password.type==='password';password.type=show?'text':'password';toggle.setAttribute('aria-pressed',String(show));toggle.setAttribute('aria-label',show?tr('Masquer le mot de passe','إخفاء كلمة المرور'):tr('Afficher le mot de passe','إظهار كلمة المرور'));$('#login-eye-slash').hidden=!show;};
+  $('#login-switch').onclick=()=>{if(!busy)setMode(mode==='login'?'register':'login');};
+  return new Promise(resolve=>{
+    function complete(){finished=true;password.value='';resolve();}
+    async function run(action,loading,after){
+      if(busy||finished)return;
+      notice('');setBusy(true,loading);
+      try{await action();after();}
+      catch(e){notice(errorText(e));}
+      finally{if(!finished)setBusy(false);}
+    }
+    google.onclick=()=>run(loginGoogle,tr('Connexion Google…','تسجيل الدخول باستخدام Google…'),complete);
+    form.onsubmit=e=>{
+      e.preventDefault();if(busy||finished||!validate())return;
+      if(mode==='register')run(()=>register(email.value,password.value),tr('Création du compte…','جارٍ إنشاء الحساب…'),()=>{password.value='';setMode('login',false);notice(tr('Compte créé. Confirme ton adresse dans le courriel reçu, puis reconnecte-toi.','تم إنشاء الحساب. أكد بريدك الإلكتروني من الرسالة ثم سجل الدخول.'),'success');});
+      else run(()=>login(email.value,password.value),tr('Connexion en cours…','جارٍ تسجيل الدخول…'),complete);
+    };
+    $('#login-reset').onclick=()=>{if(busy||!validate(false))return;run(()=>resetPassword(email.value),tr('Envoi du courriel…','جارٍ إرسال الرسالة…'),()=>notice(tr('Si un compte correspond à ce courriel, tu recevras un lien de réinitialisation.','إذا كان هناك حساب مرتبط بهذا البريد فستتلقى رابط إعادة تعيين كلمة المرور.'),'success'));};
+    $('#login-verify').onclick=()=>{if(busy||!validate())return;run(()=>verifyAccount(email.value,password.value),tr('Envoi du courriel…','جارٍ إرسال الرسالة…'),()=>{password.value='';notice(tr('Courriel de vérification envoyé. Consulte aussi les indésirables.','تم إرسال رسالة التحقق. تحقق أيضًا من البريد غير المرغوب فيه.'),'success');});};
+    setBusy(true,tr('Vérification de la session…','جارٍ التحقق من الجلسة…'));
+    resumeSession().then(restored=>{if(restored)complete();}).catch(e=>notice(errorText(e))).finally(()=>{if(!finished)setBusy(false);});
+  });
+}
+
 async function init() {
   localizePage();
   $('#scan-retry').addEventListener('click',async()=>{await stopScanner();await startScanner();});
@@ -1015,40 +1079,7 @@ async function init() {
     $('.app-shell').style.display='none';
     $('#login').addEventListener('cancel',e=>e.preventDefault());
     dialogOpen('login');
-    {
-      $('#login h1').textContent=invited?t('Accepter mon invitation'):t('Connexion ou inscription');
-      for(const [label,action] of [[t('Créer mon compte'),register],[t('Renvoyer le courriel de vérification'),verifyAccount]]){
-        const b=document.createElement('button');b.type='button';b.className='btn btn-outline';b.textContent=label;
-        $('#login-form').append(b);
-        b.onclick=async()=>{
-          if(!$('#login-form').reportValidity())return;
-          b.disabled=true;
-          try{await action($('#login-email').value,$('#login-password').value);$('#login-error').textContent=t('Confirmez votre adresse dans le courriel reçu, puis reconnectez-vous ici.');}
-          catch(e){$('#login-error').textContent=e.message;}finally{b.disabled=false;}
-        };
-      }
-    }
-    await new Promise(resolve=>{
-      const form=$('#login-form');
-      const google=document.createElement('button');
-      google.type='button';google.className='btn btn-outline';
-      google.textContent=t('Continuer avec Google');google.disabled=true;
-      form.append(google);
-      const fields=[...form.querySelectorAll('button,input')];
-      fields.forEach(node=>node.disabled=true);
-      resumeSession().then(restored=>{if(restored)resolve();})
-        .catch(e=>{$('#login-error').textContent=e.message;})
-        .finally(()=>fields.forEach(node=>node.disabled=false));
-      async function attempt(signIn){
-        const buttons=[...form.querySelectorAll('button')];
-        buttons.forEach(b=>b.disabled=true);
-        try{await signIn();$('#login-password').value='';resolve();}
-        catch(e){$('#login-error').textContent=e.message;}
-        finally{buttons.forEach(b=>b.disabled=false);}
-      }
-      google.onclick=()=>attempt(loginGoogle);
-      form.onsubmit=e=>{e.preventDefault();attempt(()=>login($('#login-email').value,$('#login-password').value));};
-    });
+    await loginScreen();
     dialogClose('login');
     watchAccess();
     if(!await openPortal(async callback=>{state.onStaffScan=callback;await openScanner('employee');}))return;
