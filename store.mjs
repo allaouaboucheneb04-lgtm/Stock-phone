@@ -1,5 +1,5 @@
 import { t } from './language.mjs';
-import { physicalCountry, canAccess, cashDay, cashFigures } from './core.mjs?v=42';
+import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal } from './core.mjs?v=43';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -321,5 +321,19 @@ export async function commitCashClose(country,counted,note){
   const event={id,type:'cash_close',at,cashCountry:country,cashDay:day,...figures,counted:Math.round(counted*100)/100,difference:Math.round((counted-figures.expected)*100)/100,summary:note||'Clôture de caisse',actorUid:access.uid,actorEmail:access.email||'',brand:'',model:'',imei:''};
   if(Math.abs(event.difference)>=0.01&&!note.trim())throw Error(t("Un commentaire est obligatoire en cas d’écart."));
   await change(expected,expected?.dataset,async tx=>{const doc=sdk.doc(group(expected.dataset,'events'),id);if((await tx.get(doc)).exists())throw Error(t("Caisse déjà clôturée pour cette journée."));tx.set(doc,event);});
+  return event;
+}
+
+export async function reverseCashEvent(id,note){
+  if(!canAccess(access,'cash')||!['CA','DZ'].includes(access.workCountry)||!String(note||'').trim())throw Error('invalid-cash-reversal');
+  const data=await listData(),expected=version,original=data.events.find(e=>e.id===id);
+  const event=cashReversal(original,access.workCountry,new Date().toISOString(),note,access.uid,access.email||'');
+  await change(expected,expected?.dataset,async tx=>{
+    const source=sdk.doc(group(expected.dataset,'events'),id),dest=sdk.doc(group(expected.dataset,'events'),event.id),close=sdk.doc(group(expected.dataset,'events'),'cash-close-'+event.cashCountry+'-'+event.cashDay);
+    const [existing,reversal,closed]=await Promise.all([tx.get(source),tx.get(dest),tx.get(close)]);
+    if(!existing.exists()||reversal.exists())throw Error('already-reversed');
+    if(closed.exists())throw Error('closed-cash-day');
+    tx.set(dest,event);
+  });
   return event;
 }
