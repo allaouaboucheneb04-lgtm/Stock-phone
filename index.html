@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=29">
   <title>Stock IMEI — Gestion de téléphones</title>
 </head>
 <body>
@@ -36,8 +36,38 @@
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 3h4M6 7l1 14h10l1-14M10 11v6m4-6v6"/></symbol>
     <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10m-7 6h4"/></symbol>
   </svg>
-  <dialog id="login" class="modal"><form class="modal-body" id="login-form"><h1>Connexion au magasin</h1><label class="form-field">Adresse courriel<input type="email" id="login-email" autocomplete="username" required></label><label class="form-field">Mot de passe<input type="password" id="login-password" autocomplete="current-password" required></label><p id="login-error" role="alert"></p><button class="btn btn-dark">Se connecter</button></form></dialog>
-  <div class="app-shell">
+  <dialog id="login" class="modal login-screen" aria-labelledby="login-title">
+  <div class="login-layout">
+    <aside class="login-brand-panel" aria-hidden="true">
+      <div class="login-brand"><span class="login-logo"><svg><use href="#i-scan"/></svg></span><span>stock<span class="login-brand-accent">imei</span></span></div>
+      <div class="login-intro"><span class="login-overline">GESTION DE STOCK</span><h2>Un téléphone.<br>Un IMEI.</h2><p>Gérez vos appareils, vos expéditions et vos ventes dans un seul espace.</p>
+      <div class="login-feature"><svg><use href="#i-package"/></svg><span>Inventaire par pays</span></div>
+      <div class="login-feature"><svg><use href="#i-scan"/></svg><span>Suivi individuel par IMEI</span></div>
+      <div class="login-feature"><svg><use href="#i-arrow"/></svg><span>Expéditions et transferts</span></div></div>
+      <div class="login-countries">🇨🇦 Canada <span>·</span> 🇩🇿 Algérie</div>
+    </aside>
+    <div class="login-main">
+      <div class="login-top"><div class="login-mobile-brand"><span class="login-logo"><svg><use href="#i-scan"/></svg></span><strong>stock<span class="login-brand-accent">imei</span></strong></div><div id="login-language"></div></div>
+      <form id="login-form" novalidate>
+        <header class="login-heading"><span class="login-overline">ESPACE PROFESSIONNEL</span><h1 id="login-title">Bienvenue</h1><p id="login-description">Connectez-vous pour gérer votre magasin.</p></header>
+        <div id="login-invitation" class="login-invite" hidden><svg><use href="#i-check"/></svg><span>Utilisez le compte courriel qui a reçu l’invitation.</span></div>
+        <div id="login-session" class="login-session" role="status" aria-live="polite"><span class="login-spinner" aria-hidden="true"></span><span>Vérification de la session…</span></div>
+        <button type="button" id="login-google" class="login-google" disabled><svg class="google-mark" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.5-.1-2.9-.4-4.3H24v8.2h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.9 6.1-15.2Z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.3l-6.6-5.1c-1.8 1.2-4.1 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.6 28.1a12 12 0 0 1 0-8.2v-5.3H5.8a20 20 0 0 0 0 18.8l6.8-5.3Z"/><path fill="#EA4335" d="M24 11.5c3 0 5.7 1 7.8 3l5.8-5.8A19.4 19.4 0 0 0 24 4 20 20 0 0 0 5.8 14.6l6.8 5.3c1.6-4.8 6.1-8.4 11.4-8.4Z"/></svg><span>Continuer avec Google</span></button>
+        <div class="login-divider"><span>ou avec votre courriel</span></div>
+        <label class="form-field login-field" for="login-email"><span>Adresse courriel</span><input type="email" id="login-email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="nom@exemple.com" required></label>
+        <div class="login-password-wrap"><label class="form-field login-field" for="login-password"><span>Mot de passe</span></label><div class="login-password-box"><input type="password" id="login-password" autocomplete="current-password" placeholder="Votre mot de passe" required><button type="button" id="login-toggle-password" aria-label="Afficher le mot de passe" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><path id="login-eye-slash" d="M4 4l16 16" hidden/></svg></button></div></div>
+        <p id="login-password-hint" class="login-hint" hidden>Utilisez au moins 6 caractères.</p>
+        <div class="login-forgot-row"><button type="button" class="login-text-btn" id="login-reset">Mot de passe oublié ?</button></div>
+        <p id="login-error" class="login-feedback" role="status" aria-live="polite" hidden></p>
+        <button class="btn btn-dark login-submit" id="login-submit" type="submit">Se connecter</button>
+        <div class="login-switch"><span id="login-switch-label">Pas encore de compte ?</span> <button type="button" class="login-text-btn" id="login-switch">Créer mon compte</button></div>
+        <button type="button" class="login-text-btn login-verify" id="login-verify">Renvoyer le courriel de vérification</button>
+      </form>
+      <footer class="login-footer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Accès réservé aux comptes autorisés du magasin.</span></footer>
+    </div>
+  </div>
+</dialog>
+  <div class="app-shell" hidden>
     <aside class="sidebar" aria-label="Navigation principale">
       <div class="brand"><span class="brand-logo"><svg><use href="#i-scan"/></svg></span><span class="brand-name">stock<span>imei</span><small>GESTION INTELLIGENTE</small></span></div>
       <div class="sidebar-caption">ESPACE DE TRAVAIL</div>
@@ -159,6 +189,6 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
 }
 </script>
-<script type="module" src="./app.mjs?v=28"></script>
+<script type="module" src="./app.mjs?v=29"></script>
 </body>
 </html>
