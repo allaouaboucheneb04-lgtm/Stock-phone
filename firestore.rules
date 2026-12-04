@@ -70,24 +70,26 @@ service cloud.firestore {
         function selling(){return employee() && (!('permissions' in memberData()) || 'sales' in memberData().permissions) && inWorkCountry() && active() && get(device()).data.status in ['stock','reserve'] && getAfter(device()).data.status=='sold' && !exists(sale()) && getAfter(sale()).data.sellerUid==uid() && getAfter(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.revision==get(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.revision+1;}
         function transferKeys(){return ['remittanceBatchId','remittanceSentAt','remittanceSentBy','remittanceReference','remittanceId','remittanceAt','remittanceReceivedBy','receivedCAD','remittanceRate'];}
         function hasTransfer(p){return p.get('remittanceId','')!='' && p.get('remittanceId','')!=null || p.get('remittanceBatchId','')!='' && p.get('remittanceBatchId','')!=null;}
+        function adminActive(){let inventory=/databases/$(database)/documents/stores/$(shop)/shop/inventory;return (!exists(inventory) && dataset=='initial') || (exists(inventory) && get(inventory).data.dataset==dataset);}
+        function dayIsOpen(e){let closeId='cash-close-'+e.cashCountry+'-'+e.cashDay;return !exists(/databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(dataset)/events/$(closeId));}
         function eventWrite(e){
           return e.get('type','')=='supplier' ? permitted(shop,'suppliers') && e.actorUid==uid() :
-            e.get('type','')=='cash' ? permitted(shop,'cash') && e.actorUid==uid() && e.cashCountry==memberData().workCountry && e.cashCountry in ['CA','DZ'] && e.cashDay is string && e.cashDay.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && e.cashDirection in ['in','out'] && e.cashAmount is number && e.cashAmount>0 && !exists(/databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(dataset)/events/$('cash-close-'+e.cashCountry+'-'+e.cashDay)) :
+            e.get('type','')=='cash' ? permitted(shop,'cash') && e.actorUid==uid() && e.cashCountry==memberData().workCountry && e.cashCountry in ['CA','DZ'] && e.cashDay is string && e.cashDay.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && e.cashDirection in ['in','out'] && e.cashAmount is number && e.cashAmount>0 && dayIsOpen(e) :
             e.get('type','')=='cash_close' ? permitted(shop,'closing') && e.actorUid==uid() && e.cashCountry==memberData().workCountry && e.cashCountry in ['CA','DZ'] && e.cashDay is string && e.cashDay.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && id=='cash-close-'+e.cashCountry+'-'+e.cashDay && e.counted is number && e.counted>=0 :
             role(shop,'admin');
         }
         allow read: if role(shop,'admin') && kind in ['phones','events','catalog','sales'];
-        allow create: if role(shop,'admin') && (active() || manager(shop)) && (
+        allow create: if role(shop,'admin') && (adminActive() || manager(shop)) && (
           kind=='phones' && (!hasTransfer(request.resource.data) || permitted(shop,'transfers')) ||
           kind in ['catalog','sales'] ||
-          kind=='events' && (active()?eventWrite(request.resource.data):manager(shop))
+          kind=='events' && (adminActive()?eventWrite(request.resource.data):manager(shop))
         );
-        allow update: if role(shop,'admin') && (active() || manager(shop)) && (
+        allow update: if role(shop,'admin') && (adminActive() || manager(shop)) && (
           kind=='phones' && ((!hasTransfer(resource.data) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(transferKeys())) || permitted(shop,'transfers')) ||
           kind in ['catalog','sales'] ||
           kind=='events' && !(resource.data.get('type','') in ['supplier','cash','cash_close']) && !(request.resource.data.get('type','') in ['supplier','cash','cash_close'])
         );
-        allow delete: if role(shop,'admin') && (active() || manager(shop)) && (
+        allow delete: if role(shop,'admin') && (adminActive() || manager(shop)) && (
           kind=='phones' && (!hasTransfer(resource.data)||permitted(shop,'transfers')) ||
           kind in ['catalog','sales'] ||
           kind=='events' && !(resource.data.get('type','') in ['supplier','cash','cash_close'])
