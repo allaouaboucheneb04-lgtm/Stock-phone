@@ -61,12 +61,12 @@ export function trade(p) {
     const settled=p.status==='sold'&&!!p.remittanceId&&Number.isFinite(p.receivedCAD)&&p.receivedCAD>0&&Number(p.remittanceRate)>0;
     const shipment=shipmentCostAtRate(p,settled?p.remittanceRate:0);
     const cost=Number(p.purchasePrice||0)+shipment.cad+Number(p.priorCostCAD||0)+(settled?Number(p.shipping||0)/p.remittanceRate:0)+fixedPriorCAD+(settled&&!priorRate?priorDZD/p.remittanceRate:0);
-    return {buy,sell,transfer:0,cost,costCurrency:'CAD',profit:settled&&!feeReview?p.receivedCAD-cost:null,profitCurrency:'CAD',settled:settled&&!feeReview,feeReview,pendingShipmentDZD:shipment.pendingDZD+(!settled&&!priorRate?priorDZD:0)};
+    return {buy,sell,transfer:0,cost,costCurrency:'CAD',profit:settled&&!feeReview?p.receivedCAD-cost:null,profitCurrency:'CAD',settled:settled&&!feeReview,feeReview,pendingShipmentDZD:shipment.pendingDZD+(!settled&&!priorRate?priorDZD:0)+(!settled?Number(p.shipping||0):0)};
   }
   const converted=Number(p.purchasePrice||0);
   const transfer=converted*Number(p.transferPct||0)/100;
   const pending= sell==='CAD'&&!priorRate?priorDZD:0;
-  const cost=converted+transfer+Number(p.shipping||0)+(sell==='CAD'?fixedPriorCAD:priorDZD);
+  const cost=converted+transfer+Number(p.shipping||0)+(sell==='CAD'?fixedPriorCAD+Number(p.priorCostCAD||0):priorDZD);
   return {buy,sell,transfer,cost,costCurrency:sell,profit:pending||feeReview?null:Number(p.salePrice||0)-cost,profitCurrency:sell,settled:p.status==='sold'&&!pending&&!feeReview,feeReview,pendingShipmentDZD:pending};
 }
 export function allocateTransfer(phones,amount){
@@ -328,4 +328,19 @@ export function planLocalScanBatch(origin,scopeId,jobs,fresh,actor,confirmedAt,b
     }
   }
   return {changes,events,marker:{id:batchId,type:'scan_batch',at:confirmedAt,summary:'Contrôle groupé confirmé / تأكيد الفحص الجماعي',origin,scopeId,count:jobs.length,accepted:changes.length+(purchase?events.filter(e=>e.checkOutcome==='ok').length:0),imei:'',brand:'',model:'',...actorInfo}};
+}
+
+export function editableCostFields(old,values,route){
+  old=old||{};const out={};
+  for(const key of ['shipping','transferPct','priorCostCAD','priorCostDZD','priorCostDZDRate','shipmentCostCAD','shipmentCostDZD']){
+    if(!Object.hasOwn(values,key)){if(Object.hasOwn(old,key))out[key]=old[key];continue;}
+    const raw=String(values[key]??'').trim(),n=Number(raw||0);
+    if(!raw&&key!=='priorCostDZDRate'||!Number.isFinite(n)||n<0||key!=='priorCostDZDRate'&&Math.abs(n*100-Math.round(n*100))>1e-6)throw Error('cost-invalid');
+    if(key.startsWith('shipmentCost')&&!old.shipmentId)throw Error('shipment');
+    out[key]=key==='priorCostDZDRate'?n:Math.round(n*100)/100;
+  }
+  if(route==='CA_DZ')out.transferPct=0;
+  if(old.shipmentId){const cad=Number(out.shipmentCostCAD||0),dzd=Number(out.shipmentCostDZD||0);out.shipmentCurrency=dzd&&!cad?'DZD':cad&&!dzd?'CAD':old.shipmentCurrency||'CAD';}
+  if(Number(out.priorCostDZD)===0)out.priorCostDZDRate=0;
+  return out;
 }
