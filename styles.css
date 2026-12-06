@@ -378,3 +378,5 @@ input[type=checkbox]{accent-color:var(--sp-accent);width:20px;height:20px;flex:n
 #scan-confirm-batch{width:100%;min-height:46px;margin-top:6px}#scan-sync-status.rapid-pending{background:#fff0ce;color:#785411}
 
 #form-cost-editor .form-row{align-items:start}#form-cost-editor [hidden]{display:none!important}#form-cost-preview{margin-top:12px;font-weight:700}
+
+.imei-profile{margin:14px 0;border:1px solid #d8e5e0;border-radius:12px;padding:12px;background:#f6faf8}.imei-profile[hidden]{display:none}.imei-profile h3{margin:0 0 12px}.imei-profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.imei-profile-row{display:flex;flex-direction:column;gap:4px;background:var(--surface,#fff);padding:10px;border:1px solid #d9e4e1;border-radius:9px;overflow-wrap:anywhere}.imei-profile-row small{font-size:11px;color:#52666d}.imei-profile-row strong{font-size:14px}.imei-profile-row .imei-source{font-size:10px}.imei-profile .btn{margin-top:10px}
