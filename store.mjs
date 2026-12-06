@@ -1,5 +1,5 @@
 import { t } from './language.mjs';
-import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch } from './core.mjs?v=57';
+import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch } from './core.mjs?v=59';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -339,10 +339,10 @@ export async function reverseCashEvent(id,note){
 }
 
 export async function providerCheck(data){
-  if(access?.role!=='admin')throw Error('Admin requis');
+  if(access?.role!=='admin'||Object.hasOwn(access,'permissions'))throw Error('Admin requis');
   await connect();
   const fs=await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js');
-  const fn=fs.httpsCallable(fs.getFunctions(undefined,'us-central1'),'imeiProviderCheck',{timeout:90000});
+  const fn=fs.httpsCallable(fs.getFunctions(undefined,'us-central1'),'imeiProviderCheck',{timeout:105000});
   return (await fn(data)).data;
 }
 export async function commitDeviceCheck(data){
@@ -351,7 +351,7 @@ export async function commitDeviceCheck(data){
   if(!keys.every(k=>['ok','issue','unknown','na'].includes(data.checkValues?.[k])))throw Error('Rapport invalide');
   const fresh=await listData(),expected=version,phone=fresh.phones.find(p=>p.imei===data.imei||p.imei2===data.imei),values=keys.map(k=>data.checkValues[k]),note=String(data.checkNote||'').slice(0,2000);
   if(values.includes('issue')&&!note.trim())throw Error('Observation obligatoire');
-  const event={id:crypto.randomUUID(),type:'device_check',phoneId:phone?.id||'',imei:data.imei,brand:phone?.brand||'',model:phone?.model||'',at:new Date().toISOString(),summary:'Vérification IMEI / التحقق من IMEI',checkValues:Object.fromEntries(keys.map(k=>[k,data.checkValues[k]])),checkOutcome:values.includes('issue')?'issue':values.every(v=>v==='ok'||v==='na')&&values.includes('ok')?'complete':'unknown',checkNote:note,checkSource:data.providerReport?'provider':'manual',providerReport:String(data.providerReport||'').slice(0,16000),actorUid:access.uid,actorEmail:access.email||''};
+  const event={id:crypto.randomUUID(),type:'device_check',phoneId:phone?.id||'',imei:data.imei,brand:phone?.brand||'',model:phone?.model||'',at:new Date().toISOString(),summary:'Vérification IMEI / التحقق من IMEI',checkValues:Object.fromEntries(keys.map(k=>[k,data.checkValues[k]])),checkOutcome:values.includes('issue')?'issue':values.every(v=>v==='ok'||v==='na')&&values.includes('ok')?'complete':'unknown',checkNote:note,checkSource:data.providerReport&&data.providerReportSource==='provider'?'provider':'manual',providerReport:String(data.providerReport||'').slice(0,16000),actorUid:access.uid,actorEmail:access.email||''};
   await change(expected,expected.dataset,tx=>tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event));
 }
 

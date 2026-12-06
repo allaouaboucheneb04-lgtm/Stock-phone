@@ -346,9 +346,9 @@ export function editableCostFields(old,values,route){
 }
 
 const providerKeys={
- brand:['brand','manufacturer','make'],model:['model','devicemodel','modelname','productname','productdescription','devicename','modeldescription','device'],
- capacity:['capacity','storage','memory','storagecapacity','memorycapacity'],color:['color','colour','devicecolor','devicecolour'],serial:['serial','serialnumber','sn'],imei:['imei','imei1','imeinumber'],imei2:['imei2','secondaryimei'],
- icloud:['findmyiphone','findmy','fmi','fmip','icloud','icloudstatus','activationlock','activationlockstatus','fmionoff','fmistatus'],blacklist:['blacklist','blackliststatus','blacklisted','gsma','gsmablackliststatus'],sim:['simlock','simlockstatus','carrierlock','networklock','simlocked'],carrier:['carrier','originalcarrier','lockedcarrier','network'],mdm:['mdm','mdmstatus','mdmlock','mdmlockstatus'],activation:['activationstatus','activated','activation'],warranty:['warranty','warrantystatus','warrantyexpiry','warrantyexpiration','coverage','servicecoverage'],purchaseDate:['purchasedate','estimatedpurchasedate'],purchaseCountry:['purchasecountry','countryofpurchase'],replacement:['replacedstatus','replacementstatus','replaced'],refurbished:['refurbished','refurbishedstatus']
+ brand:['brand','manufacturer','make'],model:['model','devicemodel','modelname','productname','productdescription','devicename','modeldescription','device','productmodel','modelnumber'],
+ capacity:['capacity','storage','memory','storagecapacity','memorycapacity','devicestorage','devicecapacity'],color:['color','colour','devicecolor','devicecolour'],serial:['serial','serialnumber','sn'],imei:['imei','imei1','imeinumber'],imei2:['imei2','secondaryimei','imei2number','digitalimei'],
+ icloud:['findmyiphone','findmy','fmi','fmip','icloud','icloudstatus','activationlock','activationlockstatus','fmionoff','fmistatus','findmyiphonestatus','findmystatus','icloudlock','icloudlockstatus'],blacklist:['blacklist','blackliststatus','blacklisted','gsma','gsmablackliststatus','blacklistcheck','gsmablacklist','loststolenstatus'],sim:['simlock','simlockstatus','carrierlock','networklock','simlocked','networklockstatus','carrierlockstatus'],carrier:['carrier','originalcarrier','lockedcarrier','network','soldby','carriername'],mdm:['mdm','mdmstatus','mdmlock','mdmlockstatus'],activation:['activationstatus','activated','activation'],warranty:['warranty','warrantystatus','warrantyexpiry','warrantyexpiration','coverage','servicecoverage','warrantycoverage'],purchaseDate:['purchasedate','estimatedpurchasedate'],purchaseCountry:['purchasecountry','countryofpurchase'],replacement:['replacedstatus','replacementstatus','replaced'],refurbished:['refurbished','refurbishedstatus']
 };
 export function parseProviderDetails(object,report=''){
  const result={},keys=new Map(Object.entries(providerKeys).flatMap(([field,aliases])=>aliases.map(alias=>[alias,field])));
@@ -362,7 +362,17 @@ export function parseProviderDetails(object,report=''){
  }
  function walk(value,depth=0){if(!value||typeof value!=='object'||depth>5)return;for(const [key,v] of Object.entries(value).slice(0,100)){if(v&&typeof v==='object')walk(v,depth+1);else add(key,v);}}
  walk(object);
- const raw=String(report||'').slice(0,16000);try{walk(JSON.parse(raw));}catch{}
+ const raw=String(report||'').slice(0,16000).replace(/<br\s*\/?\s*>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&nbsp;/gi,' ');try{walk(JSON.parse(raw));}catch{}
  for(const line of raw.split(/\r?\n/)){const m=line.match(/^\s*([^:]{1,65}):\s*(.+)$/);if(m)add(m[1],m[2]);}
+ // Certains rapports incluent la capacité et la couleur dans la description
+ // commerciale. Ne les extraire que si elles figurent dans le texte reçu.
+ if(result.model){
+  const model=result.model;
+  if(!result.brand&&/\b(?:iPhone|iPad|iPod|Apple Watch)\b/i.test(model))result.brand='Apple';
+  const capacity=model.match(/(?<!\d)(\d{1,4})\s*(GB|TB|GO|TO)\b/i);
+  if(!result.capacity&&capacity)result.capacity=capacity[1]+' '+capacity[2].toUpperCase();
+  const color=model.match(/\b(?:deep purple|space black|space gray|space grey|midnight green|pacific blue|sierra blue|alpine green|natural titanium|black titanium|white titanium|blue titanium|desert titanium|rose gold|jet black|product red|midnight|starlight|silver|gold|black|white|blue|green|pink|purple|yellow|red|orange|teal)\b/i);
+  if(!result.color&&color)result.color=color[0];
+ }
  return result;
 }

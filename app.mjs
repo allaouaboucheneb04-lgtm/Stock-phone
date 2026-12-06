@@ -1,10 +1,10 @@
-import { readCode128Gray, readCode128Line } from './box-code128.mjs?v=57';
+import { readCode128Gray, readCode128Line } from './box-code128.mjs?v=59';
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails } from './core.mjs?v=57';
-import { openPortal } from './portal.mjs?v=57';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=57';
-import { lookupDeviceByImei } from './tac.mjs?v=57';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails } from './core.mjs?v=59';
+import { openPortal } from './portal.mjs?v=59';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=59';
+import { lookupDeviceByImei } from './tac.mjs?v=59';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -373,7 +373,7 @@ function refreshDeviceCheckHistory(){
   const tr=boxMessage,imei=normalizeImei($('#check-imei').value);list.replaceChildren();
   const reports=state.events.filter(e=>e.type==='device_check'&&(!isValidImei(imei)||e.imei===imei));
   for(const e of reports){const row=document.createElement('article');row.className='shipment-device-row';const title=document.createElement('strong');title.textContent=e.imei+' · '+checkOutcomeLabel(e.checkOutcome);row.append(title);
-    const info=document.createElement('p');info.textContent=dateText(e.at)+' · '+(e.actorEmail||'')+' · '+(e.checkSource==='provider'?tr('Résultat API joint / interprétation manuelle','نتيجة API مرفقة / تفسير يدوي'):tr('Contrôle manuel','فحص يدوي'));row.append(info);
+    const info=document.createElement('p');info.textContent=dateText(e.at)+' · '+(e.actorEmail||'')+' · '+(e.checkSource==='provider'?tr('Résultat API joint / interprétation manuelle','نتيجة API مرفقة / تفسير يدوي'):e.providerReport?tr('Rapport externe collé / non authentifié','تقرير خارجي ملصق / غير موثق'):tr('Contrôle manuel','فحص يدوي'));row.append(info);
     const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=tr('Voir le rapport','عرض التقرير');details.append(summary);
     for(const [key,fr,ar] of checkFields){const p=document.createElement('p');p.textContent=tr(fr,ar)+' : '+({ok:tr('Sans problème constaté','لا مشكلة ملحوظة'),issue:tr('Problème','مشكلة'),na:tr('Non applicable','غير منطبق'),unknown:tr('Non vérifié','غير متحقق')})[e.checkValues?.[key]||'unknown'];details.append(p);}
     for(const value of [e.checkNote,e.providerReport])if(value){const p=document.createElement('pre');p.className='check-report';p.textContent=value;details.append(p);}
@@ -444,17 +444,69 @@ function renderPurchaseVerification(){
   const results=el(host,'section','','panel module-panel');el(results,'h2',tr('3. Résultat de la vérification','٣. نتيجة التحقق'));el(results,'div').id='purchase-results';refreshPurchaseList();
 }
 
+function renderImeiSettings(){
+  const grid=$('#view-settings .settings-grid'),tr=boxMessage;
+  if(!grid||access?.role!=='admin'||Object.hasOwn(access,'permissions'))return;
+  const existing=$('#imei-settings-panel');if(existing){state.refreshImeiSettings?.();return;}
+  const el=(parent,tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;parent.append(n);return n;};
+  const panel=el(grid,'section','','panel settings-panel imei-settings-panel');panel.id='imei-settings-panel';grid.prepend(panel);
+  el(panel,'h2',tr('Vérification IMEI — iFreeiCloud','التحقق من IMEI — iFreeiCloud'));
+  el(panel,'p',tr('Connecte ton compte iFreeiCloud pour obtenir les détails réels des téléphones.','اربط حساب iFreeiCloud للحصول على تفاصيل الهواتف الحقيقية.'),'cash-note');
+  const status=el(panel,'p',tr('Chargement de la connexion…','جارٍ تحميل الاتصال…'),'imei-settings-status');status.setAttribute('role','status');
+  const form=el(panel,'form');
+  const field=el(form,'label',tr('Clé API PHP iFreeiCloud','مفتاح PHP API لـ iFreeiCloud'),'form-field');
+  const key=el(field,'input');key.type='password';key.autocomplete='off';key.spellcheck=false;key.maxLength=512;key.required=true;key.placeholder=tr('Coller la clé API','ألصق مفتاح API');key.dir='ltr';
+  el(field,'small',tr('La clé est envoyée au serveur Firebase et n’est jamais réaffichée.','يتم إرسال المفتاح إلى خادم Firebase ولا يتم عرضه مجددًا.'));
+  const save=el(form,'button',tr('Enregistrer et tester la connexion','حفظ واختبار الاتصال'),'btn btn-dark');save.type='submit';
+  const clear=el(panel,'button',tr('Déconnecter iFreeiCloud','قطع الاتصال بـ iFreeiCloud'),'btn btn-outline');clear.type='button';clear.hidden=true;
+  const retry=el(panel,'button',tr('Actualiser le statut','تحديث الحالة'),'btn btn-outline');retry.type='button';
+  const link=el(panel,'a',tr('Obtenir ma clé API','الحصول على مفتاح API'),'btn btn-outline');link.href='https://api.ifreeicloud.co.uk/setup/services';link.target='_blank';link.rel='noopener noreferrer';
+  el(panel,'p',tr('Le test de connexion ne lance aucun contrôle d’IMEI. Les vérifications payantes nécessitent ton accord sur le tarif.','اختبار الاتصال لا يرسل IMEI. تحتاج الفحوصات المدفوعة موافقتك على السعر.'),'cash-note');
+  let busy=false;
+  function lock(value){busy=value;save.disabled=clear.disabled=retry.disabled=key.disabled=value;}
+  function show(r){
+    status.textContent=r.configured?tr('Clé enregistrée · services détectés : ','تم حفظ المفتاح · الخدمات المكتشفة: ')+(r.serviceCount||0):tr('Aucune clé API enregistrée.','لم يتم حفظ مفتاح API.');
+    status.className='imei-settings-status '+(r.configured?'verify-ok':'');
+    clear.hidden=!r.configured;
+    key.placeholder=r.configured?tr('Coller une nouvelle clé pour remplacer','ألصق مفتاحًا جديدًا للاستبدال'):tr('Coller la clé API','ألصق مفتاح API');
+  }
+  async function refresh(){
+    if(busy)return;lock(true);
+    try{show(await providerCheck({action:'status'}));}
+    catch{status.className='imei-settings-status verify-issue';status.textContent=tr('Serveur Firebase indisponible. La fonction IMEI doit être déployée.','خادم Firebase غير متاح. يجب نشر وظيفة IMEI.');}
+    finally{lock(false);}
+  }
+  state.refreshImeiSettings=refresh;
+  retry.onclick=refresh;
+  form.onsubmit=async e=>{
+    e.preventDefault();if(busy)return;const apiKey=key.value.trim();if(!apiKey)return;
+    lock(true);status.className='imei-settings-status';status.textContent=tr('Vérification de la clé…','جارٍ التحقق من المفتاح…');key.value='';
+    try{const r=await providerCheck({action:'configure',apiKey});show(r);state.imeiConfigurationChanged=true;}
+    catch(e){status.className='imei-settings-status verify-issue';status.textContent=e.code==='functions/failed-precondition'?tr('Clé refusée ou catalogue indisponible. Vérifie que PHP API est activée chez iFreeiCloud.','المفتاح مرفوض أو القائمة غير متاحة. تحقق من تفعيل PHP API.'):tr('Impossible d’enregistrer cette clé. Vérifie la connexion Firebase et réessaie.','تعذر حفظ المفتاح. تحقق من الاتصال بـ Firebase وحاول مجددًا.');}
+    finally{lock(false);}
+  };
+  clear.onclick=async()=>{
+    if(busy||!confirm(tr('Retirer la clé enregistrée de Stock Phone ?','إزالة المفتاح المحفوظ من Stock Phone؟')))return;
+    lock(true);key.value='';
+    try{show(await providerCheck({action:'disconnect'}));state.imeiConfigurationChanged=true;}
+    catch{status.textContent=tr('Déconnexion non confirmée. Réessaie.','لم يتم تأكيد قطع الاتصال. حاول مجددًا.');}
+    finally{lock(false);}
+  };
+  void refresh();
+}
+
 function renderDeviceChecks(){
-  const host=$('#checks-host'),tr=boxMessage;if(host.children.length){refreshDeviceCheckHistory();return;}
+  const host=$('#checks-host'),tr=boxMessage;if(host.children.length){refreshDeviceCheckHistory();if(state.imeiConfigurationChanged)void state.refreshImeiServices?.();return;}
   $('#check-page-title').textContent=tr('Vérification IMEI','التحقق من IMEI');$('#check-page-subtitle').textContent=tr('Avant achat, expédition ou réception.','قبل الشراء أو الشحن أو الاستلام.');
   const el=(parent,tag,txt,cls)=>{const n=document.createElement(tag);n.textContent=txt;if(cls)n.className=cls;parent.append(n);return n;};
   const btn=(parent,txt,fn,cls='btn btn-outline')=>{const n=el(parent,'button',txt,cls);n.type='button';n.onclick=fn;return n;};
   const field=(parent,label,type='text')=>{const wrap=el(parent,'label',label,'form-field');const n=document.createElement('input');n.type=type;wrap.append(n);return n;};
   const first=el(host,'section','','panel module-panel');el(first,'h2',tr('Identifier le téléphone','تحديد الهاتف'));
-  const imei=field(first,tr('IMEI (15 chiffres)','IMEI (15 رقمًا)'));imei.id='check-imei';imei.inputMode='numeric';imei.maxLength=25;
+  const imei=field(first,tr('IMEI (15 chiffres)','IMEI (15 رقمًا)'));imei.id='check-imei';imei.inputMode='numeric';imei.maxLength=25;imei.autocomplete='off';imei.placeholder='15 chiffres';imei.dir='ltr';
   const identity=el(first,'p','','cash-note');identity.setAttribute('role','status');
   const profile=el(first,'div','','imei-profile');profile.hidden=true;
-  let localDevice=null,externalDetails={},lookupTicket=0;
+  identity.textContent=tr('Saisis ou scanne les 15 chiffres de l’IMEI.','أدخل أو امسح 15 رقمًا من IMEI.');
+  let localDevice=null,externalDetails={},lookupTicket=0,detailSources={};
   const unknown=()=>tr('Non disponible','غير متوفر');
   const profileFields=[['brand','Marque','العلامة'],['model','Modèle','الطراز'],['capacity','Capacité','السعة'],['color','Couleur','اللون'],['serial','Numéro de série','الرقم التسلسلي'],['imei','IMEI','IMEI'],['imei2','IMEI secondaire','IMEI الثاني'],['icloud','iCloud / Localiser','iCloud / تحديد الموقع'],['blacklist','Liste noire','القائمة السوداء'],['sim','Verrouillage SIM','قفل SIM'],['carrier','Opérateur','شركة الاتصالات'],['mdm','MDM','MDM'],['activation','Activation','التفعيل'],['warranty','Garantie','الضمان'],['purchaseDate','Date d’achat','تاريخ الشراء'],['purchaseCountry','Pays d’achat','بلد الشراء'],['replacement','Remplacement','الاستبدال'],['refurbished','Reconditionné','مجدد']];
   function drawProfile(id){
@@ -463,7 +515,7 @@ function renderDeviceChecks(){
     el(profile,'h3',tr('Fiche du téléphone','بطاقة الهاتف'));
     const grid=el(profile,'div','','imei-profile-grid');
     for(const [key,fr,ar] of profileFields){const row=el(grid,'div','','imei-profile-row'),label=el(row,'small',tr(fr,ar));let value,source;
-      if(externalDetails[key]){value=externalDetails[key];source=tr('iFreeiCloud · résultat reçu','iFreeiCloud · نتيجة مستلمة');}
+      if(externalDetails[key]){value=externalDetails[key];source=detailSources[key]||tr('iFreeiCloud · résultat reçu','iFreeiCloud · نتيجة مستلمة');}
       else if(stock[key]){value=stock[key];source=tr('Stock · renseigné','المخزون · مسجل');}
       else if(key==='imei'){value=id;source=tr('Saisi / scanné','مدخل / ممسوح');}
       else if((key==='brand'||key==='model')&&localDevice?.[key]){value=localDevice[key];source=tr('Base TAC · indication','قاعدة TAC · معلومة تقريبية');}
@@ -478,23 +530,86 @@ function renderDeviceChecks(){
     try{const d=await lookupDeviceByImei(id);if(ticket!==lookupTicket||normalizeImei(imei.value)!==id)return;localDevice=d;const p=state.phones.find(p=>p.imei===id||p.imei2===id);identity.textContent=(p?tr('Présent dans le stock : ','موجود في المخزون: ')+countryLabel(p)+' · ':'')+(d?tr('Modèle identifié par TAC.','تم تحديد الطراز بواسطة TAC.'):tr('Modèle absent de la base TAC.','الطراز غير موجود في قاعدة TAC.'));drawProfile(id);}
     catch{if(ticket===lookupTicket){identity.textContent=tr('Base de modèles indisponible. Les données enregistrées et le contrôle externe restent accessibles.','قاعدة الطرازات غير متاحة. تبقى البيانات المسجلة والفحص الخارجي متاحين.');drawProfile(id);}}
   }
-  btn(first,tr('Scanner IMEI','مسح IMEI'),()=>openScanner('device-check'),'btn btn-dark');
+  btn(first,tr('Scanner IMEI','مسح IMEI'),()=>{if(!busy&&!saving)openScanner('device-check');},'btn btn-dark');
   btn(first,tr('Copier IMEI','نسخ IMEI'),async()=>{const id=normalizeImei(imei.value);if(!isValidImei(id)){identity.textContent=tr('IMEI invalide','IMEI غير صالح');return;}try{await navigator.clipboard.writeText(id);showToast(tr('IMEI copié.','تم نسخ IMEI.'));}catch(e){showToast(e.message,true);}});
-  const external=el(first,'a',tr('Ouvrir iFreeiCloud (vérification externe)','فتح iFreeiCloud (فحص خارجي)'),'btn btn-outline');external.href='https://www.ifreeicloud.co.uk/my-account';external.target='_blank';external.rel='noopener noreferrer';
+  const external=el(first,'a',tr('Ouvrir iFreeiCloud (vérification externe)','فتح iFreeiCloud (فحص خارجي)'),'btn btn-outline');external.href='https://www.ifreeicloud.co.uk/free-check';external.target='_blank';external.rel='noopener noreferrer';
   el(first,'p',tr('Un IMEI valide ne prouve pas que le téléphone est débloqué, authentique ou non volé.','رقم IMEI صالح لا يثبت أن الهاتف غير مقفل أو أصلي أو غير مسروق.'),'cash-note');
   const api=el(host,'section','','panel module-panel');el(api,'h2',tr('Contrôle automatique iFreeiCloud','الفحص التلقائي iFreeiCloud'));
-  const apiStatus=el(api,'p',tr('Connexion iFreeiCloud nécessaire pour les informations exactes et les statuts. Aucun contrôle payant automatique.','يلزم ربط iFreeiCloud للمعلومات الدقيقة والحالات. لا فحص مدفوع تلقائي.'),'cash-note');
+  const apiStatus=el(api,'p',tr('Connexion au service de vérification…','جارٍ الاتصال بخدمة التحقق…'),'cash-note');apiStatus.setAttribute('role','status');
   const apiLink=el(api,'a',tr('Configurer mon compte API iFreeiCloud','إعداد حساب API الخاص بي'),'btn btn-outline');apiLink.href='https://api.ifreeicloud.co.uk/dashboard';apiLink.target='_blank';apiLink.rel='noopener noreferrer';
-  const select=document.createElement('select');select.hidden=true;api.append(select);
-  let options=[],providerReports=[],busy=false;
+  const select=document.createElement('select');select.hidden=true;select.setAttribute('aria-label',tr('Service de vérification','خدمة التحقق'));api.append(select);
+  const autoWrap=el(api,'label','','imei-auto-option');autoWrap.hidden=true;
+  const auto=el(autoWrap,'input');auto.type='checkbox';
+  el(autoWrap,'span',tr('Vérifier automatiquement à chaque IMEI valide','تحقق تلقائيًا عند إدخال IMEI صالح'));
+  let options=[],providerReports=[],busy=false,loading=false,autoService=null,hasApiReport=false;
+  const requests=new Map(),completed=new Map();
   const raw=el(api,'pre','','check-report');raw.hidden=true;
-  const run=btn(api,tr('Lancer le contrôle payant','تشغيل الفحص المدفوع'),async()=>{
-    if(busy)return;const id=normalizeImei(imei.value),service=options.find(s=>String(s.id)===select.value);if(!isValidImei(id)||!service)return;
-    if(!confirm(tr('Envoyer cet IMEI à iFreeiCloud et débiter le crédit du compte pour ce contrôle ? Tarif à vérifier auprès du fournisseur : ','إرسال IMEI إلى iFreeiCloud وخصم تكلفة هذا الفحص؟ تحقق من السعر لدى المزود: ')+service.price))return;
-    busy=true;run.disabled=true;imei.disabled=true;raw.hidden=true;apiStatus.textContent=tr('Vérification en cours…','جارٍ التحقق…');
-    try{const r=await providerCheck({action:'check',imei:id,service:service.id,requestId:uuid()});const report=service.label+' · '+r.at+'\n'+r.report;providerReports.push(report);externalDetails={...externalDetails,...parseProviderDetails(r.details||null,r.report)};drawProfile(id);raw.textContent=providerReports.join('\n\n');raw.hidden=false;apiStatus.textContent=tr('Résultat iFreeiCloud reçu : les champs reconnus apparaissent dans la fiche. Consulte aussi le rapport complet avant de conclure.','تم استلام نتيجة iFreeiCloud: تظهر الحقول المعروفة في البطاقة. راجع التقرير الكامل قبل الاستنتاج.');}catch(e){apiStatus.textContent=tr('Contrôle non confirmé. Vérifie ton compte fournisseur avant de relancer. ','لم يتم تأكيد الفحص. تحقق من حساب المزود قبل إعادة المحاولة. ')+e.message;}finally{busy=false;run.disabled=false;imei.disabled=false;}
-  },'btn btn-dark');run.hidden=true;
-  btn(api,tr('Afficher les services API activés','عرض خدمات API المفعلة'),async()=>{if(busy)return;try{const r=await providerCheck({action:'list'});options=r.services||[];select.replaceChildren();for(const s of options){const o=document.createElement('option');o.value=s.id;o.textContent=s.label+' · '+s.price;select.append(o);}select.hidden=run.hidden=!options.length;apiStatus.textContent=options.length?tr('Choisis un service. Prix configurés à vérifier sur le compte fournisseur.','اختر خدمة. تحقق من الأسعار المعدة في حساب المزود.'):tr('Aucun service configuré.','لا توجد خدمة معدة.');}catch(e){select.hidden=run.hidden=true;apiStatus.textContent=tr('API non déployée, non configurée ou inaccessible. Le modèle TAC reste gratuit ; les détails exacts nécessitent l’activation du service.','API غير منشورة أو غير معدة أو غير متاحة. يبقى الطراز TAC مجانيًا؛ تتطلب التفاصيل الدقيقة تفعيل الخدمة.');}});
+  function selectedService(){return options.find(s=>String(s.id)===select.value);}
+  function updateRun(){run.disabled=busy||loading||!isValidImei(normalizeImei(imei.value))||!selectedService();auto.disabled=busy;select.disabled=busy;}
+  function showProviderResult(r,service,id){
+    const report=service.label+' · '+r.at+'\n'+r.report;
+    const parsed=parseProviderDetails(r.details||null,r.report);
+    if(parsed.imei&&![parsed.imei,parsed.imei2].includes(id))throw Error(tr('IMEI du rapport différent de celui demandé.','IMEI التقرير مختلف عن المطلوب.'));
+    if(!providerReports.includes(report))providerReports.push(report);
+    for(const field of Object.keys(parsed))detailSources[field]=tr('iFreeiCloud · résultat reçu','iFreeiCloud · نتيجة مستلمة');
+    externalDetails={...externalDetails,...parsed};hasApiReport=true;drawProfile(id);
+    raw.textContent=providerReports.join('\n\n');raw.hidden=false;
+    apiStatus.textContent=tr('Vérification reçue. Les informations disponibles sont affichées dans la fiche.','تم استلام التحقق. المعلومات المتاحة معروضة في البطاقة.');
+  }
+  async function runCheck(automatic=false){
+    if(busy||saving||loading||state.imeiConfigurationChanged)return;
+    const id=normalizeImei(imei.value),service=selectedService();if(!isValidImei(id)||!service)return;
+    if(automatic&&(!auto.checked||autoService!==service.id))return;
+    const key=id+'|'+service.id;
+    if(completed.has(key)){showProviderResult(completed.get(key),service,id);return;}
+    if(requests.has(key)){apiStatus.textContent=tr('Une demande a déjà été envoyée pour cet IMEI. Vérifie le compte iFreeiCloud avant toute nouvelle tentative.','تم إرسال طلب لهذا IMEI. تحقق من حساب iFreeiCloud قبل المحاولة مجددًا.');return;}
+    if(!automatic&&!confirm(tr('Envoyer cet IMEI à iFreeiCloud ? Tarif configuré : ','إرسال IMEI إلى iFreeiCloud؟ السعر المحدد: ')+service.price))return;
+    const requestId=uuid();requests.set(key,requestId);
+    busy=true;imei.disabled=true;updateRun();apiStatus.textContent=tr('Vérification en cours…','جارٍ التحقق…');
+    try{
+      const r=await providerCheck({action:'check',imei:id,service:service.id,expectedPrice:service.price,requestId});
+      if(!r||typeof r.report!=='string'||!r.report.trim())throw Error('Rapport vide');
+      if(normalizeImei(imei.value)===id)showProviderResult(r,service,id);
+      completed.set(key,r);
+    }catch(e){apiStatus.textContent=tr('Contrôle non confirmé. Vérifie le compte fournisseur avant de réessayer. ','لم يتم تأكيد الفحص. تحقق من حساب المزود قبل إعادة المحاولة. ')+e.message;}
+    finally{busy=false;imei.disabled=false;updateRun();if(state.imeiConfigurationChanged)void loadServices();else if(normalizeImei(imei.value)!==id)void runCheck(true);}
+  }
+  const run=btn(api,tr('Vérifier maintenant','تحقق الآن'),()=>runCheck(false),'btn btn-dark');run.hidden=true;
+  function resetAuto(){auto.checked=false;autoService=null;}
+  select.onchange=()=>{resetAuto();updateRun();};
+  auto.onchange=()=>{
+    if(!auto.checked){resetAuto();return;}
+    const service=selectedService();if(!service){resetAuto();return;}
+    if(!confirm(tr('Activer la vérification automatique pour cette session ? Chaque nouvel IMEI valide sera envoyé à iFreeiCloud au tarif configuré : ','تفعيل التحقق التلقائي لهذه الجلسة؟ سيتم إرسال كل IMEI صالح إلى iFreeiCloud بالسعر المحدد: ')+service.price+tr('. Vérifie le tarif réel sur ton compte avant de confirmer.','. تحقق من السعر الفعلي في حسابك قبل التأكيد.'))){resetAuto();return;}
+    autoService=service.id;void runCheck(true);
+  };
+  async function loadServices(){
+    if(loading||busy)return;loading=true;updateRun();if(state.imeiConfigurationChanged){requests.clear();completed.clear();}state.imeiConfigurationChanged=false;resetAuto();apiStatus.textContent=tr('Connexion au service de vérification…','جارٍ الاتصال بخدمة التحقق…');
+    try{
+      const r=await providerCheck({action:'list'});options=Array.isArray(r.services)?r.services:[];
+      select.replaceChildren();for(const s of options){const o=document.createElement('option');o.value=s.id;o.textContent=s.label+' · '+s.price;select.append(o);}
+      select.hidden=run.hidden=autoWrap.hidden=!options.length;updateRun();
+      apiStatus.textContent=options.length?tr('Service connecté. Active la vérification automatique pour les prochains IMEI.','الخدمة متصلة. فعّل التحقق التلقائي للأرقام التالية.'):tr('Aucun service API configuré pour ce magasin.','لا توجد خدمة API معدة لهذا المتجر.');
+    }catch(e){
+      options=[];select.hidden=run.hidden=autoWrap.hidden=true;updateRun();
+      apiStatus.textContent=tr('Le service est indisponible ou non configuré. Renseigne ta clé API dans les Réglages de Stock Phone.','الخدمة غير متاحة أو غير معدة. أدخل مفتاح API في إعدادات Stock Phone.');
+    }finally{loading=false;updateRun();}
+  }
+  btn(api,tr('Réessayer la connexion API','إعادة محاولة الاتصال'),loadServices);
+  btn(api,tr('Paramètres de la clé API','إعدادات مفتاح API'),()=>setView('settings'));
+  const fallback=el(api,'details');el(fallback,'summary',tr('Importer un résultat du site iFreeiCloud','استيراد نتيجة من موقع iFreeiCloud'));
+  const link=el(fallback,'a',tr('Ouvrir le site de vérification','فتح موقع التحقق'),'btn btn-outline');link.href=external.href;link.target='_blank';link.rel='noopener noreferrer';
+  el(fallback,'p',tr('Copie le résultat complet du site, incluant l’IMEI, puis colle-le ici.','انسخ نتيجة الموقع كاملة مع IMEI ثم ألصقها هنا.'),'cash-note');
+  const pasted=el(fallback,'textarea');pasted.rows=5;pasted.maxLength=16000;pasted.setAttribute('aria-label',tr('Rapport du site','تقرير الموقع'));
+  const pasteStatus=el(fallback,'p','','cash-note');pasteStatus.setAttribute('role','status');
+  btn(fallback,tr('Importer dans la fiche','استيراد إلى البطاقة'),()=>{
+    const id=normalizeImei(imei.value),details=parseProviderDetails(null,pasted.value);
+    if(!isValidImei(id)||!([details.imei,details.imei2].includes(id))){pasteStatus.textContent=tr('Le rapport doit contenir le même IMEI que celui saisi.','يجب أن يتضمن التقرير نفس IMEI المدخل.');return;}
+    for(const [field,value] of Object.entries(details)){if(!Object.hasOwn(externalDetails,field)){externalDetails[field]=value;detailSources[field]=tr('Rapport externe collé · non authentifié','تقرير خارجي ملصق · غير موثق');}}
+    providerReports.push(tr('Rapport externe copié (non authentifié)','تقرير خارجي منسوخ (غير موثق)')+'\n'+pasted.value);
+    raw.textContent=providerReports.join('\n\n');raw.hidden=false;drawProfile(id);pasteStatus.textContent=tr('Rapport importé dans la fiche.','تم استيراد التقرير إلى البطاقة.');
+  });
+  state.refreshImeiServices=loadServices;void loadServices();
   const form=el(host,'section','','panel module-panel');el(form,'h2',tr('Rapport de vérification','تقرير التحقق'));
   el(form,'p',tr('Renseigne uniquement les résultats réellement vérifiés. Les résultats non connus restent non vérifiés.','أدخل النتائج المتحقق منها فعليًا فقط. تبقى النتائج المجهولة غير متحققة.'),'cash-note');
   const controls={};for(const [key,fr,ar] of checkFields){const wrap=el(form,'label',tr(fr,ar),'form-field');const s=document.createElement('select');for(const [v,txt] of [['unknown',tr('Non vérifié','غير متحقق')],['ok',tr('Sans problème constaté','لا مشكلة ملحوظة')],['issue',tr('Problème détecté','تم اكتشاف مشكلة')],['na',tr('Non applicable','غير منطبق')]]){const o=document.createElement('option');o.value=v;o.textContent=txt;s.append(o);}wrap.append(s);controls[key]=s;}
@@ -505,10 +620,10 @@ function renderDeviceChecks(){
     if(saving||busy)return;const id=normalizeImei(imei.value);if(!isValidImei(id)){result.textContent=tr('IMEI invalide.','IMEI غير صالح.');return;}
     const values=Object.fromEntries(Object.entries(controls).map(([k,s])=>[k,s.value]));if(Object.values(values).includes('issue')&&!note.value.trim()){result.textContent=tr('Décris le problème constaté.','صف المشكلة الملحوظة.');return;}
     saving=true;save.disabled=true;imei.disabled=true;
-    try{await commitDeviceCheck({imei:id,checkValues:values,checkNote:note.value.trim(),providerReport:providerReports.join('\n\n').slice(0,16000)});await reload();result.textContent=tr('Rapport enregistré : ','تم حفظ التقرير: ')+checkOutcomeLabel(checkOutcome(Object.values(values)));}catch(e){result.textContent=e.message;}finally{saving=false;save.disabled=false;imei.disabled=false;}
+    try{await commitDeviceCheck({imei:id,checkValues:values,checkNote:note.value.trim(),providerReport:providerReports.join('\n\n').slice(0,16000),providerReportSource:hasApiReport?'provider':'manual'});await reload();result.textContent=tr('Rapport enregistré : ','تم حفظ التقرير: ')+checkOutcomeLabel(checkOutcome(Object.values(values)));}catch(e){result.textContent=e.message;}finally{saving=false;save.disabled=false;imei.disabled=false;}
   },'btn btn-dark');
   const history=el(host,'section','','panel module-panel');el(history,'h2',tr('Historique des vérifications','سجل التحقق'));const list=el(history,'div','');list.id='check-history';
-  let previous='';imei.addEventListener('input',()=>{const id=normalizeImei(imei.value);if(id!==previous){previous=id;providerReports=[];externalDetails={};raw.hidden=true;raw.textContent='';note.value='';for(const s of Object.values(controls))s.value='unknown';result.textContent=checkOutcomeLabel('unknown');}const p=state.phones.find(p=>p.imei===id||p.imei2===id);identity.textContent=isValidImei(id)?(p?phoneLabel(p)+' · '+countryLabel(p):tr('IMEI valide — recherche…','IMEI صالح — البحث…')):tr('IMEI non vérifié ou invalide','IMEI غير متحقق أو غير صالح');void lookupProfile();refreshDeviceCheckHistory();});refreshDeviceCheckHistory();
+  let previous='';imei.addEventListener('input',()=>{const id=normalizeImei(imei.value);if(id!==previous){previous=id;if(options.length&&!busy)apiStatus.textContent=auto.checked?tr('Vérification automatique activée.','تم تفعيل التحقق التلقائي.'):tr('Service connecté.','الخدمة متصلة.');providerReports=[];externalDetails={};detailSources={};hasApiReport=false;raw.hidden=true;raw.textContent='';pasted.value='';pasteStatus.textContent='';note.value='';for(const s of Object.values(controls))s.value='unknown';result.textContent=checkOutcomeLabel('unknown');}const p=state.phones.find(p=>p.imei===id||p.imei2===id);identity.textContent=isValidImei(id)?(p?phoneLabel(p)+' · '+countryLabel(p):tr('IMEI valide — recherche…','IMEI صالح — البحث…')):tr('IMEI non vérifié ou invalide','IMEI غير متحقق أو غير صالح');void lookupProfile();updateRun();void runCheck(true);refreshDeviceCheckHistory();});refreshDeviceCheckHistory();
 }
 
 function renderBusinessLists(){
@@ -581,6 +696,7 @@ function setView(name,historyMode='push') {
   if(name==='cash')renderCash();
   if(name==='suppliers')renderSuppliers();
   if(name==='checks')renderDeviceChecks();
+  if(name==='settings')renderImeiSettings();
   if(name==='purchasecheck')renderPurchaseVerification();
   window.scrollTo({top:0,behavior:'instant'});
 }
@@ -1179,7 +1295,7 @@ async function startScanner() {
         }
         if(!$('#scan-dialog').open||state.scanner!==scanner||document.hidden){try{await scanner.stop();}catch{}return;}
         state.scanning=true;
-        scanStatus(boxMessage('Caméra prête · v57. Cadre le code IMEI.','الكاميرا جاهزة · v57. وجّهها إلى رمز IMEI.'));
+        scanStatus(boxMessage('Caméra prête · v59. Cadre le code IMEI.','الكاميرا جاهزة · v59. وجّهها إلى رمز IMEI.'));
         // Optional enhanced reader cannot interrupt camera startup.
         try{startBoxAssist();void configureScanCamera().catch(()=>{});}catch{}
       }catch(e){
@@ -1190,7 +1306,7 @@ async function startScanner() {
       }
     }catch(error){
       await stopScanner();
-      if($('#scan-dialog').open)scanStatus(boxMessage('Caméra indisponible · v57 : ','الكاميرا غير متاحة · v57: ')+scannerError(error)+boxMessage(' — Relance la caméra ou utilise une photo.',' — أعد تشغيل الكاميرا أو استخدم صورة.'),true);
+      if($('#scan-dialog').open)scanStatus(boxMessage('Caméra indisponible · v59 : ','الكاميرا غير متاحة · v59: ')+scannerError(error)+boxMessage(' — Relance la caméra ou utilise une photo.',' — أعد تشغيل الكاميرا أو استخدم صورة.'),true);
     }finally{state.scanningStart=false;}
   })();
   try{await scannerStartup;}finally{scannerStartup=null;}

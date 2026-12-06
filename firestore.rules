@@ -53,6 +53,10 @@ service cloud.firestore {
       (recipient() && resource.data.status=='pending' && resource.data.expires>request.time.toMillis() && request.resource.data.status=='submitted' && request.resource.data.uid==uid() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','uid']));
   }
   match /stores/{shop}{
+    // Provider credentials and billing records are accessible only through Cloud Functions.
+    match /privateIntegrations/{id}{ allow read, write: if false; }
+    match /imeiOrders/{id}{ allow read, write: if false; }
+    match /imeiQuota/{id}{ allow read, write: if false; }
     allow get: if signed();
     allow list,create: if superUser();
     match /shop/inventory{
