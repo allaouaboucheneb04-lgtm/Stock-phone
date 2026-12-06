@@ -1,5 +1,5 @@
-const CACHE_NAME = 'stock-imei-app-v48-purchase-delivery';
-const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=48','./app.mjs','./app.mjs?v=48','./language.mjs','./labels.mjs','./vendor/code128.js','./box-code128.mjs?v=48','./vendor/qrcode.mjs','./tac.mjs','./db.mjs','./store.mjs','./store.mjs?v=48','./portal.mjs','./portal.mjs?v=48','./config.mjs','./core.mjs','./core.mjs?v=48','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
+const CACHE_NAME = 'stock-imei-app-v49-handoff';
+const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=49','./app.mjs','./app.mjs?v=49','./language.mjs','./labels.mjs','./vendor/code128.js','./box-code128.mjs?v=49','./vendor/qrcode.mjs','./tac.mjs','./db.mjs','./store.mjs','./store.mjs?v=49','./portal.mjs','./portal.mjs?v=49','./config.mjs','./core.mjs','./core.mjs?v=49','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRE_CACHE.map(url=>new Request(url,{cache:'reload'})))).then(() => self.skipWaiting()));
 });
