@@ -1,5 +1,5 @@
 import { t } from './language.mjs';
-import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt } from './core.mjs?v=51';
+import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt } from './core.mjs?v=52';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -364,9 +364,9 @@ export async function createPurchaseChecklist(data){
   await change(expected,expected.dataset,tx=>tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event));
   return event.id;
 }
-export async function recordPurchaseCheck(data){
+export async function recordPurchaseCheck(data,snapshot=null){
   if(access?.role!=='admin'||access.workCountry!=='CA')throw Error('access');
-  const fresh=await listData(),expected=version,batch=fresh.events.find(e=>e.type==='purchase_checklist'&&e.id===data.batchId);
+  const fresh=snapshot||await listData(),expected=version,batch=fresh.events.find(e=>e.type==='purchase_checklist'&&e.id===data.batchId);
   if(!batch)throw Error('missing-batch');
   const scanned=[...new Set((data.imeis||[]).map(normalizeImei).filter(isValidImei))].slice(0,2);
   if(!scanned.length)throw Error('invalid-imei');
@@ -374,13 +374,33 @@ export async function recordPurchaseCheck(data){
   if(result.status==='duplicate')throw Error('duplicate');
   if(!['ok','issue'].includes(data.outcome)||data.outcome==='ok'&&result.status!=='matched'||data.outcome==='issue'&&!note)throw Error('invalid-outcome');
   const p=result.phone,event={id:crypto.randomUUID(),type:'purchase_check',at:new Date().toISOString(),purchaseBatchId:batch.id,expectedImei:p?.imei||'',scannedImeis:scanned,imei:scanned[0],brand:p?.brand||'',model:p?.model||'',checkOutcome:data.outcome,checkMode:data.checkMode==='imei_only'?'imei_only':'detailed',matchStatus:result.status,summary:(data.outcome==='ok'?'Achat conforme / شراء مطابق':'Anomalie achat / مشكلة شراء')+(note?' · '+note:''),checkNote:note,actorUid:access.uid,actorEmail:access.email||''};
-  await change(expected,expected.dataset,tx=>tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event));
+  if(snapshot)await rapidWrite(expected,tx=>tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event));else await change(expected,expected.dataset,tx=>tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event));
+  return event;
 }
-export async function recordDeliveryMismatch(lotId,imeis){
+export async function recordDeliveryMismatch(lotId,imeis,snapshot=null){
   if(access?.role!=='admin'||access.workCountry!=='DZ')throw Error('access');
-  const fresh=await listData(),expected=version,ids=[...new Set(imeis.map(normalizeImei).filter(isValidImei))].slice(0,2);
+  const fresh=snapshot||await listData(),expected=version,ids=[...new Set(imeis.map(normalizeImei).filter(isValidImei))].slice(0,2);
   if(!ids.length||!fresh.phones.some(p=>p.shipmentId===lotId)&&!fresh.events.some(e=>e.shipmentId===lotId&&e.shipmentPhase==='sent'))throw Error('invalid-lot');
   const result=resolveReceipt(fresh.phones,lotId,ids);if(!result.error||result.error==='received')return;
   const event={id:crypto.randomUUID(),type:'delivery_check',at:new Date().toISOString(),shipmentId:lotId,imei:ids[0],scannedImeis:ids,checkOutcome:'issue',matchStatus:result.error,summary:'IMEI non conforme à la livraison / IMEI غير مطابق عند التسليم · '+result.error,brand:'',model:'',actorUid:access.uid,actorEmail:access.email||''};
-  await change(expected,expected.dataset,tx=>tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event));
+  if(snapshot)await rapidWrite(expected,tx=>tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event));else await change(expected,expected.dataset,tx=>tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event));
+  return event;
+}
+
+async function rapidWrite(expected,write){
+  if(!expected)throw conflict();
+  await change(expected,expected.dataset,write);
+  // Advance only our own snapshot; a concurrent refresh must not be overwritten.
+  if(same(version,expected))version={dataset:expected.dataset,revision:expected.revision+1};
+}
+export async function commitRapidReceipt(phone,event){
+  if(access?.role!=='admin'||access.workCountry!=='DZ'||phone.status!=='stock'||phone.physicalCountry!=='DZ'||event.shipmentPhase!=='received')throw Error('access');
+  const expected=version;
+  await rapidWrite(expected,async tx=>{
+    const record=sdk.doc(group(expected.dataset,'phones'),phone.id),sale=sdk.doc(group(expected.dataset,'sales'),phone.id);
+    const [p,sold]=await Promise.all([tx.get(record),tx.get(sale)]),old=p.data();
+    if(sold.exists()||!old||old.status!=='transit'||old.shipmentId!==phone.shipmentId||old.receiptIssue||old.updatedAt!==phone.receiptPreviousUpdatedAt||![old.imei,old.imei2].includes(event.receiptScannedImei))throw conflict();
+    const {receiptPreviousUpdatedAt,...saved}=phone;
+    tx.set(record,saved);tx.set(sdk.doc(group(expected.dataset,'catalog'),phone.id),catalog(saved));tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event);
+  });
 }
