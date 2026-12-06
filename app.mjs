@@ -1,9 +1,9 @@
-import { readCode128Gray } from './box-code128.mjs?v=49';
+import { readCode128Gray } from './box-code128.mjs?v=50';
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=49';
-import { openPortal } from './portal.mjs?v=49';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=49';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=50';
+import { openPortal } from './portal.mjs?v=50';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=50';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -788,12 +788,12 @@ function startBoxAssist(){
     void loadBoxDecoder().then(lib=>{Z=lib;}).catch(()=>{});
     if(generation!==boxScanGeneration||!state.scanning||!$('#scan-dialog').open)return;
     let turn=0;
-    const regions=[[.04,.22,.92,.56],[0,0,1,1],[.03,.45,.94,.53],[.03,.05,.94,.5]];
+    const regions=[[.02,.32,.96,.36],[.02,.12,.96,.76],[0,0,1,1],[.02,.48,.96,.5]];
     boxScanTimer=setInterval(()=>{
       if(generation!==boxScanGeneration||state.scanLocked||!state.scanning||document.hidden)return;
       const video=$('#scanner-viewport video');if(!video||video.readyState<2)return;
-      try{const found=decodeBoxCanvas(Z,boxCanvas(video,regions[turn%regions.length],1500),turn%3===0);turn++;if(found.length)void onCodeFound(found.join('\n'));}catch{}
-    },550);
+      try{const found=decodeBoxCanvas(turn%3===2?Z:null,boxCanvas(video,regions[turn%regions.length],1800),turn%4===3);turn++;if(found.length)void onCodeFound(found.join('\n'));}catch{}
+    },350);
   }).catch(()=>{});
 }
 async function decodeBoxPhoto(file,alive){
@@ -819,12 +819,79 @@ function showPhotoCandidates(found,origin,ocr=false){
   for(const imei of found){const b=document.createElement('button');b.type='button';b.className='btn btn-outline';b.textContent=imei;b.dir='ltr';b.onclick=async()=>{if(!$('#scan-dialog').open)return;if(ocr&&!confirm(boxMessage('Confirmer que ce numéro correspond exactement à la boîte ?','هل تؤكد مطابقة هذا الرقم للعلبة؟')))return;await stopScanner();dialogClose('scan-dialog');state.scanOrigin=origin;resolveScan(imei);};target.append(b);}
 }
 
+
+let scanDeviceId='',scanCameras=[],cameraControlBusy=false,cameraControlGeneration=0;
+function scanTrack(){return $('#scanner-viewport video')?.srcObject?.getVideoTracks?.()[0]||null;}
+function cameraCapabilities(track){try{return track?.getCapabilities?.()||{};}catch{return {};}}
+function cameraSettings(track){try{return track?.getSettings?.()||{};}catch{return {};}}
+function cameraLabelIsClose(label){return /macro|ultra[\s-]*(wide|grand)|ultra[\s-]*large|0[.,]5\s*[x×]/i.test(label||'');}
+function closeCamera(devices){return devices.find(d=>cameraLabelIsClose(d.label)&&!/front|avant|selfie/i.test(d.label||''));}
+function cameraControlsReset(){cameraControlGeneration++;const panel=$('#scan-camera-controls');if(panel)panel.hidden=true;}
+async function applyScanSetting(track,key,value){
+  if(!track||track!==scanTrack()||track.readyState==='ended')return false;
+  try{
+    const base=track.getConstraints?.()||{};
+    // Keep previously requested focus/zoom/torch settings.
+    const advanced=[...(base.advanced||[]).map(v=>{const copy={...v};delete copy[key];return copy;}).filter(v=>Object.keys(v).length),{[key]:value}];
+    await track.applyConstraints({...base,advanced});
+    const actual=cameraSettings(track)[key];
+    return actual===undefined||actual===value||typeof value==='number'&&Math.abs(actual-value)<.15;
+  }catch{return false;}
+}
+async function configureScanCamera(){
+  const generation=++cameraControlGeneration,track=scanTrack(),panel=$('#scan-camera-controls');
+  if(!track||!panel||!state.scanning)return;
+  const caps=cameraCapabilities(track);
+  if(caps.focusMode?.includes?.('continuous'))await applyScanSetting(track,'focusMode','continuous');
+  if(generation!==cameraControlGeneration||track!==scanTrack()||!state.scanning)return;
+  const select=$('#scan-camera-select'),zoom=$('#scan-zoom'),zoomWrap=$('#scan-zoom-wrap'),torch=$('#scan-torch'),macro=$('#scan-macro'),notice=$('#scan-camera-hint');
+  let devices=[];try{devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.deviceId);}catch{}
+  if(generation!==cameraControlGeneration||track!==scanTrack()||!state.scanning)return;
+  scanCameras=devices;
+  select.replaceChildren();
+  const auto=document.createElement('option');auto.value='';auto.textContent=boxMessage('Caméra arrière automatique','الكاميرا الخلفية التلقائية');select.append(auto);
+  for(const [i,d] of devices.entries()){
+    const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||boxMessage('Caméra ','كاميرا ')+(i+1);select.append(o);
+  }
+  select.value=devices.some(d=>d.deviceId===scanDeviceId)?scanDeviceId:'';
+  $('#scan-camera-select-wrap').hidden=devices.length<2;
+  const close=closeCamera(devices);
+  macro.hidden=!close;
+  macro.textContent=boxMessage('Objectif rapproché / macro','عدسة قريبة / ماكرو');
+  const z=caps.zoom,settings=cameraSettings(track);
+  const hasZoom=!!z&&Number.isFinite(z.min)&&Number.isFinite(z.max)&&z.max>z.min;
+  zoomWrap.hidden=!hasZoom;
+  if(hasZoom){zoom.min=z.min;zoom.max=z.max;zoom.step=Number(z.step)>0?z.step:.1;zoom.value=Number.isFinite(settings.zoom)?settings.zoom:Math.min(z.max,Math.max(z.min,1));$('#scan-zoom-value').textContent=Number(zoom.value).toFixed(1)+'×';}
+  torch.hidden=!(caps.torch===true||Array.isArray(caps.torch)&&caps.torch.includes(true));
+  torch.setAttribute('aria-pressed',String(settings.torch===true));
+  torch.textContent=settings.torch===true?boxMessage('Éteindre la lampe','إطفاء المصباح'):boxMessage('Allumer la lampe','تشغيل المصباح');
+  notice.textContent=boxMessage('Éloigne la boîte à 20–30 cm, garde les barres nettes et utilise le zoom si disponible.','أبعد العلبة 20–30 سم وحافظ على وضوح الرمز واستخدم التقريب إذا توفر.');
+  panel.hidden=false;
+}
+async function restartWithCamera(id){
+  if(scannerStartup||cameraControlBusy||!$('#scan-dialog').open)return;
+  cameraControlBusy=true;
+  const old=scanDeviceId;scanDeviceId=id;
+  try{await stopScanner();await startScanner();if(!state.scanning&&id&&$('#scan-dialog').open){scanDeviceId=old;await startScanner();}}
+  finally{cameraControlBusy=false;}
+}
+function wireCameraControls(){
+  const select=$('#scan-camera-select'),zoom=$('#scan-zoom'),torch=$('#scan-torch');
+  $('#scan-camera-label').textContent=boxMessage('Objectif / caméra','العدسة / الكاميرا');
+  $('#scan-zoom-label').textContent=boxMessage('Zoom','التقريب');
+  select.onchange=()=>void restartWithCamera(select.value);
+  $('#scan-macro').onclick=()=>{const d=closeCamera(scanCameras);if(d)void restartWithCamera(d.deviceId);};
+  zoom.oninput=()=>{$('#scan-zoom-value').textContent=Number(zoom.value).toFixed(1)+'×';};
+  zoom.onchange=async()=>{if(cameraControlBusy)return;const track=scanTrack();cameraControlBusy=true;try{const ok=await applyScanSetting(track,'zoom',Number(zoom.value));if(!ok)$('#scan-camera-hint').textContent=boxMessage('Zoom non accepté par cet objectif. Essaie un autre objectif.','التقريب غير مدعوم بهذه العدسة. جرّب عدسة أخرى.');}finally{cameraControlBusy=false;}};
+  torch.onclick=async()=>{if(cameraControlBusy)return;const track=scanTrack(),value=torch.getAttribute('aria-pressed')!=='true';cameraControlBusy=true;try{if(await applyScanSetting(track,'torch',value)){torch.setAttribute('aria-pressed',String(value));torch.textContent=value?boxMessage('Éteindre la lampe','إطفاء المصباح'):boxMessage('Allumer la lampe','تشغيل المصباح');}else $('#scan-camera-hint').textContent=boxMessage('Lampe non disponible sur cet objectif.','المصباح غير متاح بهذه العدسة.');}finally{cameraControlBusy=false;}};
+}
+
 function makeScanner() {
   const formats=globalThis.Html5QrcodeSupportedFormats;
   return new globalThis.Html5Qrcode('scanner-viewport', {formatsToSupport:[formats.QR_CODE,formats.DATA_MATRIX,formats.CODE_128,formats.CODE_39,formats.PDF_417,formats.EAN_13]},false);
 }
 async function stopScanner() {
-  stopBoxAssist();
+  stopBoxAssist();cameraControlsReset();
   state.scanLocked=true;
   if(nativeScanStream){nativeScanStream.getTracks().forEach(track=>track.stop());nativeScanStream=null;const video=$('#scanner-viewport video[data-native-scan]');if(video){video.srcObject=null;video.remove();}}
   const instance=state.scanner;
@@ -842,9 +909,8 @@ function scannerError(error){
 }
 async function startNativeCamera(){
   // Independent fallback: camera directly in Safari, then ZXing on captured frames.
-  const Z=await loadBoxDecoder();
-  if(!Z||!$('#scan-dialog').open||document.hidden)return false;
-  const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});
+  if(!$('#scan-dialog').open||document.hidden)return false;
+  const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{...(scanDeviceId?{deviceId:{exact:scanDeviceId}}:{facingMode:{ideal:'environment'}}),width:{ideal:1920},height:{ideal:1080}}});
   if(!$('#scan-dialog').open||document.hidden){stream.getTracks().forEach(t=>t.stop());return false;}
   nativeScanStream=stream;
   const host=$('#scanner-viewport');host.replaceChildren();
@@ -853,7 +919,7 @@ async function startNativeCamera(){
   if(!$('#scan-dialog').open||nativeScanStream!==stream){stream.getTracks().forEach(t=>t.stop());return false;}
   state.scanLocked=false;state.scanning=true;
   scanStatus(boxMessage('Caméra prête — mode de secours. Cadre le code IMEI.','الكاميرا جاهزة — وضع احتياطي. وجّهها إلى رمز IMEI.'));
-  startBoxAssist();return true;
+  startBoxAssist();void configureScanCamera().catch(()=>{});return true;
 }
 async function startScanner() {
   if(scannerStartup)return scannerStartup;
@@ -873,22 +939,26 @@ async function startScanner() {
         state.scanLocked=false;
         const config={fps:10,qrbox:(w,h)=>({width:Math.max(160,Math.min(290,Math.round(w*.85))),height:Math.max(100,Math.min(185,Math.round(h*.7)))}),disableFlip:true};
         let scanner=makeScanner();state.scanner=scanner;
-        try{await scanner.start({facingMode:'environment'},config,onCodeFound,()=>{});}
+        try{
+          const camera=scanDeviceId||{facingMode:'environment'};
+          const high={...config,videoConstraints:{...(scanDeviceId?{deviceId:{exact:scanDeviceId}}:{facingMode:{ideal:'environment'}}),width:{ideal:1920},height:{ideal:1080}}};
+          await scanner.start(camera,high,onCodeFound,()=>{});
+        }
         catch(first){
           error=first;await stopScanner();
           if(!$('#scan-dialog').open||document.hidden)return;
           const cameras=await globalThis.Html5Qrcode.getCameras();
           if(!cameras?.length)throw first;
-          const rear=cameras.find(c=>/back|rear|arrière|environment/i.test(c.label))||cameras[cameras.length-1];
+          const rear=cameras.find(c=>c.id===scanDeviceId)||cameras.find(c=>/back|rear|arrière|environment/i.test(c.label))||cameras[cameras.length-1];
           scanner=makeScanner();state.scanner=scanner;state.scanLocked=false;state.scanningStart=true;
           // Full-frame fallback avoids an invalid qrbox on short iPhone viewports.
           await scanner.start(rear.id,{fps:10,disableFlip:true},onCodeFound,()=>{});
         }
         if(!$('#scan-dialog').open||state.scanner!==scanner||document.hidden){try{await scanner.stop();}catch{}return;}
         state.scanning=true;
-        scanStatus(boxMessage('Caméra prête · v49. Cadre le code IMEI.','الكاميرا جاهزة · v49. وجّهها إلى رمز IMEI.'));
+        scanStatus(boxMessage('Caméra prête · v50. Cadre le code IMEI.','الكاميرا جاهزة · v50. وجّهها إلى رمز IMEI.'));
         // Optional enhanced reader cannot interrupt camera startup.
-        try{startBoxAssist();}catch{}
+        try{startBoxAssist();void configureScanCamera().catch(()=>{});}catch{}
       }catch(e){
         error=e;await stopScanner();
         if(!$('#scan-dialog').open||document.hidden)return;
@@ -897,7 +967,7 @@ async function startScanner() {
       }
     }catch(error){
       await stopScanner();
-      if($('#scan-dialog').open)scanStatus(boxMessage('Caméra indisponible · v49 : ','الكاميرا غير متاحة · v49: ')+scannerError(error)+boxMessage(' — Relance la caméra ou utilise une photo.',' — أعد تشغيل الكاميرا أو استخدم صورة.'),true);
+      if($('#scan-dialog').open)scanStatus(boxMessage('Caméra indisponible · v50 : ','الكاميرا غير متاحة · v50: ')+scannerError(error)+boxMessage(' — Relance la caméra ou utilise une photo.',' — أعد تشغيل الكاميرا أو استخدم صورة.'),true);
     }finally{state.scanningStart=false;}
   })();
   try{await scannerStartup;}finally{scannerStartup=null;}
@@ -1823,6 +1893,7 @@ function loginScreen(){
 
 async function init() {
   localizePage();
+  wireCameraControls();
   $('#scan-retry').addEventListener('click',async e=>{if(scannerStartup)return;const b=e.currentTarget;b.disabled=true;try{await stopScanner();await startScanner();}finally{b.disabled=false;}});
   $('#scan-photo').addEventListener('click',()=>$('#scan-image-input').click());
   $('#scan-capture-box').textContent=boxMessage('Photographier le code sur la boîte','تصوير رمز العلبة');
