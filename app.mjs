@@ -1,8 +1,8 @@
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=45';
-import { openPortal } from './portal.mjs?v=45';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitDeviceCheck, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=45';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=46';
+import { openPortal } from './portal.mjs?v=46';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitDeviceCheck, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=46';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -676,7 +676,7 @@ async function loadScannerLib() {
   try{await scannerLibPromise;}catch(e){scannerLibPromise=null;throw e;}
 }
 
-let boxDecoderPromise,boxScanTimer=null,boxScanGeneration=0;
+let boxDecoderPromise,boxScanTimer=null,boxScanGeneration=0,nativeScanStream=null,scannerStartup=null;
 async function loadBoxDecoder(){
   if(globalThis.ZXing?.MultiFormatReader)return globalThis.ZXing;
   if(!boxDecoderPromise)boxDecoderPromise=(async()=>{
@@ -759,11 +759,12 @@ function showPhotoCandidates(found,origin){
 
 function makeScanner() {
   const formats=globalThis.Html5QrcodeSupportedFormats;
-  return new globalThis.Html5Qrcode('scanner-viewport', {formatsToSupport:[formats.QR_CODE,formats.DATA_MATRIX,formats.CODE_128,formats.CODE_39,formats.PDF_417,formats.ITF]},false);
+  return new globalThis.Html5Qrcode('scanner-viewport', {formatsToSupport:[formats.QR_CODE,formats.DATA_MATRIX,formats.CODE_128,formats.CODE_39,formats.PDF_417,formats.EAN_13]},false);
 }
 async function stopScanner() {
   stopBoxAssist();
   state.scanLocked=true;
+  if(nativeScanStream){nativeScanStream.getTracks().forEach(track=>track.stop());nativeScanStream=null;const video=$('#scanner-viewport video[data-native-scan]');if(video){video.srcObject=null;video.remove();}}
   const instance=state.scanner;
   state.scanner=null;state.scanning=false;state.scanningStart=false;
   if(!instance)return;
@@ -774,34 +775,70 @@ async function openScanner(origin='general') {
   state.scanOrigin=origin;state.scanLocked=false;$('#manual-imei').value='';$('#scan-photo-results').hidden=true;$('#scan-photo-results').replaceChildren();dialogOpen('scan-dialog');
   await startScanner();
 }
+function scannerError(error){
+  return String(error?.message||error?.name||error||'Erreur inconnue').slice(0,350);
+}
+async function startNativeCamera(){
+  // Independent fallback: camera directly in Safari, then ZXing on captured frames.
+  const Z=await loadBoxDecoder();
+  if(!Z||!$('#scan-dialog').open||document.hidden)return false;
+  const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});
+  if(!$('#scan-dialog').open||document.hidden){stream.getTracks().forEach(t=>t.stop());return false;}
+  nativeScanStream=stream;
+  const host=$('#scanner-viewport');host.replaceChildren();
+  const video=document.createElement('video');video.dataset.nativeScan='1';video.autoplay=true;video.muted=true;video.playsInline=true;video.setAttribute('playsinline','');video.srcObject=stream;host.append(video);
+  try{await video.play();}catch(e){stream.getTracks().forEach(t=>t.stop());nativeScanStream=null;video.remove();throw e;}
+  if(!$('#scan-dialog').open||nativeScanStream!==stream){stream.getTracks().forEach(t=>t.stop());return false;}
+  state.scanLocked=false;state.scanning=true;
+  scanStatus(boxMessage('Caméra prête — mode de secours. Cadre le code IMEI.','الكاميرا جاهزة — وضع احتياطي. وجّهها إلى رمز IMEI.'));
+  startBoxAssist();return true;
+}
 async function startScanner() {
-  if(state.scanning||state.scanningStart)return;
-  state.scanLocked=false;state.scanningStart=true;
-  scanStatus(t('Initialisation de la caméra…'));
-  try{
-    if(!globalThis.isSecureContext)throw Error(t('Le scanner nécessite une adresse HTTPS.'));
-    if(!navigator.mediaDevices?.getUserMedia)throw Error(t('La caméra n’est pas accessible dans ce navigateur. Essaie Safari.'));
-    await loadScannerLib();
-    if(!$('#scan-dialog').open){state.scanningStart=false;return;}
-    // Ensure previous instance has released the camera.
-    if(state.scanner)await stopScanner();
-    state.scanLocked=false;
-    const scanner=makeScanner();state.scanner=scanner;
-    const config={fps:10,qrbox:(w,h)=>({width:Math.min(w,Math.max(120,Math.round(w*.94))),height:Math.min(h,Math.max(85,Math.round(h*.65)))}),disableFlip:false};
-    try{await scanner.start({facingMode:{ideal:'environment'}},config,onCodeFound,()=>{});}
-    catch(error){
-      const cameras=await globalThis.Html5Qrcode.getCameras();
-      if(!cameras?.length)throw error;
-      const rear=cameras.find(c=>/back|rear|arrière|environment/i.test(c.label))||cameras[cameras.length-1];
-      await scanner.start(rear.id,config,onCodeFound,()=>{});
-    }
-    if(!$('#scan-dialog').open||state.scanner!==scanner){try{await scanner.stop();}catch{}return;}
-    state.scanning=true;scanStatus(boxMessage('Cadre le code IMEI horizontalement, rapproche-toi jusqu’à ce qu’il soit net. Boîtes noires : lecture inversée automatique.','ضع رمز IMEI أفقيًا واقترب حتى يصبح واضحًا. العلب السوداء: قراءة معكوسة تلقائيًا.'));
-    startBoxAssist();
-    const track=$('#scanner-viewport video')?.srcObject?.getVideoTracks?.()[0];
-    try{const caps=track?.getCapabilities?.();if(caps?.focusMode?.includes('continuous'))await track.applyConstraints({advanced:[{focusMode:'continuous'}]});}catch{}
-  }catch(error){scanStatus(`${error.message||t('Impossible de lancer le scanner.')}${t(" Tu peux entrer l’IMEI manuellement ou scanner une photo.")}`,true);}
-  finally{state.scanningStart=false;}
+  if(scannerStartup)return scannerStartup;
+  if(state.scanning)return;
+  scannerStartup=(async()=>{
+    state.scanLocked=false;state.scanningStart=true;
+    scanStatus(t('Initialisation de la caméra…'));
+    try{
+      if(!globalThis.isSecureContext)throw Error(t('Le scanner nécessite une adresse HTTPS.'));
+      if(!navigator.mediaDevices?.getUserMedia)throw Error(t('La caméra n’est pas accessible dans ce navigateur. Essaie Safari.'));
+      if(state.scanner||nativeScanStream)await stopScanner();
+      state.scanningStart=true;
+      let error;
+      try{
+        await loadScannerLib();
+        if(!$('#scan-dialog').open||document.hidden)return;
+        state.scanLocked=false;
+        const config={fps:10,qrbox:(w,h)=>({width:Math.max(160,Math.min(290,Math.round(w*.85))),height:Math.max(100,Math.min(185,Math.round(h*.7)))}),disableFlip:true};
+        let scanner=makeScanner();state.scanner=scanner;
+        try{await scanner.start({facingMode:'environment'},config,onCodeFound,()=>{});}
+        catch(first){
+          error=first;await stopScanner();
+          if(!$('#scan-dialog').open||document.hidden)return;
+          const cameras=await globalThis.Html5Qrcode.getCameras();
+          if(!cameras?.length)throw first;
+          const rear=cameras.find(c=>/back|rear|arrière|environment/i.test(c.label))||cameras[cameras.length-1];
+          scanner=makeScanner();state.scanner=scanner;state.scanLocked=false;state.scanningStart=true;
+          // Full-frame fallback avoids an invalid qrbox on short iPhone viewports.
+          await scanner.start(rear.id,{fps:10,disableFlip:true},onCodeFound,()=>{});
+        }
+        if(!$('#scan-dialog').open||state.scanner!==scanner||document.hidden){try{await scanner.stop();}catch{}return;}
+        state.scanning=true;
+        scanStatus(boxMessage('Caméra prête · v46. Cadre le code IMEI.','الكاميرا جاهزة · v46. وجّهها إلى رمز IMEI.'));
+        // Optional enhanced reader cannot interrupt camera startup.
+        try{startBoxAssist();}catch{}
+      }catch(e){
+        error=e;await stopScanner();
+        if(!$('#scan-dialog').open||document.hidden)return;
+        try{if(await startNativeCamera())return;}catch(fallback){throw Error(scannerError(error)+' / '+scannerError(fallback));}
+        throw error;
+      }
+    }catch(error){
+      await stopScanner();
+      if($('#scan-dialog').open)scanStatus(boxMessage('Caméra indisponible · v46 : ','الكاميرا غير متاحة · v46: ')+scannerError(error)+boxMessage(' — Relance la caméra ou utilise une photo.',' — أعد تشغيل الكاميرا أو استخدم صورة.'),true);
+    }finally{state.scanningStart=false;}
+  })();
+  try{await scannerStartup;}finally{scannerStartup=null;}
 }
 async function onCodeFound(raw) {
   if(state.scanLocked)return;
@@ -1638,7 +1675,7 @@ function loginScreen(){
 
 async function init() {
   localizePage();
-  $('#scan-retry').addEventListener('click',async()=>{await stopScanner();await startScanner();});
+  $('#scan-retry').addEventListener('click',async e=>{if(scannerStartup)return;const b=e.currentTarget;b.disabled=true;try{await stopScanner();await startScanner();}finally{b.disabled=false;}});
   $('#scan-photo').addEventListener('click',()=>$('#scan-image-input').click());
   $('#scan-capture-box').textContent=boxMessage('Photographier le code sur la boîte','تصوير رمز العلبة');
   $('#scan-capture-box').addEventListener('click',()=>$('#scan-box-image-input').click());
