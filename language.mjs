@@ -1,4 +1,8 @@
 const arabic = {
+"Vérification avant achat":"التحقق قبل الشراء",
+"Vérification à la livraison":"التحقق عند التسليم",
+"Comparer à la facture fournisseur":"المقارنة مع فاتورة المورد",
+"Comparer chaque téléphone au lot expédié":"مقارنة كل هاتف بالشحنة المرسلة",
   "CAD — Dollar canadien": "CAD — دولار كندي",
   "DZD — Dinar algérien (DA)": "DZD — دينار جزائري (دج)",
   "Prix ou quantité invalide.": "السعر أو الكمية غير صالحين.",
