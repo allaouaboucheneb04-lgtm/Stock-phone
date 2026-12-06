@@ -1,7 +1,7 @@
 import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=54';
-import {money,canAccess} from './core.mjs?v=54';
+import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=55';
+import {money,canAccess} from './core.mjs?v=55';
 
 const bilingual=(fr,ar)=>language==='ar'?ar:fr;
 function element(tag,text,parent) {
@@ -246,7 +246,7 @@ async function team(panel){
       };
     });
     invitationSection.append(links);
-    const version=element('p','Stock Phone · v54',invitationSection);
+    const version=element('p','Stock Phone · v55',invitationSection);
     version.style.cssText='font-size:11px;color:#536a73;margin:8px 0 0';
   }
   panel.append(listing);await Promise.all([manages?approvals(reviews):Promise.resolve(),refresh()]);
