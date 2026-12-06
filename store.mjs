@@ -1,5 +1,5 @@
 import { t } from './language.mjs';
-import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt } from './core.mjs?v=50';
+import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt } from './core.mjs?v=51';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -373,7 +373,7 @@ export async function recordPurchaseCheck(data){
   const result=purchaseCheckResult(batch,fresh.events,scanned),note=String(data.note||'').trim().slice(0,500);
   if(result.status==='duplicate')throw Error('duplicate');
   if(!['ok','issue'].includes(data.outcome)||data.outcome==='ok'&&result.status!=='matched'||data.outcome==='issue'&&!note)throw Error('invalid-outcome');
-  const p=result.phone,event={id:crypto.randomUUID(),type:'purchase_check',at:new Date().toISOString(),purchaseBatchId:batch.id,expectedImei:p?.imei||'',scannedImeis:scanned,imei:scanned[0],brand:p?.brand||'',model:p?.model||'',checkOutcome:data.outcome,matchStatus:result.status,summary:(data.outcome==='ok'?'Achat conforme / شراء مطابق':'Anomalie achat / مشكلة شراء')+(note?' · '+note:''),checkNote:note,actorUid:access.uid,actorEmail:access.email||''};
+  const p=result.phone,event={id:crypto.randomUUID(),type:'purchase_check',at:new Date().toISOString(),purchaseBatchId:batch.id,expectedImei:p?.imei||'',scannedImeis:scanned,imei:scanned[0],brand:p?.brand||'',model:p?.model||'',checkOutcome:data.outcome,checkMode:data.checkMode==='imei_only'?'imei_only':'detailed',matchStatus:result.status,summary:(data.outcome==='ok'?'Achat conforme / شراء مطابق':'Anomalie achat / مشكلة شراء')+(note?' · '+note:''),checkNote:note,actorUid:access.uid,actorEmail:access.email||''};
   await change(expected,expected.dataset,tx=>tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event));
 }
 export async function recordDeliveryMismatch(lotId,imeis){
