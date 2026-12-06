@@ -1,5 +1,5 @@
-const CACHE_NAME = 'stock-imei-app-v53-audio';
-const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=53','./app.mjs','./app.mjs?v=53','./language.mjs','./labels.mjs','./vendor/code128.js','./box-code128.mjs?v=53','./vendor/qrcode.mjs','./tac.mjs','./db.mjs','./store.mjs','./store.mjs?v=53','./portal.mjs','./portal.mjs?v=53','./config.mjs','./core.mjs','./core.mjs?v=53','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
+const CACHE_NAME = 'stock-imei-app-v54-instant-check';
+const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=54','./app.mjs','./app.mjs?v=54','./language.mjs','./labels.mjs','./vendor/code128.js','./box-code128.mjs?v=54','./vendor/qrcode.mjs','./tac.mjs','./db.mjs','./store.mjs','./store.mjs?v=54','./portal.mjs','./portal.mjs?v=54','./config.mjs','./core.mjs','./core.mjs?v=54','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRE_CACHE.map(url=>new Request(url,{cache:'reload'})))).then(() => self.skipWaiting()));
 });
