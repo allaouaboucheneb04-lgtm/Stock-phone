@@ -358,3 +358,5 @@ input[type=checkbox]{accent-color:var(--sp-accent);width:20px;height:20px;flex:n
 
 /* v45: box barcode scanning */
 .scan-box-button{width:100%;min-height:46px;margin:10px 0}.scanner-viewport video{max-width:100%;object-fit:contain}#scan-photo-results{padding:10px;margin:10px 0;border:1px solid #d6e5df;border-radius:11px;background:#f2f8f5}#scan-photo-results .btn{width:100%;min-height:44px;margin:5px 0;font-variant-numeric:tabular-nums}
+
+#purchase-check-host .form-field{margin:12px 0}#purchase-check-host .btn{min-height:44px;margin:6px 4px 6px 0;white-space:normal}#purchase-check-host progress{width:100%;margin:10px 0}#purchase-check-host summary{font-weight:700;cursor:pointer}#purchase-check-host textarea{width:100%;min-height:90px}.verify-ok{color:#12634e;font-weight:700}.verify-issue{color:#963b32;font-weight:700}.verify-pending{color:#765316}.receipt-check .form-field{margin:12px 0}
