@@ -295,3 +295,37 @@ export function validateHandoff(phones,ids,checked){
     return {phone:p,check};
   });
 }
+
+export function planLocalScanBatch(origin,scopeId,jobs,fresh,actor,confirmedAt,batchId){
+  if(!['purchase-check','shipment-receipt'].includes(origin)||!scopeId||!Array.isArray(jobs)||!jobs.length||jobs.length>150)throw Error('invalid-batch');
+  const purchase=origin==='purchase-check';
+  if(actor.role!=='admin'||actor.workCountry!==(purchase?'CA':'DZ'))throw Error('access');
+  const batch=purchase?fresh.events.find(e=>e.id===scopeId&&e.type==='purchase_checklist'):null;
+  if(purchase&&!batch||!purchase&&!fresh.phones.some(p=>p.shipmentId===scopeId)&&!fresh.events.some(e=>e.shipmentId===scopeId&&e.shipmentPhase==='sent'))throw Error('missing-batch');
+  const changes=[],events=[],seen=new Set();
+  const actorInfo={actorUid:actor.uid,actorEmail:actor.email||''};
+  const issueNote='Correspondance IMEI automatique ; état physique non contrôlé / مطابقة IMEI تلقائية؛ الحالة المادية غير مفحوصة';
+  for(const [i,job] of jobs.entries()){
+    const ids=[...new Set((job.ids||[]).map(normalizeImei).filter(isValidImei))].slice(0,2);
+    if(!ids.length||!['ok','error'].includes(job.kind)||!Number.isFinite(Date.parse(job.at)))throw Error('invalid-batch');
+    const match=purchase?purchaseCheckResult(batch,fresh.events,ids):resolveReceipt(fresh.phones,scopeId,ids);
+    const p=match.phone,reason=purchase?match.status:match.error||(p.receiptIssue?'physical_issue':'matched');
+    const identity=purchase?p?.imei||'':p?.id||'';
+    if(reason!==job.status||identity!==(job.identity||'')||(job.kind==='ok')!==(reason==='matched'))throw Error('scan-changed');
+    if(!purchase&&job.kind==='ok'&&(p.updatedAt||'')!==job.updatedAt)throw Error('scan-changed');
+    if(purchase&&job.kind==='ok'&&job.expectedFingerprint!==JSON.stringify(p))throw Error('scan-changed');
+    const key=job.kind==='ok'?'phone:'+identity:'issue:'+ids.slice().sort().join('/');
+    if(seen.has(key))throw Error('duplicate');seen.add(key);
+    const base={id:batchId+'-'+i,at:confirmedAt,scanAt:job.at,scanBatchId:batchId,imei:ids[0],scannedImeis:ids,brand:p?.brand||'',model:p?.model||'',...actorInfo};
+    if(purchase){
+      events.push({...base,type:'purchase_check',purchaseBatchId:scopeId,expectedImei:p?.imei||'',checkOutcome:job.kind==='ok'?'ok':'issue',checkMode:'imei_only',matchStatus:reason,checkNote:job.kind==='ok'?issueNote:'IMEI non conforme / IMEI غير مطابق · '+reason,summary:job.kind==='ok'?'Achat : IMEI conforme / شراء: IMEI مطابق':'Anomalie achat / مشكلة شراء · '+reason});
+    }else if(job.kind==='ok'){
+      const scanned=ids.find(v=>[p.imei,p.imei2].includes(v));
+      const details={receiptCheckedAt:job.at,receiptCheckedBy:actor.uid,receiptCheckedEmail:actor.email||'',receiptScannedImei:scanned,receiptIssue:'',receiptNote:issueNote,receiptCheckMode:'imei_only'};
+      changes.push({phone:{...p,...details,status:'stock',physicalCountry:'DZ',arrivedAt:confirmedAt,updatedAt:confirmedAt},event:{...base,type:'modification',phoneId:p.id,imei:p.imei,shipmentId:scopeId,shipmentPhase:'received',summary:'Réception IMEI confirmée / تأكيد استلام IMEI',...details}});
+    }else{
+      events.push({...base,type:'delivery_check',shipmentId:scopeId,checkOutcome:'issue',matchStatus:reason,summary:'Anomalie livraison / مشكلة التسليم · '+reason});
+    }
+  }
+  return {changes,events,marker:{id:batchId,type:'scan_batch',at:confirmedAt,summary:'Contrôle groupé confirmé / تأكيد الفحص الجماعي',origin,scopeId,count:jobs.length,accepted:changes.length+(purchase?events.filter(e=>e.checkOutcome==='ok').length:0),imei:'',brand:'',model:'',...actorInfo}};
+}
