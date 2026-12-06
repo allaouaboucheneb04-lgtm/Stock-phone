@@ -269,3 +269,29 @@ export function purchaseProgress(batch,events){
   for(const e of events.filter(e=>e.type==='purchase_check'&&e.purchaseBatchId===batch.id&&e.expectedImei).sort((a,b)=>String(a.at).localeCompare(String(b.at))||String(a.id).localeCompare(String(b.id))))last.set(e.expectedImei,e);
   return batch.expectedPhones.map(phone=>({phone,check:last.get(phone.imei),status:last.get(phone.imei)?.checkOutcome||'pending'}));
 }
+
+export function handoffEligible(p){
+  return !!p&&p.status==='stock'&&physicalCountry(p)==='CA'&&['CA_CA','CA_DZ'].includes(p.route||'CA_CA')&&!p.remittanceId&&!p.remittanceBatchId;
+}
+export function handoffMatch(phones,selected,checked,imeis){
+  const valid=[...new Set(imeis.map(normalizeImei).filter(isValidImei))];
+  const matches=phones.filter(p=>[p.imei,p.imei2].some(v=>v&&valid.includes(v)));
+  if(matches.length!==1)return {status:matches.length?'ambiguous':'unknown'};
+  const phone=matches[0];
+  if(!selected.includes(phone.id))return {status:'other',phone};
+  if(!handoffEligible(phone))return {status:'unavailable',phone};
+  if(checked.some(c=>c.id===phone.id))return {status:'duplicate',phone};
+  return {status:'matched',phone,imei:valid.find(v=>v===phone.imei||v===phone.imei2)};
+}
+export function validateHandoff(phones,ids,checked){
+  if(!ids.length||ids.length>150||new Set(ids).size!==ids.length)throw Error('selection');
+  const map=new Map(phones.map(p=>[p.id,p])),checks=new Map(checked.map(c=>[c.id,c]));
+  return ids.map(id=>{
+    const p=map.get(id),check=checks.get(id);
+    if(!handoffEligible(p))throw Error('unavailable');
+    if(!check||!isValidImei(check.imei)||![p.imei,p.imei2].includes(check.imei))throw Error('unchecked');
+    if(check.updatedAt!==(p.updatedAt||'')||check.expectedImei!==p.imei||check.expectedImei2!==(p.imei2||''))throw Error('changed');
+    if(!check.at||!Number.isFinite(Date.parse(check.at)))throw Error('unchecked');
+    return {phone:p,check};
+  });
+}
