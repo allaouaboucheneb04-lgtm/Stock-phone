@@ -245,3 +245,27 @@ export function reverseTransfer(phone,stage,now){
   if(stage==='sent')for(const key of ['remittanceBatchId','remittanceSentAt','remittanceSentBy','remittanceReference'])delete next[key];
   return next;
 }
+
+export function expectedPurchaseRows(rows){
+  if(!Array.isArray(rows)||!rows.length||rows.length>150)throw Error('invalid-list');
+  const seen=new Set();
+  return rows.map(row=>{
+    const imei=normalizeImei(row.imei),imei2=normalizeImei(row.imei2||'');
+    for(const id of [imei,imei2].filter(Boolean)){if(!isValidImei(id))throw Error('invalid-imei');if(seen.has(id))throw Error('duplicate-imei');seen.add(id);}
+    if(!isValidImei(imei))throw Error('invalid-imei');
+    return {imei,imei2,brand:String(row.brand||'').trim().slice(0,80),model:String(row.model||'').trim().slice(0,120),capacity:String(row.capacity||'').trim().slice(0,40),color:String(row.color||'').trim().slice(0,60)};
+  });
+}
+export function purchaseCheckResult(batch,events,scanned){
+  const ids=[...new Set(scanned.map(normalizeImei).filter(isValidImei))];
+  const matches=batch.expectedPhones.filter(p=>[p.imei,p.imei2].some(id=>id&&ids.includes(id)));
+  if(!matches.length)return {status:'unknown'};
+  if(matches.length!==1)return {status:'ambiguous'};
+  const phone=matches[0],previous=events.filter(e=>e.type==='purchase_check'&&e.purchaseBatchId===batch.id&&e.expectedImei===phone.imei).sort((a,b)=>String(b.at).localeCompare(String(a.at))||String(b.id).localeCompare(String(a.id)))[0];
+  return {status:previous?.checkOutcome==='ok'?'duplicate':'matched',phone,previous};
+}
+export function purchaseProgress(batch,events){
+  const last=new Map();
+  for(const e of events.filter(e=>e.type==='purchase_check'&&e.purchaseBatchId===batch.id&&e.expectedImei).sort((a,b)=>String(a.at).localeCompare(String(b.at))||String(a.id).localeCompare(String(b.id))))last.set(e.expectedImei,e);
+  return batch.expectedPhones.map(phone=>({phone,check:last.get(phone.imei),status:last.get(phone.imei)?.checkOutcome||'pending'}));
+}
