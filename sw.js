@@ -1,5 +1,5 @@
-const CACHE_NAME = 'stock-imei-app-v44-imei-check';
-const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=44','./app.mjs','./app.mjs?v=44','./language.mjs','./labels.mjs','./vendor/code128.js','./vendor/qrcode.mjs','./tac.mjs','./db.mjs','./store.mjs','./store.mjs?v=44','./portal.mjs','./portal.mjs?v=44','./config.mjs','./core.mjs','./core.mjs?v=44','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
+const CACHE_NAME = 'stock-imei-app-v45-box-scanner';
+const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=45','./app.mjs','./app.mjs?v=45','./language.mjs','./labels.mjs','./vendor/code128.js','./vendor/qrcode.mjs','./tac.mjs','./db.mjs','./store.mjs','./store.mjs?v=45','./portal.mjs','./portal.mjs?v=45','./config.mjs','./core.mjs','./core.mjs?v=45','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRE_CACHE.map(url=>new Request(url,{cache:'reload'})))).then(() => self.skipWaiting()));
 });
@@ -35,7 +35,7 @@ self.addEventListener('fetch', event => {
       if (response.ok) { const copy = response.clone(); caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy)).catch(() => {}); }
       return response;
     })));
-  } else if (/html5-qrcode\.min\.js$/.test(url.pathname) || /\/MoazEb\/tac-database@[^/]+\/tac_full\.csv$/.test(url.pathname)) {
+  } else if (/html5-qrcode\.min\.js$/.test(url.pathname) || /\/@zxing\/library@0\.21\.3\/umd\/index\.min\.js$/.test(url.pathname) || /\/MoazEb\/tac-database@[^/]+\/tac_full\.csv$/.test(url.pathname)) {
     // Keep scanner usable on later launches after it has loaded successfully once.
     event.respondWith(caches.match(event.request).then(cached => cached || fetch(event.request).then(response => {
       const copy = response.clone(); caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
