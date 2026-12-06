@@ -370,3 +370,5 @@ input[type=checkbox]{accent-color:var(--sp-accent);width:20px;height:20px;flex:n
 
 /* v52: reduce scan-screen scrolling and unnecessary animation. */
 .scan-fast-panel{padding:8px;margin:6px 0}.scan-fast-panel #scan-fast-help{font-size:11px;margin:3px 0}.scan-fast-head label{min-height:40px}.scan-fast-panel #scan-fast-result:not(:empty){padding:8px}.scan-fast-panel #scan-fast-count{margin:4px 0}
+
+.scan-audio-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}.scan-audio-row .btn{min-height:40px;font-size:12px}.scan-audio-row p{margin:0;font-size:12px;color:#536a73}.scan-audio-row p:empty{display:none}
