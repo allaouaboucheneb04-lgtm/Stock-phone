@@ -1,6 +1,7 @@
 // La liste publique est téléchargée une fois par session.
 // Aucun IMEI complet n'est envoyé à un service externe.
 const DATA_URL = 'https://cdn.jsdelivr.net/gh/MoazEb/tac-database@495795d7937d9a14c23fb1677c71f75baecb4e2f/tac_full.csv';
+const FALLBACK_URL=DATA_URL.replace('https://cdn.jsdelivr.net/gh/','https://raw.githubusercontent.com/').replace('@','/');
 let catalogPromise;
 const brands = {
   APPLE:'Apple', SAMSUNG:'Samsung', GOOGLE:'Google', XIAOMI:'Xiaomi',
@@ -44,11 +45,8 @@ export async function lookupDeviceByImei(imei) {
   const tac = String(imei || '').slice(0, 8);
   if (!/^\d{8}$/.test(tac)) return null;
   if (!catalogPromise) {
-    catalogPromise = fetch(DATA_URL)
-      .then(response => {
-        if (!response.ok) throw new Error('Base TAC indisponible (' + response.status + ').');
-        return response.text();
-      }).catch(error => { catalogPromise = null; throw error; });
+    const load=async url=>{const response=await fetch(url,{cache:'force-cache'});if(!response.ok)throw Error('Base TAC indisponible ('+response.status+').');const csv=await response.text();if(!/Brand\s*,\s*TAC\s*,\s*SPECS/i.test(csv.slice(0,250))||csv.length<1000)throw Error('Base TAC invalide');return csv;};
+    catalogPromise=load(DATA_URL).catch(()=>load(FALLBACK_URL)).catch(error=>{catalogPromise=null;throw error;});
   }
   return searchTacCsv(await catalogPromise, tac);
 }
