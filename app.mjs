@@ -1,9 +1,9 @@
-import { readCode128Gray, readCode128Line } from './box-code128.mjs?v=54';
+import { readCode128Gray, readCode128Line } from './box-code128.mjs?v=55';
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=54';
-import { openPortal } from './portal.mjs?v=54';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=54';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=55';
+import { openPortal } from './portal.mjs?v=55';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=55';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -406,28 +406,13 @@ function renderPurchaseVerification(){
     async function save(outcome){if(purchaseBusy)return;if(outcome==='issue'&&!note.value.trim()){msg.textContent=tr('Décris le problème.','صف المشكلة.');return;}purchaseBusy=true;try{await recordPurchaseCheck({batchId,imeis,outcome,note:note.value});purchaseCandidate=null;manual.value='';await reload();drawCandidate(tr('Contrôle enregistré. Scanne le suivant.','تم حفظ التحقق. امسح الهاتف التالي.'));}catch(e){msg.textContent=purchaseError(e);}finally{purchaseBusy=false;refreshPurchaseList();}}
     if(result.status==='matched')btn(candidate,tr('Confirmer conforme après comparaison','تأكيد المطابقة بعد المقارنة'),()=>save('ok'),'btn btn-dark');btn(candidate,tr('Signaler une anomalie','الإبلاغ عن مشكلة'),()=>save('issue'));
   }
-  state.previewRapidPurchase=imeis=>{
-    const batch=state.events.find(e=>e.id===purchaseBatchId&&e.type==='purchase_checklist');if(!batch||state.view!=='purchasecheck'||access.role!=='admin'||workCountry()!=='CA')throw Error(tr('Liste non disponible.','القائمة غير متاحة.'));
-    const r=purchaseCheckResult(batch,state.events,imeis),p=r.phone,aliases=p?[p.imei,p.imei2]:imeis;
+  state.purchaseRapidScope=snapshot=>{const batch=snapshot.events.find(e=>e.id===purchaseBatchId&&e.type==='purchase_checklist');if(!batch)return null;return {id:batch.id,expected:purchaseProgress(batch,snapshot.events).filter(x=>x.status!=='ok').length};};
+  state.previewRapidPurchase=(imeis,snapshot,scopeId)=>{
+    const batch=snapshot.events.find(e=>e.id===scopeId&&e.type==='purchase_checklist');if(!batch||state.view!=='purchasecheck'||access.role!=='admin'||workCountry()!=='CA')throw Error(tr('Liste non disponible.','القائمة غير متاحة.'));
+    const r=purchaseCheckResult(batch,snapshot.events,imeis),p=r.phone,aliases=p?[p.imei,p.imei2]:imeis;
     if(r.status==='duplicate')return {kind:'duplicate',message:tr('Téléphone déjà vérifié.','تم التحقق من الهاتف مسبقًا.'),aliases};
-    if(r.status!=='matched')return {kind:'error',persist:true,message:tr('IMEI absent de la liste ou ambigu.','IMEI غير موجود في القائمة أو ملتبس.'),detail:imeis.join(' / '),aliases};
-    return {kind:'ok',persist:true,message:tr('IMEI reconnu — sauvegarde en attente','IMEI مطابق — الحفظ قيد الانتظار'),detail:[p.brand,p.model,p.capacity,p.imei].filter(Boolean).join(' · '),aliases};
-  };
-  state.onRapidPurchase=async imeis=>{
-    if(purchaseBusy||state.view!=='purchasecheck'||!purchaseBatchId)throw Error(tr('Liste non disponible.','القائمة غير متاحة.'));
-    purchaseBusy=true;const batchId=purchaseBatchId;
-    try{
-      const batch=state.events.find(e=>e.id===batchId&&e.type==='purchase_checklist');if(!batch||batchId!==purchaseBatchId)throw Error('missing-batch');
-      const match=purchaseCheckResult(batch,state.events,imeis),p=match.phone;
-      const aliases=p?[p.imei,p.imei2]:imeis;
-      if(match.status==='duplicate')return {kind:'duplicate',message:tr('Téléphone déjà vérifié.','تم التحقق من الهاتف مسبقًا.'),aliases};
-      if(match.status!=='matched'){
-        const note=match.status==='ambiguous'?tr('Plusieurs appareils détectés.','تم اكتشاف عدة أجهزة.'):tr('IMEI absent de la liste attendue.','IMEI غير موجود في القائمة المتوقعة.');
-        const event=await recordPurchaseCheck({batchId,imeis,outcome:'issue',note},state);state.events.unshift(event);rapidNeedsRender=true;return {kind:'error',message:note,detail:imeis.join(' / '),aliases};
-      }
-      const event=await recordPurchaseCheck({batchId,imeis,outcome:'ok',checkMode:'imei_only',note:tr('Correspondance IMEI automatique ; état physique non contrôlé par le scan.','مطابقة IMEI تلقائية؛ الحالة المادية غير مفحوصة بالمسح.')},state);state.events.unshift(event);rapidNeedsRender=true;
-      purchaseCandidate=null;return {kind:'ok',message:tr('IMEI conforme — enregistré','IMEI مطابق — تم الحفظ'),detail:[p.brand,p.model,p.capacity,p.imei].filter(Boolean).join(' · '),aliases};
-    }catch(e){await reload().catch(()=>{});throw e;}finally{purchaseBusy=false;rapidNeedsRender=true;}
+    if(r.status!=='matched')return {kind:'error',persist:true,status:r.status,identity:p?.imei||'',message:tr('IMEI absent de la liste ou ambigu.','IMEI غير موجود في القائمة أو ملتبس.'),detail:imeis.join(' / '),aliases};
+    return {kind:'ok',persist:true,status:r.status,identity:p.imei,expectedFingerprint:JSON.stringify(p),message:tr('IMEI conforme — vérifié localement','IMEI مطابق — تم التحقق محليًا'),detail:[p.brand,p.model,p.capacity,p.imei].filter(Boolean).join(' · '),aliases};
   };
   state.onPurchaseScan=async imeis=>{if(purchaseBusy||state.view!=='purchasecheck'||!purchaseBatchId)return;purchaseBusy=true;const batchId=purchaseBatchId;try{await reload();if(batchId!==purchaseBatchId||state.view!=='purchasecheck')return;const batch=state.events.find(e=>e.id===batchId&&e.type==='purchase_checklist');if(!batch)throw Error('missing-batch');purchaseCandidate={batchId,imeis,result:purchaseCheckResult(batch,state.events,imeis)};drawCandidate();}catch(e){purchaseCandidate=null;drawCandidate(purchaseError(e));}finally{purchaseBusy=false;refreshPurchaseList();}};
   const results=el(host,'section','','panel module-panel');el(results,'h2',tr('3. Résultat de la vérification','٣. نتيجة التحقق'));el(results,'div').id='purchase-results';refreshPurchaseList();
@@ -826,7 +811,7 @@ function startBoxAssist(){
   let turn=0,lastHeavy=0,lastVideoTime=-1;
   const strip=document.createElement('canvas');
   boxScanTimer=setInterval(()=>{
-    if(generation!==boxScanGeneration||state.scanLocked||!state.scanning||document.hidden||rapidSession?.busy)return;
+    if(generation!==boxScanGeneration||state.scanLocked||!state.scanning||document.hidden||rapidSession?.busy||rapidSession?.saving||rapidSession?.loading||rapidSession?.confirmed)return;
     const video=$('#scanner-viewport video');if(!video||video.readyState<2||video.currentTime===lastVideoTime)return;
     lastVideoTime=video.currentTime;
     try{
@@ -945,7 +930,7 @@ async function stopScanner() {
 
 const rapidOrigins=new Set(['purchase-check','shipment-handoff','shipment-receipt']);
 let rapidSession=null,scanAudio=null,lastInvalidScanAt=0,rapidNeedsRender=false;
-function rapidOutstanding(){return !!rapidSession&&(rapidSession.draining||rapidSession.queue.length>0);}
+function rapidOutstanding(){return !!rapidSession&&(rapidSession.loading||rapidSession.saving||rapidSession.queue.length>0);}
 function rapidEnabled(){return !!rapidSession&&rapidSession.origin===state.scanOrigin&&$('#scan-dialog').open&&$('#scan-fast-mode').checked;}
 let audioActivation=null;
 function unlockScanAudio(){
@@ -987,11 +972,11 @@ function drawRapidCounts(s){
   $('#scan-fast-count').textContent=boxMessage('Conformes : ','مطابقة: ')+s.ok+' · '+boxMessage('Anomalies : ','مشكلات: ')+s.error+' · '+boxMessage('Doublons : ','مكررة: ')+s.duplicate;
 }
 function setupRapid(origin){
-  rapidSession=rapidOrigins.has(origin)?{origin,ok:0,error:0,duplicate:0,busy:false,lastIds:[],lastAt:0,queue:[],draining:false,saved:0,failures:[],pendingAliases:new Set()}:null;
+  rapidSession=rapidOrigins.has(origin)?{origin,ok:0,error:0,duplicate:0,busy:false,lastIds:[],lastAt:0,queue:[],loading:true,saving:false,saved:0,failures:[],pendingAliases:new Set(),scope:null,snapshot:null,batchId:uuid(),confirmed:false}:null;
   const panel=$('#scan-fast-panel');panel.hidden=!rapidSession;
   $('#scan-fast-mode').checked=true;$('#scan-fast-mode').disabled=false;
   $('#scan-fast-label').textContent=boxMessage('Scan continu automatique','مسح متواصل تلقائي');
-  $('#scan-fast-help').textContent=boxMessage('Bip immédiat : correspondance IMEI locale. Attends la fin des enregistrements avant de fermer.','صوت فوري: مطابقة IMEI محلية. انتظر اكتمال الحفظ قبل الإغلاق.');
+  $('#scan-fast-help').textContent=boxMessage('Scan 100 % local. Aucune écriture Firebase avant la confirmation finale.','مسح محلي بالكامل. لا حفظ في Firebase قبل التأكيد النهائي.');
   $('#scan-test-sound').textContent=boxMessage('Tester le son','اختبار الصوت');
   $('#scan-fast-result').textContent='';$('#scan-fast-result').className='';
   if(rapidSession){drawRapidCounts(rapidSession);updateRapidSync(rapidSession);}
@@ -1004,96 +989,88 @@ function rapidRepeat(s,ids,now){
 }
 function updateRapidSync(s){
   if(rapidSession!==s)return;
-  const sync=$('#scan-sync-status');
-  sync.textContent=s.origin==='shipment-handoff'?boxMessage('Contrôles en mémoire jusqu’à la confirmation finale du lot.','التحققات في الذاكرة حتى تأكيد الشحنة النهائي.'):boxMessage('Enregistrés : ','تم الحفظ: ')+s.saved+' · '+boxMessage('En attente : ','قيد الانتظار: ')+s.queue.length+' · '+boxMessage('Échecs : ','فشل: ')+s.failures.length;
-  sync.className=s.failures.length?'rapid-error':s.queue.length?'rapid-pending':'';
+  const sync=$('#scan-sync-status'),confirmBtn=$('#scan-confirm-batch'),handoff=s.origin==='shipment-handoff';
+  const checked=handoff?(s.scope?.checked?.()||0):s.ok;
+  const expected=s.scope?.expected||0;
+  sync.textContent=s.loading?boxMessage('Chargement du stock au début du scan…','تحميل المخزون في بداية المسح…'):s.saving?boxMessage('Confirmation du lot en cours…','جارٍ تأكيد الشحنة…'):s.confirmed?boxMessage('Lot enregistré dans Firebase.','تم حفظ الشحنة في Firebase.'):boxMessage('Contrôlés : ','تم التحقق: ')+checked+' / '+expected+' · '+boxMessage('Restants : ','متبقٍ: ')+Math.max(0,expected-checked)+' · '+boxMessage('Non enregistrés','لم يتم الحفظ');
+  sync.className=s.failures.length?'rapid-error':s.confirmed?'rapid-ok':'rapid-pending';
   const errors=$('#scan-sync-errors');errors.replaceChildren();
-  for(const failure of s.failures){const item=document.createElement('p');item.textContent=failure.ids.join(' / ')+' — '+failure.message;errors.append(item);}
-  $('#scan-fast-mode').disabled=rapidOutstanding();
+  for(const job of s.queue.filter(j=>j.kind==='error')){const p=document.createElement('p');p.textContent=job.ids.join(' / ')+' — '+job.message;errors.append(p);}
+  for(const failure of s.failures){const p=document.createElement('p');p.textContent=failure.message;errors.append(p);}
+  confirmBtn.textContent=handoff?boxMessage('Terminer le scan','إنهاء المسح'):boxMessage('Confirmer et enregistrer','تأكيد وحفظ');
+  confirmBtn.disabled=s.loading||s.saving||s.confirmed||(!handoff&&!s.queue.length);
+  $('#scan-fast-mode').disabled=s.loading||s.saving||s.queue.length>0;
 }
 function rapidDisplay(s,r,kind){
   const result=$('#scan-fast-result');result.className='rapid-'+kind;result.textContent=r.message+(r.detail?' · '+r.detail:'');
   drawRapidCounts(s);updateRapidSync(s);void scanBeep(kind);
 }
 function rapidAliasPending(s,ids){return ids.some(id=>s.pendingAliases.has(id));}
-async function drainRapid(s){
-  if(s.draining)return;
-  s.draining=true;updateRapidSync(s);
-  try{
-    while(s.queue.length){
-      const job=s.queue[0];
-      try{
-        const fn=s.origin==='purchase-check'?state.onRapidPurchase:state.onRapidReceipt;
-        const r=await fn(job.ids);
-        if(!r)throw Error(boxMessage('Contrôle interrompu.','تم إيقاف التحقق.'));
-        const actual=['ok','duplicate'].includes(r.kind)?r.kind:'error';
-        if(actual!==job.kind){
-          s[job.kind]--;s[actual]++;
-          if(job.kind==='ok'&&actual==='error'){s.failures.push({ids:job.ids,message:r.message});void scanBeep('error');}
-          else if(actual==='duplicate')void scanBeep('duplicate');
-        }
-        if(actual!=='duplicate')s.saved++;
-      }catch(e){
-        if(job.kind!=='error'){s[job.kind]--;s.error++;}
-        s.failures.push({ids:job.ids,message:String(e.message||e)});
-        if(rapidSession===s&&$('#scan-dialog').open)void scanBeep('error');
-      }finally{
-        for(const id of job.aliases)s.pendingAliases.delete(id);
-        s.queue.shift();if(rapidSession===s){drawRapidCounts(s);updateRapidSync(s);}
-      }
-    }
-  }finally{s.draining=false;updateRapidSync(s);}
-}
 async function processRapid(ids,{force=false}={}){
-  const s=rapidSession;if(!rapidEnabled()||!s||s.busy)return;
+  const s=rapidSession;if(!rapidEnabled()||!s||s.busy||s.loading||s.saving||s.confirmed||!s.snapshot)return;
   ids=[...new Set(ids.filter(isValidImei))];if(!ids.length)return;
   if(!force&&rapidRepeat(s,ids,Date.now()))return;
   if(force){s.lastIds=ids;s.lastAt=Date.now();}
-  if(s.queue.length>=50){
-    $('#scan-fast-result').className='rapid-pending';$('#scan-fast-result').textContent=boxMessage('File pleine : attends quelques enregistrements et rescane cet appareil.','قائمة الانتظار ممتلئة: انتظر بعض عمليات الحفظ ثم أعد المسح.');s.lastIds=[];void scanBeep('error');return;
-  }
+  if(s.queue.length>=150){scanStatus(boxMessage('Limite de 150 contrôles. Confirme ce lot avant de poursuivre.','الحد 150 تحققًا. أكد الشحنة قبل المتابعة.'),true);return;}
   try{
     let r;
-    if(s.origin==='shipment-handoff'){
-      // This path is a local check only; it already returns without a server write.
-      s.busy=true;
-      try{r=await state.onRapidHandoff(ids);}finally{s.busy=false;}
-    }else{
-      const preview=s.origin==='purchase-check'?state.previewRapidPurchase:state.previewRapidReceipt;
-      if(!preview)throw Error(boxMessage('Contrôle indisponible.','التحقق غير متاح.'));
-      r=preview(ids);
-    }
+    if(s.origin==='shipment-handoff'){s.busy=true;try{r=await state.onRapidHandoff(ids,s.snapshot);}finally{s.busy=false;}}
+    else{const preview=s.origin==='purchase-check'?state.previewRapidPurchase:state.previewRapidReceipt;r=preview?.(ids,s.snapshot,s.scope.id);}
     if(!r)throw Error(boxMessage('Contrôle interrompu.','تم إيقاف التحقق.'));
     if(rapidSession!==s||!$('#scan-dialog').open)return;
     const aliases=[...new Set([...ids,...(r.aliases||[]).filter(Boolean)])];
     s.lastIds=aliases;s.lastAt=Date.now();
-    if(s.origin!=='shipment-handoff'&&rapidAliasPending(s,aliases))r={kind:'duplicate',message:boxMessage('Déjà scanné — enregistrement en cours.','تم المسح بالفعل — جارٍ الحفظ.')};
+    if(s.origin!=='shipment-handoff'&&rapidAliasPending(s,aliases))r={kind:'duplicate',message:boxMessage('Déjà scanné dans cette session.','تم المسح بالفعل في هذه الجلسة.')};
     const kind=['ok','duplicate'].includes(r.kind)?r.kind:'error';s[kind]++;
     if(s.origin!=='shipment-handoff'&&r.persist&&kind!=='duplicate'){
-      s.queue.push({ids,aliases,kind});
+      s.queue.push({ids,aliases,kind,at:new Date().toISOString(),status:r.status,identity:r.identity||'',updatedAt:r.updatedAt||'',expectedFingerprint:r.expectedFingerprint||'',message:r.message});
       for(const id of aliases)s.pendingAliases.add(id);
     }
     rapidDisplay(s,r,kind);
-    if(s.queue.length)void drainRapid(s);
-    if(!state.scanning)scanStatus(boxMessage('Contrôle terminé. Relance la caméra ou scanne une autre photo.','انتهى التحقق. أعد تشغيل الكاميرا أو امسح صورة أخرى.'));
-  }catch(e){if(rapidSession===s&&$('#scan-dialog').open){s.error++;rapidDisplay(s,{message:e.message},'error');}}
+  }catch(e){s.error++;rapidDisplay(s,{message:e.message},'error');}
+}
+async function confirmRapidBatch(){
+  const s=rapidSession;if(!s||s.loading||s.saving||s.confirmed)return;
+  if(s.origin==='shipment-handoff'){dialogClose('scan-dialog');return;}
+  if(!s.queue.length)return;
+  const remaining=Math.max(0,(s.scope?.expected||0)-s.ok);
+  if((remaining||s.error)&&!confirm(boxMessage('Des appareils restent non vérifiés ou présentent une anomalie. Confirmer uniquement les IMEI conformes et conserver les anomalies ?','توجد أجهزة غير متحققة أو بها مشاكل. هل تؤكد الأرقام المطابقة فقط وتحفظ المشاكل؟')))return;
+  s.saving=true;s.failures=[];updateRapidSync(s);await stopScanner();
+  try{
+    await confirmLocalScanBatch({origin:s.origin,scopeId:s.scope.id,jobs:s.queue,batchId:s.batchId});
+    s.saved=s.queue.length;s.queue=[];s.pendingAliases.clear();s.confirmed=true;updateRapidSync(s);
+    try{await reload();state.refreshHandoffOrReceipt?.();}catch{}
+    const result=$('#scan-fast-result');result.className='rapid-ok';result.textContent=boxMessage('Confirmation enregistrée avec succès.','تم حفظ التأكيد بنجاح.');void scanBeep('ok');
+    s.saving=false;dialogClose('scan-dialog');
+  }catch(e){
+    s.failures=[{message:boxMessage('Aucun nouveau résultat confirmé. Réessaie ; si le stock a changé, il faut refaire le contrôle. ','لم يتم تأكيد نتائج جديدة. أعد المحاولة؛ إذا تغير المخزون يجب إعادة التحقق. ')+String(e.message||e)}];void scanBeep('error');
+  }finally{s.saving=false;updateRapidSync(s);}
 }
 function rapidCloseAllowed(){
   const s=rapidSession;if(!s)return true;
-  if(rapidOutstanding()){scanStatus(boxMessage('Enregistrements en cours : attends que le compteur soit à zéro.','جارٍ الحفظ: انتظر حتى يصبح العداد صفرًا.'),true);return false;}
-  if(s.failures.length&&!confirm(boxMessage('Des IMEI n’ont pas été enregistrés. Fermer quand même ? Il faudra les rescanner.','بعض أرقام IMEI لم تحفظ. إغلاق رغم ذلك؟ يجب إعادة مسحها.')))return false;
+  if(s.loading||s.saving){scanStatus(boxMessage('Opération en cours.','العملية جارية.'),true);return false;}
+  if(s.queue.length&&!confirm(boxMessage('Fermer sans enregistrer ? Les contrôles de cette session seront perdus.','إغلاق دون حفظ؟ ستفقد تحققات هذه الجلسة.')))return false;
+  if(s.queue.length){s.queue=[];s.pendingAliases.clear();}
   return true;
 }
 function flushRapidRender(){if(!rapidNeedsRender)return;rapidNeedsRender=false;try{render();state.refreshHandoffOrReceipt?.();}catch(e){console.warn('Actualisation contrôles :',e.message);}}
 function wireRapidScanner(){
   const testSound=async()=>{await unlockScanAudio();const ok=await scanBeep('ok');$('#scan-audio-status').textContent=ok?boxMessage('Bip activé. Vérifie le volume de ton iPhone.','تم تفعيل الصوت. تحقق من مستوى صوت الهاتف.'):boxMessage('Son bloqué par le navigateur. Vérifie le volume puis réessaie.','الصوت محظور من المتصفح. تحقق من الصوت ثم حاول مجددًا.');};
   $('#scan-test-sound').onclick=testSound;$('#scan-enable-audio').onclick=testSound;$('#scan-enable-audio').textContent=boxMessage('Activer / tester le bip','تفعيل / اختبار الصوت');
+  $('#scan-confirm-batch').onclick=()=>void confirmRapidBatch();
   $('#scan-fast-mode').onchange=()=>{unlockScanAudio();flushRapidRender();if(rapidSession){rapidSession.lastIds=[];rapidSession.lastAt=0;}$('#scan-fast-result').textContent='';};
 }
 
 async function openScanner(origin='general') {
   if(rapidOutstanding())return;
   void unlockScanAudio();state.scanOrigin=origin;setupRapid(origin);$('#scan-audio-status').textContent='';state.scanLocked=false;$('#manual-imei').value='';$('#scan-photo-results').hidden=true;$('#scan-photo-results').replaceChildren();dialogOpen('scan-dialog');
+  const session=rapidSession;
+  if(session){
+    scanStatus(boxMessage('Chargement unique des données…','تحميل البيانات مرة واحدة…'));
+    try{await reload();if(rapidSession!==session||!$('#scan-dialog').open)return;session.snapshot={phones:state.phones.slice(),events:state.events.slice()};session.scope=state.getRapidScope?.(origin,session.snapshot);if(!session.scope)throw Error(boxMessage('Liste ou lot indisponible.','القائمة أو الشحنة غير متاحة.'));}
+    catch(e){session.loading=false;session.failures=[{message:e.message}];updateRapidSync(session);scanStatus(e.message,true);return;}
+    session.loading=false;updateRapidSync(session);
+  }
   await startScanner();
 }
 function scannerError(error){
@@ -1148,7 +1125,7 @@ async function startScanner() {
         }
         if(!$('#scan-dialog').open||state.scanner!==scanner||document.hidden){try{await scanner.stop();}catch{}return;}
         state.scanning=true;
-        scanStatus(boxMessage('Caméra prête · v54. Cadre le code IMEI.','الكاميرا جاهزة · v54. وجّهها إلى رمز IMEI.'));
+        scanStatus(boxMessage('Caméra prête · v55. Cadre le code IMEI.','الكاميرا جاهزة · v55. وجّهها إلى رمز IMEI.'));
         // Optional enhanced reader cannot interrupt camera startup.
         try{startBoxAssist();void configureScanCamera().catch(()=>{});}catch{}
       }catch(e){
@@ -1159,13 +1136,13 @@ async function startScanner() {
       }
     }catch(error){
       await stopScanner();
-      if($('#scan-dialog').open)scanStatus(boxMessage('Caméra indisponible · v54 : ','الكاميرا غير متاحة · v54: ')+scannerError(error)+boxMessage(' — Relance la caméra ou utilise une photo.',' — أعد تشغيل الكاميرا أو استخدم صورة.'),true);
+      if($('#scan-dialog').open)scanStatus(boxMessage('Caméra indisponible · v55 : ','الكاميرا غير متاحة · v55: ')+scannerError(error)+boxMessage(' — Relance la caméra ou utilise une photo.',' — أعد تشغيل الكاميرا أو استخدم صورة.'),true);
     }finally{state.scanningStart=false;}
   })();
   try{await scannerStartup;}finally{scannerStartup=null;}
 }
 async function onCodeFound(raw) {
-  if(state.scanLocked||rapidSession?.busy)return;
+  if(state.scanLocked||rapidSession?.busy||rapidSession?.loading||rapidSession?.saving||rapidSession?.confirmed)return;
   const found=extractImeis(raw);
   if(!found.length){if(Date.now()-lastInvalidScanAt>2000){lastInvalidScanAt=Date.now();scanStatus(t('Code détecté, mais aucun IMEI de 15 chiffres valide trouvé. Essaie le code marqué « IMEI ».'),true);}return;}
   if(rapidEnabled()){void processRapid(found);return;}
@@ -1927,12 +1904,13 @@ function wireShipments(){
     }
   }
   state.refreshHandoffOrReceipt=()=>{if(state.view==='shipments'&&tab==='send')handoffDraw?.();else if(state.view==='receipts'&&tab==='receive')draw();};
-  state.onRapidHandoff=async imeis=>{
+  state.getRapidScope=(origin,snapshot)=>{if(origin==='purchase-check')return state.purchaseRapidScope?.(snapshot);if(origin==='shipment-handoff')return {id:'handoff',expected:handoff.selected.size,checked:()=>handoff.checks.size};if(origin==='shipment-receipt'&&receiptLot)return {id:receiptLot,expected:snapshot.phones.filter(p=>p.shipmentId===receiptLot&&p.status==='transit').length};return null;};
+  state.onRapidHandoff=async (imeis,snapshot)=>{
     if(state.view!=='shipments'||tab!=='send'||busy||workCountry()!=='CA'||access.role!=='admin')throw Error(tr('Lot non disponible.','الشحنة غير متاحة.'));
     busy=true;handoff.candidate=null;
     try{
       // Validate the physical stock again at final departure; the current list is sufficient for the preliminary scan.
-      const r=handoffMatch(state.phones,[...handoff.selected],[...handoff.checks.values()],imeis),p=r.phone,aliases=p?[p.imei,p.imei2]:imeis;
+      const r=handoffMatch(snapshot?.phones||state.phones,[...handoff.selected],[...handoff.checks.values()],imeis),p=r.phone,aliases=p?[p.imei,p.imei2]:imeis;
       if(r.status==='matched'){
         handoff.checks.set(p.id,{id:p.id,imei:r.imei,expectedImei:p.imei,expectedImei2:p.imei2||'',updatedAt:p.updatedAt||'',at:new Date().toISOString(),mode:'imei_only'});
         handoff.notice=tr('IMEI conforme.','IMEI مطابق.');handoff.noticeError=false;
@@ -1944,33 +1922,12 @@ function wireShipments(){
       return {kind:r.status==='duplicate'?'duplicate':'error',message:handoff.notice,detail:imeis.join(' / '),aliases};
     }finally{busy=false;rapidNeedsRender=true;}
   };
-  state.previewRapidReceipt=imeis=>{
+  state.previewRapidReceipt=(imeis,snapshot,scopeId)=>{
     if(!receiptLot||state.view!=='receipts'||tab!=='receive'||access.role!=='admin'||workCountry()!=='DZ')throw Error(tr('Lot non disponible.','الشحنة غير متاحة.'));
-    const r=resolveReceipt(state.phones,receiptLot,imeis),p=r.phone;
-    if(r.error){const labels={unknown:tr('IMEI absent du stock.','IMEI غير موجود في المخزون.'),ambiguous:tr('Plusieurs appareils détectés.','تم اكتشاف عدة أجهزة.'),other:tr('Téléphone absent du lot.','الهاتف ليس ضمن الشحنة.'),received:tr('Téléphone déjà réceptionné.','تم استلام الهاتف مسبقًا.'),unavailable:tr('Téléphone hors transit.','الهاتف ليس قيد الشحن.')};return {kind:r.error==='received'?'duplicate':'error',persist:r.error!=='received',message:labels[r.error],detail:imeis.join(' / '),aliases:imeis};}
-    if(p.receiptIssue)return {kind:'error',message:tr('Anomalie existante : contrôle détaillé requis.','توجد مشكلة سابقة: يلزم الفحص التفصيلي.'),aliases:[p.imei,p.imei2]};
-    return {kind:'ok',persist:true,message:tr('IMEI reconnu — réception en attente de sauvegarde','IMEI مطابق — الاستلام قيد الحفظ'),detail:phoneLabel(p),aliases:[p.imei,p.imei2]};
-  };
-  state.onRapidReceipt=async imeis=>{
-    if(state.view!=='receipts'||tab!=='receive'||!receiptLot||busy||workCountry()!=='DZ'||access.role!=='admin')throw Error(tr('Lot non disponible.','الشحنة غير متاحة.'));
-    const lot=receiptLot;busy=true;candidate=null;
-    try{
-      if(receiptLot!==lot||state.view!=='receipts')throw Error(tr('Lot modifié.','تم تعديل الشحنة.'));
-      const r=resolveReceipt(state.phones,lot,imeis);
-      if(r.error){
-        const labels={unknown:tr('IMEI inconnu : absent du stock.','IMEI غير معروف: غير موجود في المخزون.'),ambiguous:tr('Plusieurs téléphones détectés.','تم اكتشاف عدة أجهزة.'),other:tr('Téléphone absent de ce lot.','الهاتف ليس ضمن الشحنة.'),received:tr('Téléphone déjà réceptionné.','تم استلام الهاتف مسبقًا.'),unavailable:tr('Téléphone hors transit.','الهاتف ليس قيد الشحن.')};
-        if(r.error!=='received'){const event=await recordDeliveryMismatch(lot,imeis,state);if(event)state.events.unshift(event);rapidNeedsRender=true;}
-        msg.textContent=labels[r.error];return {kind:r.error==='received'?'duplicate':'error',message:labels[r.error],detail:imeis.join(' / '),aliases:imeis};
-      }
-      const p=r.phone,scanned=imeis.find(i=>[p.imei,p.imei2].includes(i));
-      if(p.receiptIssue){const message=tr('Anomalie existante : utilise le contrôle détaillé.','توجد مشكلة سابقة: استخدم الفحص التفصيلي.');msg.textContent=message;return {kind:'error',message,aliases:[p.imei,p.imei2]};}
-      const now=new Date().toISOString(),details={receiptCheckedAt:now,receiptCheckedBy:access.uid,receiptCheckedEmail:access.email||'',receiptScannedImei:scanned,receiptIssue:'',receiptNote:tr('Correspondance IMEI automatique ; état physique non contrôlé par le scan.','مطابقة IMEI تلقائية؛ الحالة المادية غير مفحوصة بالمسح.'),receiptCheckMode:'imei_only'};
-      const phone={...p,...details,status:'stock',physicalCountry:'DZ',arrivedAt:now,updatedAt:now};
-      const event=eventFor(p,now,tr('Réception IMEI en Algérie (scan continu)','استلام IMEI في الجزائر (مسح متواصل)'),{shipmentId:lot,shipmentPhase:'received',...details});
-      await commitRapidReceipt({...phone,receiptPreviousUpdatedAt:p.updatedAt},event);
-      state.phones=state.phones.map(x=>x.id===phone.id?phone:x);state.events.unshift(event);rapidNeedsRender=true;
-      return {kind:'ok',message:tr('IMEI conforme — réception enregistrée','IMEI مطابق — تم حفظ الاستلام'),detail:phoneLabel(p),aliases:[p.imei,p.imei2]};
-    }catch(e){await reload().catch(()=>{});rapidNeedsRender=true;throw e;}finally{busy=false;}
+    const r=resolveReceipt(snapshot.phones,scopeId,imeis),p=r.phone;
+    if(r.error){const labels={unknown:tr('IMEI absent du stock.','IMEI غير موجود في المخزون.'),ambiguous:tr('Plusieurs appareils détectés.','تم اكتشاف عدة أجهزة.'),other:tr('Téléphone absent du lot.','الهاتف ليس ضمن الشحنة.'),received:tr('Téléphone déjà réceptionné.','تم استلام الهاتف مسبقًا.'),unavailable:tr('Téléphone hors transit.','الهاتف ليس قيد الشحن.')};return {kind:r.error==='received'?'duplicate':'error',persist:r.error!=='received',status:r.error,identity:'',message:labels[r.error],detail:imeis.join(' / '),aliases:imeis};}
+    if(p.receiptIssue)return {kind:'error',persist:true,status:'physical_issue',identity:p.id,message:tr('Anomalie existante : contrôle détaillé requis.','توجد مشكلة سابقة: يلزم الفحص التفصيلي.'),aliases:[p.imei,p.imei2]};
+    return {kind:'ok',persist:true,status:'matched',identity:p.id,updatedAt:p.updatedAt||'',message:tr('IMEI conforme — réception non confirmée','IMEI مطابق — الاستلام غير مؤكد'),detail:phoneLabel(p),aliases:[p.imei,p.imei2]};
   };
   state.onHandoffScan=async imeis=>{
     if(state.view!=='shipments'||tab!=='send'||busy||workCountry()!=='CA'||access.role!=='admin')return;
@@ -2135,7 +2092,7 @@ function loginScreen(){
 async function init() {
   localizePage();
   wireCameraControls();wireRapidScanner();
-  $('#scan-retry').addEventListener('click',async e=>{if(scannerStartup||rapidSession?.busy)return;unlockScanAudio();const b=e.currentTarget;b.disabled=true;try{await stopScanner();await startScanner();}finally{b.disabled=false;}});
+  $('#scan-retry').addEventListener('click',async e=>{if(scannerStartup||rapidSession?.busy||rapidSession?.saving||rapidSession?.loading||rapidSession&&!rapidSession.snapshot)return;unlockScanAudio();const b=e.currentTarget;b.disabled=true;try{await stopScanner();await startScanner();}finally{b.disabled=false;}});
   $('#scan-photo').addEventListener('click',()=>$('#scan-image-input').click());
   $('#scan-capture-box').textContent=boxMessage('Photographier le code sur la boîte','تصوير رمز العلبة');
   $('#scan-capture-box').addEventListener('click',()=>$('#scan-box-image-input').click());
