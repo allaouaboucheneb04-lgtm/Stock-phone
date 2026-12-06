@@ -1,5 +1,5 @@
 import { t } from './language.mjs';
-import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei } from './core.mjs?v=47';
+import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt } from './core.mjs?v=48';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -352,5 +352,35 @@ export async function commitDeviceCheck(data){
   const fresh=await listData(),expected=version,phone=fresh.phones.find(p=>p.imei===data.imei||p.imei2===data.imei),values=keys.map(k=>data.checkValues[k]),note=String(data.checkNote||'').slice(0,2000);
   if(values.includes('issue')&&!note.trim())throw Error('Observation obligatoire');
   const event={id:crypto.randomUUID(),type:'device_check',phoneId:phone?.id||'',imei:data.imei,brand:phone?.brand||'',model:phone?.model||'',at:new Date().toISOString(),summary:'Vérification IMEI / التحقق من IMEI',checkValues:Object.fromEntries(keys.map(k=>[k,data.checkValues[k]])),checkOutcome:values.includes('issue')?'issue':values.every(v=>v==='ok'||v==='na')&&values.includes('ok')?'complete':'unknown',checkNote:note,checkSource:data.providerReport?'provider':'manual',providerReport:String(data.providerReport||'').slice(0,16000),actorUid:access.uid,actorEmail:access.email||''};
+  await change(expected,expected.dataset,tx=>tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event));
+}
+
+export async function createPurchaseChecklist(data){
+  if(access?.role!=='admin'||access.workCountry!=='CA')throw Error('access');
+  const expectedPhones=expectedPurchaseRows(data.rows),reference=String(data.reference||'').trim().slice(0,160),supplier=String(data.supplier||'').trim().slice(0,160);
+  if(!reference)throw Error('reference');
+  await listData();const expected=version;
+  const event={id:crypto.randomUUID(),type:'purchase_checklist',at:new Date().toISOString(),summary:reference,reference,supplier,expectedPhones,actorUid:access.uid,actorEmail:access.email||'',brand:'',model:'',imei:''};
+  await change(expected,expected.dataset,tx=>tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event));
+  return event.id;
+}
+export async function recordPurchaseCheck(data){
+  if(access?.role!=='admin'||access.workCountry!=='CA')throw Error('access');
+  const fresh=await listData(),expected=version,batch=fresh.events.find(e=>e.type==='purchase_checklist'&&e.id===data.batchId);
+  if(!batch)throw Error('missing-batch');
+  const scanned=[...new Set((data.imeis||[]).map(normalizeImei).filter(isValidImei))].slice(0,2);
+  if(!scanned.length)throw Error('invalid-imei');
+  const result=purchaseCheckResult(batch,fresh.events,scanned),note=String(data.note||'').trim().slice(0,500);
+  if(result.status==='duplicate')throw Error('duplicate');
+  if(!['ok','issue'].includes(data.outcome)||data.outcome==='ok'&&result.status!=='matched'||data.outcome==='issue'&&!note)throw Error('invalid-outcome');
+  const p=result.phone,event={id:crypto.randomUUID(),type:'purchase_check',at:new Date().toISOString(),purchaseBatchId:batch.id,expectedImei:p?.imei||'',scannedImeis:scanned,imei:scanned[0],brand:p?.brand||'',model:p?.model||'',checkOutcome:data.outcome,matchStatus:result.status,summary:(data.outcome==='ok'?'Achat conforme / شراء مطابق':'Anomalie achat / مشكلة شراء')+(note?' · '+note:''),checkNote:note,actorUid:access.uid,actorEmail:access.email||''};
+  await change(expected,expected.dataset,tx=>tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event));
+}
+export async function recordDeliveryMismatch(lotId,imeis){
+  if(access?.role!=='admin'||access.workCountry!=='DZ')throw Error('access');
+  const fresh=await listData(),expected=version,ids=[...new Set(imeis.map(normalizeImei).filter(isValidImei))].slice(0,2);
+  if(!ids.length||!fresh.phones.some(p=>p.shipmentId===lotId)&&!fresh.events.some(e=>e.shipmentId===lotId&&e.shipmentPhase==='sent'))throw Error('invalid-lot');
+  const result=resolveReceipt(fresh.phones,lotId,ids);if(!result.error||result.error==='received')return;
+  const event={id:crypto.randomUUID(),type:'delivery_check',at:new Date().toISOString(),shipmentId:lotId,imei:ids[0],scannedImeis:ids,checkOutcome:'issue',matchStatus:result.error,summary:'IMEI non conforme à la livraison / IMEI غير مطابق عند التسليم · '+result.error,brand:'',model:'',actorUid:access.uid,actorEmail:access.email||''};
   await change(expected,expected.dataset,tx=>tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event));
 }
