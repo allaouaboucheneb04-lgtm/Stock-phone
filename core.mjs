@@ -344,3 +344,25 @@ export function editableCostFields(old,values,route){
   if(Number(out.priorCostDZD)===0)out.priorCostDZDRate=0;
   return out;
 }
+
+const providerKeys={
+ brand:['brand','manufacturer','make'],model:['model','devicemodel','modelname','productname','productdescription','devicename','modeldescription','device'],
+ capacity:['capacity','storage','memory','storagecapacity','memorycapacity'],color:['color','colour','devicecolor','devicecolour'],serial:['serial','serialnumber','sn'],imei:['imei','imei1','imeinumber'],imei2:['imei2','secondaryimei'],
+ icloud:['findmyiphone','findmy','fmi','fmip','icloud','icloudstatus','activationlock','activationlockstatus','fmionoff','fmistatus'],blacklist:['blacklist','blackliststatus','blacklisted','gsma','gsmablackliststatus'],sim:['simlock','simlockstatus','carrierlock','networklock','simlocked'],carrier:['carrier','originalcarrier','lockedcarrier','network'],mdm:['mdm','mdmstatus','mdmlock','mdmlockstatus'],activation:['activationstatus','activated','activation'],warranty:['warranty','warrantystatus','warrantyexpiry','warrantyexpiration','coverage','servicecoverage'],purchaseDate:['purchasedate','estimatedpurchasedate'],purchaseCountry:['purchasecountry','countryofpurchase'],replacement:['replacedstatus','replacementstatus','replaced'],refurbished:['refurbished','refurbishedstatus']
+};
+export function parseProviderDetails(object,report=''){
+ const result={},keys=new Map(Object.entries(providerKeys).flatMap(([field,aliases])=>aliases.map(alias=>[alias,field])));
+ function add(key,value){
+  const field=keys.get(String(key).toLowerCase().replace(/[^a-z0-9]/g,''));
+  if(!field||typeof value!=='string'&&typeof value!=='number'&&typeof value!=='boolean')return;
+  const v=String(value).trim().slice(0,300);
+  if(!v||/^(unknown|n\/a|null|undefined|not available|non vérifié|not checked|no data|-)$/i.test(v))return;
+  if(field==='imei'||field==='imei2'){if(!isValidImei(normalizeImei(v)))return;result[field]=normalizeImei(v);return;}
+  if(!Object.hasOwn(result,field))result[field]=v;
+ }
+ function walk(value,depth=0){if(!value||typeof value!=='object'||depth>5)return;for(const [key,v] of Object.entries(value).slice(0,100)){if(v&&typeof v==='object')walk(v,depth+1);else add(key,v);}}
+ walk(object);
+ const raw=String(report||'').slice(0,16000);try{walk(JSON.parse(raw));}catch{}
+ for(const line of raw.split(/\r?\n/)){const m=line.match(/^\s*([^:]{1,65}):\s*(.+)$/);if(m)add(m[1],m[2]);}
+ return result;
+}
