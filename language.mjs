@@ -1,4 +1,6 @@
 const arabic = {
+"Vérification avant remise au transporteur":"التحقق قبل التسليم للناقل",
+"Scanner le lot avant le départ":"مسح الشحنة قبل الإرسال",
 "Vérification avant achat":"التحقق قبل الشراء",
 "Vérification à la livraison":"التحقق عند التسليم",
 "Comparer à la facture fournisseur":"المقارنة مع فاتورة المورد",
