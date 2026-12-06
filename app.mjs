@@ -1,8 +1,9 @@
+import { readCode128Gray } from './box-code128.mjs?v=47';
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=46';
-import { openPortal } from './portal.mjs?v=46';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitDeviceCheck, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=46';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, trade, tradeError, routes, validatePhoneDraft } from './core.mjs?v=47';
+import { openPortal } from './portal.mjs?v=47';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitCashEvent, commitDeviceCheck, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=47';
 import { lookupDeviceByImei } from './tac.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -709,11 +710,13 @@ function boxGray(canvas,contrast=false){
 }
 function decodeBoxCanvas(Z,canvas,harder=false){
   if(!canvas||canvas.width<40||canvas.height<20)return [];
-  const hints=new Map();hints.set(Z.DecodeHintType.TRY_HARDER,true);
-  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.ITF,Z.BarcodeFormat.QR_CODE,Z.BarcodeFormat.DATA_MATRIX,Z.BarcodeFormat.PDF_417].filter(v=>v!==undefined));
+  const hints=new Map();if(Z){hints.set(Z.DecodeHintType.TRY_HARDER,true);
+  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.ITF,Z.BarcodeFormat.QR_CODE,Z.BarcodeFormat.DATA_MATRIX,Z.BarcodeFormat.PDF_417].filter(v=>v!==undefined));}
   const found=new Set();
   for(const contrast of harder?[false,true]:[false]){
     const gray=boxGray(canvas,contrast);
+    for(const raw of readCode128Gray(gray,canvas.width,canvas.height,harder?30:10))for(const n of extractImeis(raw))found.add(n);
+    if(found.size||!Z)continue;
     const source=new Z.RGBLuminanceSource(gray,canvas.width,canvas.height);
     for(const lum of [source,source.invert()]){
       try{const reader=new Z.MultiFormatReader();const result=reader.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(lum)),hints);for(const n of extractImeis(result.getText()))found.add(n);}catch{}
@@ -724,7 +727,8 @@ function decodeBoxCanvas(Z,canvas,harder=false){
 function stopBoxAssist(){boxScanGeneration++;if(boxScanTimer!==null){clearInterval(boxScanTimer);boxScanTimer=null;}}
 function startBoxAssist(){
   stopBoxAssist();const generation=boxScanGeneration;
-  void loadBoxDecoder().then(Z=>{
+  void Promise.resolve(globalThis.ZXing||null).then(Z=>{
+    void loadBoxDecoder().then(lib=>{Z=lib;}).catch(()=>{});
     if(generation!==boxScanGeneration||!state.scanning||!$('#scan-dialog').open)return;
     let turn=0;
     const regions=[[.04,.22,.92,.56],[0,0,1,1],[.03,.45,.94,.53],[.03,.05,.94,.5]];
@@ -736,10 +740,11 @@ function startBoxAssist(){
   }).catch(()=>{});
 }
 async function decodeBoxPhoto(file,alive){
-  const Z=await loadBoxDecoder(),url=URL.createObjectURL(file);
+  const Z=globalThis.ZXing||null,url=URL.createObjectURL(file);
+  void loadBoxDecoder().catch(()=>{});
   try{
     const image=await new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=reject;img.src=url;});
-    const regions=[[0,0,1,1],[.05,.45,.9,.53],[.1,.55,.8,.35],[.08,.12,.84,.76],[0,.45,.56,.55],[.44,.45,.56,.55],[.03,.02,.94,.52]];
+    const regions=[[0,0,1,1],[.05,.45,.9,.53],[.1,.55,.8,.35],[.08,.12,.84,.76],[0,.45,.56,.55],[.44,.45,.56,.55],[.03,.02,.94,.52],[0,.62,.65,.35],[.35,.62,.65,.35]];
     const found=new Set();
     for(const rotation of [0,90])for(const region of regions){
       if(!alive())return [];
@@ -751,10 +756,10 @@ async function decodeBoxPhoto(file,alive){
     return [...found];
   }finally{URL.revokeObjectURL(url);}
 }
-function showPhotoCandidates(found,origin){
+function showPhotoCandidates(found,origin,ocr=false){
   const target=$('#scan-photo-results');target.replaceChildren();target.hidden=false;
-  const text=document.createElement('p');text.textContent=boxMessage('Plusieurs IMEI lus. Choisis celui indiqué IMEI (et non IMEI2) sur la boîte.','تمت قراءة عدة أرقام IMEI. اختر رقم IMEI وليس IMEI2 على العلبة.');target.append(text);
-  for(const imei of found){const b=document.createElement('button');b.type='button';b.className='btn btn-outline';b.textContent=imei;b.dir='ltr';b.onclick=async()=>{if(!$('#scan-dialog').open)return;await stopScanner();dialogClose('scan-dialog');state.scanOrigin=origin;resolveScan(imei);};target.append(b);}
+  const text=document.createElement('p');text.textContent=ocr?boxMessage('Chiffres lus sur la photo. Compare-les à l’IMEI imprimé sur la boîte avant de confirmer.','تمت قراءة الأرقام من الصورة. قارنها بالرقم المطبوع قبل التأكيد.'):boxMessage('Plusieurs IMEI lus. Choisis celui indiqué IMEI (et non IMEI2) sur la boîte.','تمت قراءة عدة أرقام IMEI. اختر رقم IMEI وليس IMEI2 على العلبة.');target.append(text);
+  for(const imei of found){const b=document.createElement('button');b.type='button';b.className='btn btn-outline';b.textContent=imei;b.dir='ltr';b.onclick=async()=>{if(!$('#scan-dialog').open)return;if(ocr&&!confirm(boxMessage('Confirmer que ce numéro correspond exactement à la boîte ?','هل تؤكد مطابقة هذا الرقم للعلبة؟')))return;await stopScanner();dialogClose('scan-dialog');state.scanOrigin=origin;resolveScan(imei);};target.append(b);}
 }
 
 function makeScanner() {
@@ -824,7 +829,7 @@ async function startScanner() {
         }
         if(!$('#scan-dialog').open||state.scanner!==scanner||document.hidden){try{await scanner.stop();}catch{}return;}
         state.scanning=true;
-        scanStatus(boxMessage('Caméra prête · v46. Cadre le code IMEI.','الكاميرا جاهزة · v46. وجّهها إلى رمز IMEI.'));
+        scanStatus(boxMessage('Caméra prête · v47. Cadre le code IMEI.','الكاميرا جاهزة · v47. وجّهها إلى رمز IMEI.'));
         // Optional enhanced reader cannot interrupt camera startup.
         try{startBoxAssist();}catch{}
       }catch(e){
@@ -835,7 +840,7 @@ async function startScanner() {
       }
     }catch(error){
       await stopScanner();
-      if($('#scan-dialog').open)scanStatus(boxMessage('Caméra indisponible · v46 : ','الكاميرا غير متاحة · v46: ')+scannerError(error)+boxMessage(' — Relance la caméra ou utilise une photo.',' — أعد تشغيل الكاميرا أو استخدم صورة.'),true);
+      if($('#scan-dialog').open)scanStatus(boxMessage('Caméra indisponible · v47 : ','الكاميرا غير متاحة · v47: ')+scannerError(error)+boxMessage(' — Relance la caméra ou utilise une photo.',' — أعد تشغيل الكاميرا أو استخدم صورة.'),true);
     }finally{state.scanningStart=false;}
   })();
   try{await scannerStartup;}finally{scannerStartup=null;}
@@ -882,6 +887,8 @@ async function scanImage(file) {
     if(!alive())return;
     if(found.length>1){scanStatus(boxMessage('Plusieurs IMEI détectés. Choisis le bon numéro.','تم اكتشاف عدة أرقام IMEI. اختر الرقم الصحيح.'));showPhotoCandidates(found,origin);return;}
     if(found.length===1){await stopScanner();dialogClose('scan-dialog');state.scanOrigin=origin;resolveScan(found[0]);return;}
+    if(alive()){try{scanStatus(boxMessage('Lecture de secours des chiffres imprimés…','قراءة احتياطية للأرقام المطبوعة…'));const data=await recognizeBox(file,n=>{if(alive())scanStatus(boxMessage('Lecture du texte : ','قراءة النص: ')+n+' %');});if(!alive())return;if(data.imei&&!data.ambiguousImei){const values=[data.imei,data.imei2].filter(Boolean);showPhotoCandidates(values,origin,true);return;}}catch{}}
+    if(!alive())return;
     scanStatus(boxMessage('Aucun IMEI lisible. Prends une photo rapprochée, nette, sans reflet, uniquement de la zone des codes-barres.','لم يتم قراءة IMEI. التقط صورة قريبة وواضحة دون انعكاس لمنطقة الرموز فقط.'),true);
   }catch(error){if(alive())scanStatus(boxMessage('Impossible de lire cette photo. Réessaie.','تعذرت قراءة الصورة. حاول مجددًا.'),true);}
   finally{photoScanBusy=false;$('#scan-image-input').value='';}
