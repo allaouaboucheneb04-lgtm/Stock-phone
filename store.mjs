@@ -1,5 +1,5 @@
 import { t } from './language.mjs';
-import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt } from './core.mjs?v=54';
+import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch } from './core.mjs?v=55';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -403,4 +403,17 @@ export async function commitRapidReceipt(phone,event){
     const {receiptPreviousUpdatedAt,...saved}=phone;
     tx.set(record,saved);tx.set(sdk.doc(group(expected.dataset,'catalog'),phone.id),catalog(saved));tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event);
   });
+}
+
+export async function confirmLocalScanBatch(data){
+  if(access?.role!=='admin'||!data.batchId||!['purchase-check','shipment-receipt'].includes(data.origin)||access.workCountry!==(data.origin==='purchase-check'?'CA':'DZ'))throw Error('access');
+  const fresh=await listData(),expected=version;
+  const existing=fresh.events.find(e=>e.id===data.batchId&&e.type==='scan_batch'&&e.actorUid===access.uid&&e.scopeId===data.scopeId&&e.origin===data.origin);
+  if(existing)return {alreadySaved:true};
+  const result=planLocalScanBatch(data.origin,data.scopeId,data.jobs,fresh,access,new Date().toISOString(),data.batchId);
+  await rapidWrite(expected,tx=>{
+    for(const {phone,event} of result.changes){tx.set(sdk.doc(group(expected.dataset,'phones'),phone.id),phone);tx.set(sdk.doc(group(expected.dataset,'catalog'),phone.id),catalog(phone));tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event);}
+    for(const event of [...result.events,result.marker])tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event);
+  });
+  return {alreadySaved:false};
 }
