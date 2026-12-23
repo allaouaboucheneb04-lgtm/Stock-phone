@@ -1,5 +1,5 @@
 import { t } from './language.mjs';
-import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch } from './core.mjs?v=61';
+import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices } from './core.mjs?v=62';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -303,6 +303,29 @@ export async function commitInvoiceChanges(changes) {
       tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event);
     }
   });
+}
+
+// Re-read the stock (including employee sales) and validate the exact preview
+// before a single atomic write. Do not rewrite catalog, sales, or other fields.
+export async function commitBulkPrices(request){
+  if(access?.role!=='admin')throw Error('bulk-price-access');
+  const actor={...access},fresh=await listData(),expected=version;
+  if(access?.uid!==actor.uid||access?.shop!==actor.shop||access?.role!=='admin')throw Error('bulk-price-access');
+  const plan=planBulkPrices(fresh.phones,request,actor);
+  if(!plan.changes.length)return {count:0};
+  const now=new Date().toISOString(),batchId=crypto.randomUUID(),reason=plan.reason||'Mise à jour groupée des prix';
+  await change(expected,expected?.dataset,tx=>{
+    for(const [i,{phone,before,after}] of plan.changes.entries()){
+      const id=batchId+'-'+i;
+      tx.update(sdk.doc(group(expected.dataset,'phones'),phone.id),{[plan.field]:after,updatedAt:now});
+      tx.set(sdk.doc(group(expected.dataset,'events'),id),{
+        id,phoneId:phone.id,imei:phone.imei,brand:phone.brand,model:phone.model,type:'modification',at:now,
+        summary:(plan.field==='purchasePrice'?'Prix d’achat':'Prix de vente prévu')+' : '+before+' → '+after+' '+plan.currency,
+        correctionReason:reason,correctionFields:{[plan.field]:{before,after}},bulkPriceBatchId:batchId,priceCurrency:plan.currency,actorUid:actor.uid,actorEmail:actor.email||''
+      });
+    }
+  });
+  return {count:plan.changes.length,batchId};
 }
 
 export async function commitCashEvent(event){

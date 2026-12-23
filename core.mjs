@@ -376,3 +376,43 @@ export function parseProviderDetails(object,report=''){
  }
  return result;
 }
+
+// Bulk pricing is deliberately limited to physical, unsold, untransferred stock.
+export const BULK_PRICE_LIMIT=150;
+export function bulkPriceEligible(p,scope=''){
+  if(!p||!['stock','reserve'].includes(p.status)||p.remittanceId||p.remittanceBatchId||!Object.hasOwn(routes,p.route||'CA_CA'))return false;
+  const country=physicalCountry(p);
+  return ['CA','DZ'].includes(country)&&(!scope||country===scope);
+}
+export function bulkPriceCurrency(p,field){
+  if(!['purchasePrice','listPrice'].includes(field)||!p||!Object.hasOwn(routes,p.route||'CA_CA'))throw Error('bulk-price-field');
+  return routes[p.route||'CA_CA'][field==='purchasePrice'?1:2];
+}
+export function bulkPriceAmount(raw){
+  const text=String(raw??'').trim().replace(',','.');
+  if(!/^\d{1,11}(\.\d{1,2})?$/.test(text))throw Error('bulk-price-amount');
+  const cents=Math.round(Number(text)*100);
+  if(!Number.isSafeInteger(cents)||cents<0||cents>1000000000000)throw Error('bulk-price-amount');
+  return cents/100;
+}
+export function bulkPriceSnapshot(p,field){
+  if(!['purchasePrice','listPrice'].includes(field))throw Error('bulk-price-field');
+  return {id:p.id,imei:p.imei,imei2:p.imei2||'',updatedAt:p.updatedAt||'',status:p.status,route:p.route||'CA_CA',country:physicalCountry(p),value:Number(p[field]||0)};
+}
+export function planBulkPrices(phones,request,actor){
+  if(actor?.role!=='admin')throw Error('bulk-price-access');
+  const {field,currency,scope='',snapshots,amount,reason=''}=request||{};
+  if(!['purchasePrice','listPrice'].includes(field)||!['CAD','DZD'].includes(currency)||!['','CA','DZ'].includes(scope))throw Error('bulk-price-field');
+  if(!Array.isArray(snapshots)||!snapshots.length||snapshots.length>BULK_PRICE_LIMIT||new Set(snapshots.map(p=>p?.id)).size!==snapshots.length)throw Error('bulk-price-selection');
+  const value=bulkPriceAmount(amount),byId=new Map(phones.map(p=>[p.id,p]));
+  const changes=[];
+  for(const snapshot of snapshots){
+    const p=byId.get(snapshot?.id);
+    if(!bulkPriceEligible(p,scope))throw Error('bulk-price-changed');
+    if(bulkPriceCurrency(p,field)!==currency)throw Error('bulk-price-currency');
+    const current=bulkPriceSnapshot(p,field);
+    if(Object.keys(current).some(key=>current[key]!==snapshot[key])||!Number.isFinite(current.value)||current.value<0)throw Error('bulk-price-changed');
+    if(current.value!==value)changes.push({phone:p,before:current.value,after:value});
+  }
+  return {field,currency,amount:value,count:snapshots.length,reason:String(reason||'').trim().slice(0,160),changes};
+}
