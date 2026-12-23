@@ -20,7 +20,7 @@ assert.match(app,/state\.editReturnDetail=detailSection\?phone\.id:''/);
 assert.match(app,/if\(saved\)\{openDetail\(saved\);detailFeedback/);
 assert.match(app,/addEventListener\('close',\(\)=>\{const id=state\.editReturnDetail/);
 assert.match(app,/state\.phoneSaving=true/);
-assert.match(app,/v64/);
+assert.ok(Number(app.match(/\?v=(\d+)/)[1])>=64);
 
 const sample={id:'phone-1',brand:'Apple',model:'iPhone 16 Pro Max <test>',capacity:'256 Go',color:'Titane naturel',condition:'neuf',imei:'356938035643809',imei2:'490154203237518',route:'CA_DZ',physicalCountry:'DZ',status:'stock',purchasePrice:450,listPrice:130000,notes:'Écran <script>alert(1)</script>',supplier:'Hakim',location:'Vitrine A',serial:'SN123',createdAt:'2026-12-20',invoiceRef:'F-21',shipping:30};
 let country='DZ',lang='fr',opened=[],moves=[],calls=[];
@@ -41,7 +41,7 @@ vm.runInContext(slice('function phoneDetailPermissions','async function updateSt
 const render=p=>{state.phones=[p];context.record=p;vm.runInContext('openDetail(record)',context);return [$('#detail-content').innerHTML,$('#detail-actions').innerHTML]};
 let [body,footer]=render(sample);
 assert.match(body,/CAD/);assert.match(body,/DZD/);assert.match(body,/Modifier les prix/);assert.match(body,/data-copy-imei="356938035643809"/);assert.match(body,/data-copy-imei="490154203237518"/);assert.match(body,/data-detail-action="label2"/);assert.match(body,/data-detail-action="verify2"/);assert.match(body,/&lt;script&gt;/);assert.doesNotMatch(body,/<script>/);
-assert.match(footer,/data-detail-action="sell"/);assert.match(footer,/data-detail-action="reserve"/);assert.match(body,/data-detail-action="delete"/);assert.doesNotMatch(footer,/data-detail-action="delete"/);
+assert.match(footer,/data-detail-action="sell"/);assert.match(body,/data-detail-action="reserve"/);assert.doesNotMatch(footer,/data-detail-action="reserve"/);assert.match(body,/data-detail-action="delete"/);assert.doesNotMatch(footer,/data-detail-action="delete"/);
 assert.equal($('#detail-content').scrollTop,0);
 await vm.runInContext("detailAction('edit-pricing')",context);
 assert.equal(calls.at(-1)[0],'edit');assert.equal(calls.at(-1)[3],'pricing');
@@ -51,11 +51,11 @@ render(sample);await vm.runInContext("detailAction('reserve')",context);assert.e
 render(sample);await vm.runInContext("detailAction('sell')",context);assert.equal(state.saleId,sample.id);assert.equal($('#sale-price').value,130000);
 country='CA';[,footer]=render(sample);assert.doesNotMatch(footer,/data-detail-action="sell"/);const count=moves.length;await vm.runInContext("detailAction('sell')",context);assert.equal(moves.length,count);
 country='DZ';const transit={...sample,status:'transit',shipmentId:'lot-1',carrier:'Transport A'};
-[body,footer]=render(transit);assert.match(footer,/confirme la réception/);assert.doesNotMatch(footer,/data-detail-action="(sell|reserve|return)"/);assert.doesNotMatch(body,/data-detail-action="delete"/);assert.match(body,/Transport A/);
+[body,footer]=render(transit);assert.match(footer,/Confirme la réception/);assert.doesNotMatch(footer,/data-detail-action="(sell|reserve|return)"/);assert.doesNotMatch(body,/data-detail-action="delete"/);assert.match(body,/Transport A/);
 await vm.runInContext("detailAction('reserve')",context);assert.equal(moves.length,count);
-const reserve={...sample,status:'reserve'};[,footer]=render(reserve);assert.match(footer,/Remettre en stock/);
+const reserve={...sample,status:'reserve'};[body,footer]=render(reserve);assert.match(body,/Remettre en stock/);
 const sold={...sample,status:'sold',salePrice:125000,soldAt:'2026-12-21'};
-[body,footer]=render(sold);assert.match(body,/Vente réelle/);assert.match(body,/Prix initialement prévu/);assert.match(footer,/Annuler la vente/);
+[body,footer]=render(sold);assert.match(body,/Vendu à/);assert.match(body,/Prix initialement prévu/);assert.match(body,/Annuler la vente/);
 await vm.runInContext("detailAction('return')",context);assert.equal(moves.at(-1)[0],'cancel-sale');
 const locked={...sold,remittanceId:'r-1',receivedCAD:650,remittanceRate:200};access.permissions=[];
 [body,footer]=render(locked);assert.doesNotMatch(footer,/data-detail-action="(edit|return|sell)"/);assert.doesNotMatch(body,/data-detail-action="delete"/);assert.match(footer,/annulation verrouillée/);

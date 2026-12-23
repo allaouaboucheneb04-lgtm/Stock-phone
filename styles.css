@@ -640,3 +640,43 @@ input[type=checkbox]{accent-color:var(--sp-accent);width:20px;height:20px;flex:n
 .fiche-feedback{flex:none;max-height:105px;overflow:auto;margin:0 12px 8px;padding:10px 12px;background:#e4f4eb;border:1px solid #b9dbca;border-radius:10px;color:#18573d;font-weight:700;font-size:13px;line-height:1.4}
 .fiche-feedback.error{color:#92292e;background:#fcebed;border-color:#f1c2c6}
 #detail-dialog #detail-content>*{flex:none}
+
+/* v65: one short summary, one expandable area, two everyday actions. */
+#detail-dialog .simple-fiche-hero{padding:14px}
+.simple-fiche-hero .fiche-hero-device{margin-bottom:12px}
+.simple-fiche-hero .fiche-hero-device .phone-avatar{width:49px;height:59px;flex-basis:49px}
+.simple-fiche-hero .fiche-device-name h3{font-size:19px}
+.simple-fiche-hero .fiche-device-name p{margin:4px 0;font-size:13px}
+.simple-imei{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0 13px;border-top:1px solid #e4eded;min-width:0}
+.simple-imei>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.simple-imei small{font-size:11px;font-weight:700;color:#536a72}
+.simple-imei strong{font:700 17px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;color:#18343b}
+.simple-imei .btn{min-height:44px;flex:none;padding:9px 12px;font-size:12px}
+.simple-imei .copy-success{background:#ddf3e5;color:#16583d;border-color:#aad5b7}
+.simple-fiche-expanded{display:flex;flex-direction:column;gap:10px;padding:0 12px 12px}
+.simple-fiche-expanded .fiche-section{padding:12px}
+.simple-imei-tools,.simple-extra-actions{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 10px}
+.simple-imei-tools .btn,.simple-extra-actions .btn{min-height:44px;flex:1 1 auto;white-space:normal;padding:9px 10px;font-size:12px}
+.simple-extra-actions .btn-danger{flex-basis:100%}
+#phone-form #phone-section-identity,#phone-form #phone-section-pricing{background:white;padding:12px;margin-bottom:9px;border-radius:12px}
+#phone-form #phone-section-pricing{background:#eff7f3;border-color:#c9e4d6}
+#phone-form .simple-condition-row{grid-template-columns:minmax(0,1fr);display:block}
+#phone-form #phone-section-identity .form-field,#phone-form #phone-section-pricing .form-field{margin-bottom:9px}
+#phone-form #phone-section-identity .form-row:last-child .form-field,#phone-form #phone-section-pricing .form-row .form-field{margin-bottom:0}
+.phone-editor-more{border:1px solid #dce6e7;border-radius:12px;background:#fff}
+.phone-editor-more summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:49px;padding:12px 14px;list-style:none;cursor:pointer;font-weight:700;color:#26464a;font-size:14px}
+.phone-editor-more summary::-webkit-details-marker{display:none}
+.phone-editor-more summary svg{width:17px;height:17px;color:#567176}
+.phone-editor-more[open] summary svg{transform:rotate(90deg)}
+[dir=rtl] .phone-editor-more:not([open]) summary svg{transform:rotate(180deg)}
+.phone-editor-more-body{padding:0 11px 11px}
+.phone-editor-more-body .phone-form-section:last-child{margin-bottom:0!important}
+@media(max-width:650px){
+ #phone-dialog #phone-editor-scroll{padding:10px}
+ #phone-form #phone-section-identity,#phone-form #phone-section-pricing{padding:10px}
+ #phone-form #phone-section-identity .form-row:not(.simple-condition-row),#phone-form #phone-section-pricing .form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #phone-form #phone-section-identity .form-row:first-of-type{grid-template-columns:minmax(85px,.75fr) minmax(0,1.25fr)}
+ .simple-fiche-hero .fiche-price strong{font-size:17px}
+ .simple-fiche-hero .fiche-device-name h3{font-size:18px}
+ .simple-imei strong{font-size:15px}
+}
