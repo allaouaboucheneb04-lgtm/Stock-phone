@@ -1,5 +1,5 @@
 import { t } from './language.mjs';
-import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices } from './core.mjs?v=67';
+import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices, planManualReceipt } from './core.mjs?v=68';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -426,6 +426,24 @@ export async function commitRapidReceipt(phone,event){
     const {receiptPreviousUpdatedAt,...saved}=phone;
     tx.set(record,saved);tx.set(sdk.doc(group(expected.dataset,'catalog'),phone.id),catalog(saved));tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event);
   });
+}
+
+export async function commitManualReceipt(request){
+  if(access?.role!=='admin'||access.workCountry!=='DZ')throw Error('receipt-manual-access');
+  const actor={...access},fresh=await listData(),expected=version,now=new Date().toISOString(),eventId=crypto.randomUUID();
+  if(access?.uid!==actor.uid||access?.shop!==actor.shop||access?.role!=='admin'||access.workCountry!=='DZ')throw Error('receipt-manual-access');
+  const selected=fresh.phones.find(p=>p.id===request?.snapshot?.id);
+  planManualReceipt(selected,request,actor,now,eventId);
+  let result;
+  await rapidWrite(expected,async tx=>{
+    const record=sdk.doc(group(expected.dataset,'phones'),selected.id),sale=sdk.doc(group(expected.dataset,'sales'),selected.id);
+    const [doc,sold]=await Promise.all([tx.get(record),tx.get(sale)]);
+    if(sold.exists())throw Error('receipt-manual-changed');
+    result=planManualReceipt(doc.data(),request,actor,now,eventId);
+    tx.set(record,result.phone);tx.set(sdk.doc(group(expected.dataset,'catalog'),selected.id),catalog(result.phone));
+    tx.set(sdk.doc(group(expected.dataset,'events'),result.event.id),result.event);
+  });
+  return result;
 }
 
 export async function confirmLocalScanBatch(data){

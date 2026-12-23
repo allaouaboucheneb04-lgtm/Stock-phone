@@ -323,6 +323,27 @@ export function validateHandoff(phones,ids,checked){
   });
 }
 
+/** A human confirmation of receipt is not an IMEI scan. */
+export function manualReceiptSnapshot(p){
+  return {id:p.id,shipmentId:p.shipmentId,status:p.status,imei:p.imei,imei2:p.imei2||'',updatedAt:p.updatedAt||'',receiptIssue:p.receiptIssue||''};
+}
+export function planManualReceipt(phone,request,actor,now,eventId){
+  if(actor?.role!=='admin'||actor.workCountry!=='DZ'||!actor.uid)throw Error('receipt-manual-access');
+  if(!phone?.id||!request?.lotId||!request.snapshot||phone.status!=='transit'||phone.shipmentId!==request.lotId||phone.remittanceId||phone.remittanceBatchId)throw Error('receipt-manual-changed');
+  const actual=manualReceiptSnapshot(phone);
+  if(Object.keys(actual).some(key=>actual[key]!==request.snapshot[key]))throw Error('receipt-manual-changed');
+  if(!eventId||!Number.isFinite(Date.parse(now)))throw Error('receipt-manual-invalid');
+  const note=String(request.note||'').trim().slice(0,500);
+  if(phone.receiptIssue&&!note)throw Error('receipt-manual-issue');
+  const receiptNote='Réception déclarée manuellement, sans scan IMEI / استلام مؤكد يدويًا دون مسح IMEI'+(note?' · '+note:'');
+  const details={receiptCheckMode:'manual_selection',receiptCheckedAt:now,receiptCheckedBy:actor.uid,receiptCheckedEmail:actor.email||'',receiptScannedImei:'',receiptIssue:'',receiptNote};
+  return {phone:{...phone,...details,status:'stock',physicalCountry:'DZ',arrivedAt:now,updatedAt:now},event:{
+    id:eventId,phoneId:phone.id,type:'modification',at:now,brand:phone.brand||'',model:phone.model||'',imei:phone.imei||'',shipmentId:request.lotId,shipmentPhase:'received',
+    summary:'Réception manuelle confirmée en Algérie (sans scan) / تم تأكيد الاستلام يدويًا في الجزائر دون مسح',...details,actorUid:actor.uid,actorEmail:actor.email||'',
+    ...(phone.receiptIssue?{previousReceiptIssue:phone.receiptIssue,correctionReason:note}:{})
+  }};
+}
+
 export function planLocalScanBatch(origin,scopeId,jobs,fresh,actor,confirmedAt,batchId){
   if(!['purchase-check','shipment-receipt'].includes(origin)||!scopeId||!Array.isArray(jobs)||!jobs.length||jobs.length>150)throw Error('invalid-batch');
   const purchase=origin==='purchase-check';

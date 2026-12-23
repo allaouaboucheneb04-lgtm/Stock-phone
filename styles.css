@@ -693,3 +693,18 @@ input[type=checkbox]{accent-color:var(--sp-accent);width:20px;height:20px;flex:n
 .quick-price-input:focus-within{outline:2px solid #27866a;outline-offset:2px}
 #quick-price-dialog .modal-footer .btn{min-height:48px}
 @media(max-width:400px){#detail-dialog #detail-actions>.btn{font-size:12px;padding:8px 5px}#detail-dialog #detail-actions>.btn svg{display:none}}
+
+/* v68: each pending phone can be received directly. */
+.receipt-lot .receipt-device-pending{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:center;padding:11px 0;border-top:1px solid #dce7e5}
+.receipt-device-info{min-width:0;overflow-wrap:anywhere}
+.receipt-device-info>strong{font-size:13px;color:#193b3d;line-height:1.35}
+.receipt-device-info .receipt-device-imei{font-size:12px;font-variant-numeric:tabular-nums;color:#506970;margin:5px 0 0!important;overflow-wrap:anywhere}
+.receipt-lot .receipt-device-pending .shipment-device-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.receipt-lot .receipt-device-pending .btn{min-height:44px;margin:0;font-size:12px;white-space:normal;padding:8px 10px}
+.receipt-lot .receipt-manual-confirm{font-weight:700;min-height:44px}
+@media(max-width:650px){
+  .receipt-lot .receipt-device-pending{grid-template-columns:minmax(0,1fr)}
+  .receipt-lot .receipt-device-pending .shipment-device-actions{justify-content:flex-start}
+  .receipt-lot .receipt-device-pending .receipt-manual-confirm{flex:1 1 100%;justify-content:center}
+  .receipt-lot .receipt-device-pending .btn:not(.receipt-manual-confirm){flex:1 1 0;justify-content:center}
+}
