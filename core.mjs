@@ -98,6 +98,33 @@ export function inventorySummary(phones) {
     costValue: costs.CAD, potentialValue: asking.CAD, realizedProfit: profits.CAD,
   };
 }
+/** Stock overview: purchases and asking prices stay in their own currencies. */
+export function stockOverview(scoped, transitOnly=false){
+  const result={count:0,available:0,reserved:0,buy:{CAD:0,DZD:0},sell:{CAD:0,DZD:0},buyCurrencies:[],sellCurrencies:[],missingBuy:0,missingSell:0};
+  for(const p of scoped){
+    if(transitOnly?p.status!=='transit':!['stock','reserve'].includes(p.status))continue;
+    result.count++;if(p.status==='stock')result.available++;if(p.status==='reserve')result.reserved++;
+    const [,buy,sell]=routes[p.route||'CA_CA'];
+    for(const [key,cur,field,missing] of [['buy',buy,'purchasePrice','missingBuy'],['sell',sell,'listPrice','missingSell']]){
+      const currencies=result[key+'Currencies'];if(!currencies.includes(cur))currencies.push(cur);
+      const value=Number(p[field]);if(Number.isFinite(value)&&value>0)result[key][cur]+=value;else result[missing]++;
+    }
+  }
+  return result;
+}
+const stockSearchText=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr').trim();
+export const stockModel=p=>[p.brand,p.model].filter(Boolean).join(' ');
+export function filterStock(scoped, filters={}){
+  const {routeFilter='',filter='all',brand='',stockModelFilter='',stockCapacity='',stockCondition='',query='',stockSort='recent'}=filters;
+  const terms=stockSearchText(query).split(/\s+/).filter(Boolean);
+  const out=scoped.filter(p=>{
+    if((routeFilter&&(p.route||'CA_CA')!==routeFilter)||(filter!=='all'&&p.status!==filter)||(brand&&p.brand!==brand)||(stockModelFilter&&stockModel(p)!==stockModelFilter)||(stockCapacity&&p.capacity!==stockCapacity)||(stockCondition&&p.condition!==stockCondition))return false;
+    const full=stockSearchText([p.imei,p.imei2,p.brand,p.model,p.capacity,p.color,p.serial,p.supplier,p.location].join(' '));
+    return terms.every(term=>full.includes(term))||(/^\d[\d\s.-]+$/.test(query.trim())&&[p.imei,p.imei2].some(v=>String(v||'').includes(normalizeImei(query))));
+  });
+  const byDate=(a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''));
+  return out.sort(stockSort==='model'?(a,b)=>stockModel(a).localeCompare(stockModel(b),'fr',{numeric:true,sensitivity:'base'})||byDate(a,b):stockSort==='oldest'?(a,b)=>byDate(b,a):byDate);
+}
 export function csvEncode(rows) {
   return rows.map(row => row.map(value => {
     const s = String(value ?? '');
