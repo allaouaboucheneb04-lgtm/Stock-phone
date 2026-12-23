@@ -1,10 +1,10 @@
-import { readCode128Image, boxScanPlan } from './box-code128.mjs?v=68';
+import { readCode128Image, boxScanPlan } from './box-code128.mjs?v=69';
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails, BULK_PRICE_LIMIT, bulkPriceEligible, bulkPriceCurrency, bulkPriceSnapshot, bulkPriceAmount, planBulkPrices, manualReceiptSnapshot, stockOverview, stockModel, filterStock } from './core.mjs?v=68';
-import { openPortal } from './portal.mjs?v=68';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, commitManualReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=68';
-import { lookupDeviceByImei } from './tac.mjs?v=68';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails, BULK_PRICE_LIMIT, bulkPriceEligible, bulkPriceCurrency, bulkPriceSnapshot, bulkPriceAmount, planBulkPrices, manualReceiptSnapshot, stockOverview, stockModel, filterStock } from './core.mjs?v=69';
+import { openPortal } from './portal.mjs?v=69';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, commitManualReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=69';
+import { lookupDeviceByImei } from './tac.mjs?v=69';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -300,7 +300,7 @@ function renderCashSummary(){
 }
 function renderCash(){
   const host=$('#cash-host'),tr=boxMessage;if(!host||host.children.length){renderCashSummary();return;}
-  host.innerHTML='<p class="cash-note">'+esc(tr('Registre manuel : saisissez le solde initial, les encaissements et les paiements réels. Les ventes, achats et transferts ne sont pas comptabilisés automatiquement dans cette caisse afin d’éviter les doubles comptes.','سجل يدوي: أدخل الرصيد الأولي والمبالغ المقبوضة والمدفوعة فعليًا. لا تُضاف المبيعات والمشتريات والتحويلات تلقائيًا لتجنب التكرار.'))+'</p><div id="cash-summary" class="work-kpis"></div><section class="panel module-panel"><h2>'+tr('Nouveau mouvement','حركة جديدة')+'</h2><form id="cash-form"><label class="form-field">'+tr('Sens','النوع')+'<select id="cash-direction"><option value="in">'+tr('Entrée / solde initial','إيراد / رصيد أولي')+'</option><option value="out">'+tr('Sortie / dépense','مصروف')+'</option></select></label><label class="form-field">'+tr('Montant','المبلغ')+'<input type="number" min="0.01" step="0.01" id="cash-amount" required></label><label class="form-field">'+tr('Motif','السبب')+'<input id="cash-note" maxlength="160" required></label><button type="submit" class="btn btn-dark">'+tr('Enregistrer le mouvement','حفظ الحركة')+'</button></form></section><section class="panel module-panel"><h2>'+tr('Historique de caisse','سجل الصندوق')+'</h2><div id="cash-list"></div></section>';
+  host.innerHTML='<p class="cash-note">'+esc(tr('Registre manuel : saisissez le solde initial, les encaissements et les paiements réels. Les ventes, achats et transferts ne sont pas comptabilisés automatiquement dans cette caisse afin d’éviter les doubles comptes.','سجل يدوي: أدخل الرصيد الأولي والمبالغ المقبوضة والمدفوعة فعليًا. لا تُضاف المبيعات والمشتريات والتحويلات تلقائيًا لتجنب التكرار.'))+'</p><div id="cash-summary" class="work-kpis"></div><section class="panel module-panel"><h2>'+tr('Nouveau mouvement','حركة جديدة')+'</h2><form id="cash-form"><label class="form-field">'+tr('Sens','النوع')+'<select id="cash-direction"><option value="in">'+tr('Entrée / solde initial','إيراد / رصيد أولي')+'</option><option value="out">'+tr('Sortie / dépense','مصروف')+'</option></select></label><label class="form-field">'+tr('Montant','المبلغ')+'<input type="number" inputmode="decimal" autocomplete="off" min="0.01" step="0.01" id="cash-amount" required></label><label class="form-field">'+tr('Motif','السبب')+'<input id="cash-note" maxlength="160" required></label><button type="submit" class="btn btn-dark">'+tr('Enregistrer le mouvement','حفظ الحركة')+'</button></form></section><section class="panel module-panel"><h2>'+tr('Historique de caisse','سجل الصندوق')+'</h2><div id="cash-list"></div></section>';
   const form=$('#cash-form');form.hidden=!canAccess(access,'cash');form.onsubmit=async e=>{e.preventDefault();if(!requireWorkCountry()||!canAccess(access,'cash'))return;const amount=Number($('#cash-amount').value),summary=$('#cash-note').value.trim();if(!Number.isFinite(amount)||amount<=0||!summary)return;const b=form.querySelector('button');if(b.disabled)return;b.disabled=true;try{await reload();await commitCashEvent({id:uuid(),type:'cash',at:new Date().toISOString(),cashCountry:workCountry(),cashDirection:$('#cash-direction').value,cashAmount:Math.round(amount*100)/100,summary,actorEmail:access.email||'',brand:'',model:'',imei:''});form.reset();await reload();showToast(tr('Mouvement enregistré.','تم حفظ الحركة.'));}catch(e){showToast(e.message,true);}finally{b.disabled=false;}};
   renderCashSummary();
   wireCashClosing(host);
@@ -360,7 +360,7 @@ function renderClosingSummary(){
   list.replaceChildren();for(const e of state.events.filter(e=>e.type==='cash_close').sort((a,b)=>b.cashDay.localeCompare(a.cashDay))){const row=document.createElement('article');row.className='supplier-card';const cur=e.cashCountry==='DZ'?'DZD':'CAD';const h=document.createElement('strong');h.textContent=e.cashDay+' · '+e.cashCountry;const p=document.createElement('p');p.textContent=tr('Théorique : ','نظري: ')+money(e.expected,cur)+' · '+tr('Compté : ','محسوب: ')+money(e.counted,cur)+' · '+tr('Écart : ','الفرق: ')+money(e.difference,cur);const note=document.createElement('small');note.textContent=[e.summary,e.actorEmail].filter(Boolean).join(' · ');row.append(h,p,note);list.append(row);}
 }
 function wireCashClosing(host){
-  const tr=boxMessage;const section=document.createElement('section');section.className='panel module-panel';section.innerHTML='<h2>'+tr('Clôture journalière','الإغلاق اليومي')+'</h2><p class="cash-note">'+tr('Le solde théorique vient uniquement du registre manuel. Un écart n’est pas une correction automatique. Une fois clôturée, la journée ne peut plus recevoir de nouveaux mouvements dans ce registre.','الرصيد النظري من السجل اليدوي فقط. لا يصحح الفرق تلقائيًا. بعد الإغلاق لا يمكن إضافة حركات جديدة لهذا اليوم.')+'</p><p id="closing-summary"></p><form id="closing-form"><label class="form-field">'+tr('Montant réellement compté','المبلغ المحسوب فعليًا')+'<input type="number" min="0" step="0.01" required id="closing-counted"></label><label class="form-field">'+tr('Commentaire / justification de l’écart','ملاحظة / تبرير الفرق')+'<textarea id="closing-note" maxlength="500"></textarea></label><button type="submit" class="btn btn-dark">'+tr('Clôturer la caisse du jour','إغلاق صندوق اليوم')+'</button></form><h3>'+tr('Clôtures précédentes','الإغلاقات السابقة')+'</h3><div id="closing-history"></div>';
+  const tr=boxMessage;const section=document.createElement('section');section.className='panel module-panel';section.innerHTML='<h2>'+tr('Clôture journalière','الإغلاق اليومي')+'</h2><p class="cash-note">'+tr('Le solde théorique vient uniquement du registre manuel. Un écart n’est pas une correction automatique. Une fois clôturée, la journée ne peut plus recevoir de nouveaux mouvements dans ce registre.','الرصيد النظري من السجل اليدوي فقط. لا يصحح الفرق تلقائيًا. بعد الإغلاق لا يمكن إضافة حركات جديدة لهذا اليوم.')+'</p><p id="closing-summary"></p><form id="closing-form"><label class="form-field">'+tr('Montant réellement compté','المبلغ المحسوب فعليًا')+'<input type="number" inputmode="decimal" autocomplete="off" min="0" step="0.01" required id="closing-counted"></label><label class="form-field">'+tr('Commentaire / justification de l’écart','ملاحظة / تبرير الفرق')+'<textarea id="closing-note" maxlength="500"></textarea></label><button type="submit" class="btn btn-dark">'+tr('Clôturer la caisse du jour','إغلاق صندوق اليوم')+'</button></form><h3>'+tr('Clôtures précédentes','الإغلاقات السابقة')+'</h3><div id="closing-history"></div>';
   host.append(section);$('#closing-form').onsubmit=async e=>{e.preventDefault();if(!canAccess(access,'closing')||!requireWorkCountry())return;const form=e.currentTarget,b=form.querySelector('button');if(b.disabled)return;const counted=Number($('#closing-counted').value),note=$('#closing-note').value.trim();if(!Number.isFinite(counted)||counted<0)return;if(!confirm(tr('Clôturer définitivement la journée du registre ?','إغلاق سجل اليوم نهائيًا؟')))return;b.disabled=true;try{await commitCashClose(workCountry(),counted,note);form.reset();await reload();showToast(tr('Caisse clôturée.','تم إغلاق الصندوق.'));}catch(err){showToast(err.message,true);}finally{b.disabled=false;}};renderClosingSummary();
 }
 
@@ -500,7 +500,7 @@ function renderDeviceChecks(){
   $('#check-page-title').textContent=tr('Vérification IMEI','التحقق من IMEI');$('#check-page-subtitle').textContent=tr('Avant achat, expédition ou réception.','قبل الشراء أو الشحن أو الاستلام.');
   const el=(parent,tag,txt,cls)=>{const n=document.createElement(tag);n.textContent=txt;if(cls)n.className=cls;parent.append(n);return n;};
   const btn=(parent,txt,fn,cls='btn btn-outline')=>{const n=el(parent,'button',txt,cls);n.type='button';n.onclick=fn;return n;};
-  const field=(parent,label,type='text')=>{const wrap=el(parent,'label',label,'form-field');const n=document.createElement('input');n.type=type;wrap.append(n);return n;};
+  const field=(parent,label,type='text')=>{const wrap=el(parent,'label',label,'form-field');const n=document.createElement('input');n.type=type;if(type==='number'){n.inputMode='decimal';n.autocomplete='off';}wrap.append(n);return n;};
   const first=el(host,'section','','panel module-panel');el(first,'h2',tr('Identifier le téléphone','تحديد الهاتف'));
   const imei=field(first,tr('IMEI (15 chiffres)','IMEI (15 رقمًا)'));imei.id='check-imei';imei.inputMode='numeric';imei.maxLength=25;imei.autocomplete='off';imei.placeholder='15 chiffres';imei.dir='ltr';
   const identity=el(first,'p','','cash-note');identity.setAttribute('role','status');
@@ -1535,7 +1535,7 @@ function setScanPresentation(manualOnly){
   dialog.classList.toggle('manual-only',manualOnly);
   const heading=dialog.querySelector('h2'),description=dialog.querySelector('.scan-description');
   heading.textContent=manualOnly?boxMessage('Réception manuelle','الاستلام اليدوي'):boxMessage('Scanner un IMEI','مسح IMEI');
-  dialog.querySelector('.eyebrow').textContent=manualOnly?boxMessage('SAISIE MANUELLE · v68','إدخال يدوي · v68'):boxMessage('SCAN DIRECT · v68','مسح مباشر · v68');
+  dialog.querySelector('.eyebrow').textContent=manualOnly?boxMessage('SAISIE MANUELLE · v69','إدخال يدوي · v69'):boxMessage('SCAN DIRECT · v69','مسح مباشر · v69');
   description.textContent=manualOnly?boxMessage('Saisis l’IMEI ou l’IMEI 2 de chaque boîte, puis confirme le lot à la fin.','أدخل IMEI أو IMEI 2 لكل علبة، ثم أكد الشحنة في النهاية.'):boxMessage('Place le code-barres IMEI ou le QR code de la boîte devant l’appareil photo.','وجّه رمز IMEI أو رمز QR الموجود على العلبة إلى الكاميرا.');
   $('#scan-manual-label').textContent=boxMessage('IMEI ou IMEI 2 (15 chiffres)','IMEI أو IMEI 2 (15 رقمًا)');
   $('#manual-imei').placeholder=boxMessage('Saisir les 15 chiffres','أدخل 15 رقمًا');
@@ -1579,7 +1579,7 @@ async function startNativeCamera(){
   try{await video.play();}catch(e){stream.getTracks().forEach(t=>t.stop());nativeScanStream=null;video.remove();throw e;}
   if(!$('#scan-dialog').open||nativeScanStream!==stream){stream.getTracks().forEach(t=>t.stop());return false;}
   state.scanLocked=false;state.scanning=true;
-  scanStatus(boxMessage('Caméra prête · v68 — mode de secours. Cadre le code IMEI.','الكاميرا جاهزة · v68 — وضع احتياطي. وجّهها إلى رمز IMEI.'));
+  scanStatus(boxMessage('Caméra prête · v69 — mode de secours. Cadre le code IMEI.','الكاميرا جاهزة · v69 — وضع احتياطي. وجّهها إلى رمز IMEI.'));
   startBoxAssist();void configureScanCamera().catch(()=>{});return true;
 }
 async function startScanner() {
@@ -1618,7 +1618,7 @@ async function startScanner() {
         }
         if(!$('#scan-dialog').open||state.scanner!==scanner||document.hidden){try{await scanner.stop();}catch{}return;}
         state.scanning=true;
-        scanStatus(boxMessage('Caméra prête · v68. Cadre le code IMEI.','الكاميرا جاهزة · v68. وجّهها إلى رمز IMEI.'));
+        scanStatus(boxMessage('Caméra prête · v69. Cadre le code IMEI.','الكاميرا جاهزة · v69. وجّهها إلى رمز IMEI.'));
         // Optional enhanced reader cannot interrupt camera startup.
         try{startBoxAssist();void configureScanCamera().catch(()=>{});}catch{}
       }catch(e){
@@ -1629,7 +1629,7 @@ async function startScanner() {
       }
     }catch(error){
       await stopScanner();
-      if($('#scan-dialog').open)scanStatus(boxMessage('Caméra indisponible · v68 : ','الكاميرا غير متاحة · v68: ')+scannerError(error)+boxMessage(' — Relance la caméra ou utilise une photo.',' — أعد تشغيل الكاميرا أو استخدم صورة.'),true);
+      if($('#scan-dialog').open)scanStatus(boxMessage('Caméra indisponible · v69 : ','الكاميرا غير متاحة · v69: ')+scannerError(error)+boxMessage(' — Relance la caméra ou utilise une photo.',' — أعد تشغيل الكاميرا أو استخدم صورة.'),true);
     }finally{state.scanningStart=false;}
   })();
   try{await scannerStartup;}finally{scannerStartup=null;}
@@ -1870,7 +1870,7 @@ function wireInvoiceImport(){
   for(const b of buttons){(b.querySelector('[data-action-label]')||b).textContent=fr('Importer une facture PDF','استيراد فاتورة PDF');const hint=b.querySelector('[data-action-hint]');if(hint)hint.textContent=fr('Ajouter par IMEI','إضافة حسب IMEI');}
   const file=document.createElement('input');file.type='file';file.accept='.pdf,application/pdf';file.hidden=true;document.body.append(file);
   const dialog=document.createElement('dialog');dialog.className='modal invoice-modal';dialog.id='invoice-import-dialog';dialog.setAttribute('aria-labelledby','invoice-title');
-  dialog.innerHTML='<div class="modal-head"><h2></h2></div><div class="modal-body"><p data-summary role="status"></p><label class="form-field"><span data-supplier-label></span><input data-supplier></label><label class="form-field"><span data-route-label></span><select data-route><option value="CA_CA">Canada → Canada</option><option value="CA_DZ">Canada → Algérie</option></select></label><label class="form-field" data-rate-wrap hidden><span data-rate-label></span><input type="number" min="0.000001" step="any" data-rate></label><label><input type="checkbox" data-update> <span data-update-label></span></label><div data-preview style="max-height:36vh;overflow:auto"></div><div class="modal-footer"><button type="button" class="btn btn-outline" data-cancel></button><button type="button" class="btn btn-dark" data-confirm></button></div></div>';
+  dialog.innerHTML='<div class="modal-head"><h2></h2></div><div class="modal-body"><p data-summary role="status"></p><label class="form-field"><span data-supplier-label></span><input data-supplier></label><label class="form-field"><span data-route-label></span><select data-route><option value="CA_CA">Canada → Canada</option><option value="CA_DZ">Canada → Algérie</option></select></label><label class="form-field" data-rate-wrap hidden><span data-rate-label></span><input type="number" inputmode="decimal" autocomplete="off" min="0.000001" step="any" data-rate></label><label><input type="checkbox" data-update> <span data-update-label></span></label><div data-preview style="max-height:36vh;overflow:auto"></div><div class="modal-footer"><button type="button" class="btn btn-outline" data-cancel></button><button type="button" class="btn btn-dark" data-confirm></button></div></div>';
   document.body.append(dialog);
   const q=s=>dialog.querySelector(s);
   q('[data-supplier]').setAttribute('list','supplier-options');
@@ -1959,7 +1959,7 @@ function wireRemittance(){
   const pending=()=>state.phones.filter(p=>p.status==='sold'&&p.route==='CA_DZ'&&!p.remittanceId&&Number(p.salePrice)>0);
   const text=(parent,tag,value)=>{const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;};
   const btn=(parent,label,fn)=>{const b=text(parent,'button',label);b.type='button';b.className='btn btn-dark';b.onclick=fn;return b;};
-  const field=(parent,label,type)=>{const wrap=text(parent,'label',label);wrap.className='form-field';const el=document.createElement('input');el.type=type;wrap.append(el);return el;};
+  const field=(parent,label,type)=>{const wrap=text(parent,'label',label);wrap.className='form-field';const el=document.createElement('input');el.type=type;if(type==='number'){el.inputMode='decimal';el.autocomplete='off';}wrap.append(el);return el;};
   const event=(p,now,summary)=>({id:uuid(),phoneId:p.id,type:'modification',at:now,brand:p.brand,model:p.model,imei:p.imei,summary});
   async function commit(changes){
     if(saving||!canAccess(access,'transfers'))return;saving=true;panel.querySelectorAll('button,input').forEach(x=>x.disabled=true);
@@ -2035,7 +2035,7 @@ function wireShipments(){
   const expandedLots=new Set(),receiptCollapsed=new Set();
   const newHandoff=()=>({selected:new Set(),checks:new Map(),carrier:'',currency:'CAD',amount:'',candidate:null,anomalies:[],notice:'',noticeError:false});
   let handoff=newHandoff(),handoffDraw=null;
-  const field=(parent,label,type='text')=>{const wrap=document.createElement('label');wrap.className='form-field';wrap.textContent=label;const input=document.createElement('input');input.type=type;wrap.append(input);parent.append(wrap);return input;};
+  const field=(parent,label,type='text')=>{const wrap=document.createElement('label');wrap.className='form-field';wrap.textContent=label;const input=document.createElement('input');input.type=type;if(type==='number'){input.inputMode='decimal';input.autocomplete='off';}wrap.append(input);parent.append(wrap);return input;};
   const btn=(parent,label,fn,cls='btn btn-outline')=>{const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=label;b.onclick=fn;parent.append(b);return b;};
   const line=(parent,text)=>{const p=document.createElement('p');p.textContent=text;parent.append(p);return p;};
   function eventFor(p,now,summary,extra={}){return {id:uuid(),phoneId:p.id,type:'modification',at:now,brand:p.brand,model:p.model,imei:p.imei,summary,...extra};}

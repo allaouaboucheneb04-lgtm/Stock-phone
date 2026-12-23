@@ -1,7 +1,7 @@
 import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=68';
-import {money,canAccess} from './core.mjs?v=68';
+import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=69';
+import {money,canAccess} from './core.mjs?v=69';
 
 const bilingual=(fr,ar)=>language==='ar'?ar:fr;
 function element(tag,text,parent) {
@@ -14,7 +14,7 @@ function field(parent,label,type='text'){
   const wrap=element('label',label,parent);
   wrap.className='form-field';
   const input=element('input','',wrap);
-  input.type=type;input.required=true;
+  input.type=type;if(type==='number'){input.inputMode='decimal';input.autocomplete='off';}input.required=true;
   return input;
 }
 const countryName=code=>({CA:bilingual('Canada','كندا'),DZ:bilingual('Algérie','الجزائر'),transit:bilingual('En transit','قيد الشحن')})[code]||bilingual('Non défini','غير محدد');
@@ -246,7 +246,7 @@ async function team(panel){
       };
     });
     invitationSection.append(links);
-    const version=element('p','Stock Phone · v68',invitationSection);
+    const version=element('p','Stock Phone · v69',invitationSection);
     version.style.cssText='font-size:11px;color:#536a73;margin:8px 0 0';
   }
   panel.append(listing);await Promise.all([manages?approvals(reviews):Promise.resolve(),refresh()]);

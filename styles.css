@@ -24,7 +24,7 @@ html[dir=rtl] body{font-family:Tahoma,Arial,sans-serif;letter-spacing:normal}
 [dir=rtl] :is(.quick-action,.recent-item,.inventory-item,.nav-item,.detail-cell){text-align:start}
 [dir=rtl] .welcome-art{right:auto;left:3%}
 [dir=rtl] :is(.chevron,.inventory-chevron){transform:scaleX(-1)}
-input[inputmode=numeric],input[type=email],input[type=number],.detail-imei,.brand-name{direction:ltr;unicode-bidi:isolate}
+input[inputmode=numeric],input[inputmode=decimal],input[type=email],input[type=number],.detail-imei,.brand-name{direction:ltr;unicode-bidi:isolate}
 
 
 /* iPhone PWA: keep the header below the status bar / Dynamic Island. */

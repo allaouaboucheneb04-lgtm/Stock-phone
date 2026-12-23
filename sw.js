@@ -1,5 +1,5 @@
-const CACHE_NAME = 'stock-imei-app-v68-reception-manuelle';
-const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=68','./app.mjs','./app.mjs?v=68','./language.mjs','./labels.mjs','./vendor/code128.js','./box-code128.mjs?v=68','./vendor/qrcode.mjs','./tac.mjs','./tac.mjs?v=68','./db.mjs','./store.mjs','./store.mjs?v=68','./portal.mjs','./portal.mjs?v=68','./config.mjs','./core.mjs','./core.mjs?v=68','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
+const CACHE_NAME = 'stock-imei-app-v69-clavier-numerique';
+const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=69','./app.mjs','./app.mjs?v=69','./language.mjs','./labels.mjs','./vendor/code128.js','./box-code128.mjs?v=69','./vendor/qrcode.mjs','./tac.mjs','./tac.mjs?v=69','./db.mjs','./store.mjs','./store.mjs?v=69','./portal.mjs','./portal.mjs?v=69','./config.mjs','./core.mjs','./core.mjs?v=69','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRE_CACHE.map(url=>new Request(url,{cache:'reload'})))).then(() => self.skipWaiting()));
 });
