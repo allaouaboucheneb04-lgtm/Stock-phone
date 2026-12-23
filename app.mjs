@@ -1,14 +1,14 @@
-import { readCode128Image, boxScanPlan } from './box-code128.mjs?v=66';
+import { readCode128Image, boxScanPlan } from './box-code128.mjs?v=67';
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails, BULK_PRICE_LIMIT, bulkPriceEligible, bulkPriceCurrency, bulkPriceSnapshot, bulkPriceAmount, planBulkPrices, stockOverview, stockModel, filterStock } from './core.mjs?v=66';
-import { openPortal } from './portal.mjs?v=66';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=66';
-import { lookupDeviceByImei } from './tac.mjs?v=66';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails, BULK_PRICE_LIMIT, bulkPriceEligible, bulkPriceCurrency, bulkPriceSnapshot, bulkPriceAmount, planBulkPrices, stockOverview, stockModel, filterStock } from './core.mjs?v=67';
+import { openPortal } from './portal.mjs?v=67';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=67';
+import { lookupDeviceByImei } from './tac.mjs?v=67';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
-const state = { phones: [], events: [], view: 'home', filter: 'all', query: '', brand: '', eventFilter: 'all', eventQuery: '', photo: '', editingId: null, detailId: null, saleId: null, scanner: null, scanning: false, scanningStart: false, scanOrigin: 'general', scanLocked: false, lookupSeq: 0, toastTimer: null };
+const state = { phones: [], events: [], view: 'home', filter: 'stock', query: '', brand: '', eventFilter: 'all', eventQuery: '', photo: '', editingId: null, detailId: null, saleId: null, scanner: null, scanning: false, scanningStart: false, scanOrigin: 'general', scanLocked: false, lookupSeq: 0, toastTimer: null };
 
 function esc(input = '') { return String(input ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function dateText(raw) { if (!raw) return '—'; const d = new Date(raw); return Number.isNaN(d.valueOf()) ? '—' : new Intl.DateTimeFormat(locale, { dateStyle:'medium', timeStyle:'short' }).format(d); }
@@ -644,7 +644,7 @@ function stockSelect(id,key,scope,getValue,allLabel,format=v=>v){
 }
 function resetStockFilters(resetStatus=false){
   Object.assign(state,{routeFilter:'',brand:'',query:'',stockModelFilter:'',stockCapacity:'',stockCondition:'',stockSort:'recent'});
-  if(resetStatus){state.countryFilter=inventoryPages[state.view]||'';state.filter=state.view==='transit'?'transit':state.view==='inventory'?'all':'stock';}
+  if(resetStatus){state.countryFilter=inventoryPages[state.view]||'';state.filter=state.view==='transit'?'transit':'stock';}
   for(const [id,value] of [['country-filter',state.countryFilter||''],['route-filter',''],['brand-filter',''],['search-input',''],['stock-model-filter',''],['stock-capacity-filter',''],['stock-condition-filter',''],['stock-sort','recent']])$('#'+id).value=value;
 }
 function stockPrice(value,currency){
@@ -670,7 +670,7 @@ function renderInventory() {
   stockSelect('stock-condition-filter','stockCondition',scoped,p=>p.condition,tr('Tous les états','كل الحالات'),stockConditionText);
   const activeFilters=[state.routeFilter,state.brand,state.stockModelFilter,state.stockCapacity,state.stockCondition,state.view==='inventory'&&state.countryFilter].filter(Boolean).length;
   $('#stock-active-filters').textContent=activeFilters;$('#stock-active-filters').hidden=!activeFilters;
-  const defaultStatus=state.view==='transit'?'transit':state.view==='inventory'?'all':'stock';
+  const defaultStatus=state.view==='transit'?'transit':'stock';
   $('#stock-reset').hidden=!activeFilters&&!state.query&&(state.stockSort||'recent')==='recent'&&state.filter===defaultStatus;
   const list=filterStock(scoped,state);
   $('#inventory-count').textContent=tr(list.length+' sur '+scoped.length+' téléphone'+(scoped.length===1?'':'s'),list.length+' من '+scoped.length+' هاتف');
@@ -1535,7 +1535,7 @@ function setScanPresentation(manualOnly){
   dialog.classList.toggle('manual-only',manualOnly);
   const heading=dialog.querySelector('h2'),description=dialog.querySelector('.scan-description');
   heading.textContent=manualOnly?boxMessage('Réception manuelle','الاستلام اليدوي'):boxMessage('Scanner un IMEI','مسح IMEI');
-  dialog.querySelector('.eyebrow').textContent=manualOnly?boxMessage('SAISIE MANUELLE · v66','إدخال يدوي · v66'):boxMessage('SCAN DIRECT · v66','مسح مباشر · v66');
+  dialog.querySelector('.eyebrow').textContent=manualOnly?boxMessage('SAISIE MANUELLE · v67','إدخال يدوي · v67'):boxMessage('SCAN DIRECT · v67','مسح مباشر · v67');
   description.textContent=manualOnly?boxMessage('Saisis l’IMEI ou l’IMEI 2 de chaque boîte, puis confirme le lot à la fin.','أدخل IMEI أو IMEI 2 لكل علبة، ثم أكد الشحنة في النهاية.'):boxMessage('Place le code-barres IMEI ou le QR code de la boîte devant l’appareil photo.','وجّه رمز IMEI أو رمز QR الموجود على العلبة إلى الكاميرا.');
   $('#scan-manual-label').textContent=boxMessage('IMEI ou IMEI 2 (15 chiffres)','IMEI أو IMEI 2 (15 رقمًا)');
   $('#manual-imei').placeholder=boxMessage('Saisir les 15 chiffres','أدخل 15 رقمًا');
@@ -1579,7 +1579,7 @@ async function startNativeCamera(){
   try{await video.play();}catch(e){stream.getTracks().forEach(t=>t.stop());nativeScanStream=null;video.remove();throw e;}
   if(!$('#scan-dialog').open||nativeScanStream!==stream){stream.getTracks().forEach(t=>t.stop());return false;}
   state.scanLocked=false;state.scanning=true;
-  scanStatus(boxMessage('Caméra prête · v66 — mode de secours. Cadre le code IMEI.','الكاميرا جاهزة · v66 — وضع احتياطي. وجّهها إلى رمز IMEI.'));
+  scanStatus(boxMessage('Caméra prête · v67 — mode de secours. Cadre le code IMEI.','الكاميرا جاهزة · v67 — وضع احتياطي. وجّهها إلى رمز IMEI.'));
   startBoxAssist();void configureScanCamera().catch(()=>{});return true;
 }
 async function startScanner() {
@@ -1618,7 +1618,7 @@ async function startScanner() {
         }
         if(!$('#scan-dialog').open||state.scanner!==scanner||document.hidden){try{await scanner.stop();}catch{}return;}
         state.scanning=true;
-        scanStatus(boxMessage('Caméra prête · v66. Cadre le code IMEI.','الكاميرا جاهزة · v66. وجّهها إلى رمز IMEI.'));
+        scanStatus(boxMessage('Caméra prête · v67. Cadre le code IMEI.','الكاميرا جاهزة · v67. وجّهها إلى رمز IMEI.'));
         // Optional enhanced reader cannot interrupt camera startup.
         try{startBoxAssist();void configureScanCamera().catch(()=>{});}catch{}
       }catch(e){
@@ -1629,7 +1629,7 @@ async function startScanner() {
       }
     }catch(error){
       await stopScanner();
-      if($('#scan-dialog').open)scanStatus(boxMessage('Caméra indisponible · v66 : ','الكاميرا غير متاحة · v66: ')+scannerError(error)+boxMessage(' — Relance la caméra ou utilise une photo.',' — أعد تشغيل الكاميرا أو استخدم صورة.'),true);
+      if($('#scan-dialog').open)scanStatus(boxMessage('Caméra indisponible · v67 : ','الكاميرا غير متاحة · v67: ')+scannerError(error)+boxMessage(' — Relance la caméra ou utilise une photo.',' — أعد تشغيل الكاميرا أو استخدم صورة.'),true);
     }finally{state.scanningStart=false;}
   })();
   try{await scannerStartup;}finally{scannerStartup=null;}
@@ -2578,7 +2578,7 @@ function wire() {
   $('#report-month').value = today.slice(0,7);
   $('#report-controls').addEventListener('input', renderSalesReport);
   $('#report-controls').addEventListener('change', renderSalesReport);
-  $('#country-filter').addEventListener('change',e=>{state.countryFilter=e.target.value;renderInventory();});
+  $('#country-filter').addEventListener('change',e=>{const previous=state.countryFilter;state.countryFilter=e.target.value;if(state.countryFilter==='transit')state.filter='transit';else if(previous==='transit'&&state.filter==='transit')state.filter='stock';renderInventory();});
   $$('[data-country-jump]').forEach(b=>b.addEventListener('click',()=>setView(({CA:'canada',DZ:'algerie',transit:'transit',unknown:'classify'})[b.dataset.countryJump]||'inventory')));
   $('#route-filter').addEventListener('change', e => { state.routeFilter=e.target.value; renderInventory(); });
   $('#brand-filter').addEventListener('change',e=>{state.brand=e.target.value;state.stockModelFilter='';renderInventory();});
