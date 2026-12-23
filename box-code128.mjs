@@ -8,3 +8,60 @@ function payload(start,values){let mode=start-103,shift=false,text='';for(const 
 function decode(r){const out=new Set();for(let i=1;i+19<r.length;i++){let start=-1,b=.22;for(let k=103;k<=105;k++){const d=score(r,i,P[k]);if(d<b){b=d;start=k;}}if(start<0)continue;const unit=r.slice(i,i+6).reduce((a,b)=>a+b,0)/11;if(r[i-1]<unit*3)continue;const a=[];for(let j=i+6;j+7<r.length&&a.length<45;j+=6){if(a.length>=2&&score(r,j,P[106])<.22&&r[j+7]>=unit*4){const v=a.slice(0,-1);if((start+v.reduce((s,x,k)=>s+x*(k+1),0))%103===a[a.length-1]){const t=payload(start,v);if(t)out.add(t);break;}}const best=bestSymbol(r,j);if(best<0)break;a.push(best);}}return [...out];}
 export function readCode128Line(line){let lo=255,hi=0;for(const v of line){lo=Math.min(lo,v);hi=Math.max(hi,v);}if(hi-lo<25)return [];const out=new Set();for(const ratio of [.35,.5,.65]){const t=lo+(hi-lo)*ratio,r=[];let last=line[0]>t,n=1;for(let i=1;i<line.length;i++){const b=line[i]>t;if(b===last)n++;else{r.push(n);n=1;last=b;}}r.push(n);if(r.length>20&&r.length<1600){for(const s of decode(r))out.add(s);for(const s of decode(r.slice().reverse()))out.add(s);}}return [...out];}
 export function readCode128Gray(gray,w,h,rows=20){const out=new Set();if(w<80||h<8||gray.length!==w*h)return [];for(let n=0;n<rows;n++){const y=Math.round((n+1)*(h-1)/(rows+1));for(const s of readCode128Line(gray.subarray(y*w,(y+1)*w)))out.add(s);}return [...out];}
+
+// Sample parallel lines in the original frame, not in a resized preview. Each
+// direction includes the whole intersection with the image, preserving the
+// quiet zones on both sides of a complete barcode.
+function pixelLine(pixels,w,h,stride,angle,offset){
+  const rad=angle*Math.PI/180,dx=Math.cos(rad),dy=Math.sin(rad);
+  const cx=(w-1)/2,cy=(h-1)/2,nx=-dy,ny=dx;
+  const span=Math.abs(nx)*cx+Math.abs(ny)*cy;
+  const ox=cx+nx*span*offset,oy=cy+ny*span*offset;
+  let start=-Infinity,end=Infinity;
+  for(const [o,d,max] of [[ox,dx,w-1],[oy,dy,h-1]]){
+    if(Math.abs(d)<1e-8){if(o<0||o>max)return null;continue;}
+    const a=(0-o)/d,b=(max-o)/d;
+    start=Math.max(start,Math.min(a,b));end=Math.min(end,Math.max(a,b));
+  }
+  const length=Math.floor(end-start)+1;
+  if(length<80||!Number.isFinite(length))return null;
+  const line=new Uint8ClampedArray(length);
+  for(let i=0;i<length;i++){
+    const along=start+i,x=Math.max(0,Math.min(w-1,Math.round(ox+along*dx))),y=Math.max(0,Math.min(h-1,Math.round(oy+along*dy))),j=(y*w+x)*stride;
+    line[i]=stride===1?pixels[j]:(pixels[j]*77+pixels[j+1]*150+pixels[j+2]*29)>>8;
+  }
+  return line;
+}
+
+export const BOX_SCAN_ANGLES=[0,90,-12,12,78,102,-24,24,66,114,-45,45];
+const CENTER_OFFSETS=[0,-.12,.12,-.28,.28,-.44,.44,-.60,.60,-.76,.76,-.90,.90];
+export function boxScanPlan(turn){
+  // Fast directions recur frequently, while the other frames cover tilted labels.
+  const phases=[[0,90,-12,12],[90,0,78,102],[-24,24,66,114],[0,90,-45,45]];
+  const angles=phases[turn%phases.length];
+  const band=Math.floor(turn/phases.length)%3;
+  // Interleave center and outer bands so labels near the edge get scanned even
+  // if a slower phone reaches its time budget before processing every line.
+  const offsets=band===0?CENTER_OFFSETS:band===1?[0,-.52,.52,-.82,.82,-.2,.2,-.68,.68,-.36,.36,-.94,.94]:[0,-.07,.07,-.35,.35,-.65,.65,-.87,.87,-.19,.19,-.49,.49];
+  return {angles,offsets};
+}
+
+/** Accept gray (1 byte/pixel) or RGBA (4 bytes/pixel), without copying the frame.
+ * Interleave directions at each offset. Limit live work and allow the caller
+ * to reject a decoded serial/UPC without preventing more directions being tried.
+ */
+export function readCode128Image(pixels,w,h,{angles=BOX_SCAN_ANGLES,offsets=CENTER_OFFSETS,maxMs=Infinity,maxResults=Infinity,accept=()=>true}={}){
+  const stride=pixels?.length===w*h?1:pixels?.length===w*h*4?4:0;
+  if(!stride||!Number.isInteger(w)||!Number.isInteger(h)||w<8||h<8)return [];
+  const now=()=>globalThis.performance?.now?.()??Date.now(),started=now(),out=new Set();
+  for(const offset of offsets)for(const angle of angles){
+    if(now()-started>=maxMs)return [...out];
+    const line=pixelLine(pixels,w,h,stride,angle,offset);
+    if(!line)continue;
+    for(const value of readCode128Line(line)){
+      if(accept(value))out.add(value);
+      if(out.size>=maxResults)return [...out];
+    }
+  }
+  return [...out];
+}
