@@ -72,5 +72,6 @@ for(const id of ['inventory-module','stock-overview','stock-sort','stock-model-f
 assert.match(css,/\.stock-card-list\{grid-template-columns:minmax\(0,1fr\)/);
 assert.match(css,/\.stock-phone-card:focus-visible/);
 assert.match(app,/data-stock-ar/);
-assert.match(readFileSync(new URL('./sw.js',import.meta.url),'utf8'),/v63-stock/);
+const cacheVersion=readFileSync(new URL('./sw.js',import.meta.url),'utf8').match(/stock-imei-app-v(\d+)-/)[1];
+assert.ok(Number(cacheVersion)>=63);assert.ok(html.includes('app.mjs?v='+cacheVersion));
 console.log('OK — stock par pays, devises distinctes, prix manquants, statuts, recherche multi-mots et IMEI secondaire, filtres, tri, réinitialisation et rendu simulé.');

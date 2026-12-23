@@ -546,3 +546,97 @@ input[type=checkbox]{accent-color:var(--sp-accent);width:20px;height:20px;flex:n
   .stock-phone-card{padding:13px;gap:9px}
 }
 @media(prefers-reduced-motion:reduce){.stock-phone-card{transition:none}}
+
+/* v64 — phone detail and editor. Independent scrolling bodies keep actions in reach. */
+#detail-dialog,#phone-dialog{width:min(650px,calc(100vw - 24px));padding:0;max-height:min(92dvh,calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 20px));overflow:hidden;background:#f5f8f8}
+#detail-dialog[open],#phone-dialog[open]{display:flex;flex-direction:column}
+#detail-dialog>.modal-head,#phone-dialog>.modal-head{position:relative;flex:none;display:flex;align-items:center;padding:13px 18px;background:#fff;border-bottom:1px solid #dce6e7;gap:10px}
+#detail-dialog .modal-head h2,#phone-dialog .modal-head h2{font-size:18px;line-height:1.3;margin:0;color:#18343b}
+#detail-dialog .modal-head .icon-btn,#phone-dialog .modal-head .icon-btn{height:44px;min-width:44px;border:1px solid #dae6e7;border-radius:12px}
+#detail-dialog #detail-content{min-height:0;flex:1 1 auto;overflow:auto;overscroll-behavior:contain;padding:14px 16px 18px;display:flex;flex-direction:column;gap:12px}
+.fiche-hero,.fiche-section{border:1px solid #dce6e7;border-radius:15px;background:white;min-width:0;padding:15px}
+.fiche-hero{background:#fff;box-shadow:0 2px 12px #183e3a09}
+.fiche-hero-device{display:flex;align-items:center;gap:13px;min-width:0;margin-bottom:14px}
+.fiche-hero-device .phone-avatar{height:76px;width:64px;flex:0 0 64px;border-radius:13px;background:#e9f0f0}
+.fiche-hero-device .phone-avatar svg{width:32px;height:32px}
+.fiche-device-name{min-width:0;flex:1}
+.fiche-device-name h3{margin:0;font-size:21px;font-weight:800;line-height:1.25;letter-spacing:-.35px;overflow-wrap:anywhere;color:#18343b}
+.fiche-device-name p{font-size:13px;color:#52656e;margin:6px 0 8px;line-height:1.45;overflow-wrap:anywhere}
+.fiche-status-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:7px}
+.fiche-status-row .status-badge{font-size:11px}
+.fiche-country{font-size:11px;line-height:1.3;color:#465e65;border:1px solid #dce6e7;border-radius:8px;background:#f5f8f8;padding:5px 9px;font-weight:700}
+.fiche-price-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.fiche-price{display:flex;flex-direction:column;gap:7px;background:#f1f6f7;border-radius:12px;padding:13px;min-width:0}
+.fiche-price small{font-size:12px;color:#4e656d;font-weight:700;line-height:1.35}
+.fiche-price strong{font-size:20px;line-height:1.25;letter-spacing:-.35px;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.fiche-price-sale{background:#e6f4eb;color:#145c42}
+.fiche-price-sale small{color:#28674f}
+.fiche-price-actions{margin-top:10px}
+.fiche-price-actions .btn{width:100%;min-height:44px;justify-content:center}
+.fiche-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.fiche-section h3,.fiche-expand summary{font-size:15px;color:#18343b;font-weight:800;margin:0;line-height:1.4}
+.fiche-section-tools{display:flex;justify-content:flex-end;margin-bottom:10px}
+.fiche-inline-edit{min-height:44px;font-size:12px;padding:8px 12px;flex-shrink:0}
+.fiche-inline-edit svg{width:16px;height:16px}
+.fiche-imei{display:flex;flex-direction:column;gap:7px;border:1px solid #dbe7e7;background:#f8fbfb;border-radius:12px;padding:12px;margin-bottom:10px;min-width:0}
+.fiche-imei small{font-size:11px;line-height:1.4;color:#50676e;font-weight:700}
+.fiche-imei>strong{font:700 19px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace;color:#16353b;letter-spacing:.25px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;align-self:flex-start}
+.fiche-imei-actions{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.5fr) minmax(0,1fr);gap:6px}
+.fiche-imei-actions .btn{min-width:0;min-height:44px;padding:8px 6px;font-size:12px;line-height:1.3;white-space:normal;justify-content:center;overflow-wrap:anywhere}
+.fiche-imei-actions svg{height:15px;width:15px}
+.fiche-imei-actions .copy-success{background:#ddf3e5;color:#16583d;border-color:#aad5b7}
+.fiche-copy-helper{position:fixed;inset:auto auto 0 0;width:1px;height:1px;opacity:0;pointer-events:none}
+.fiche-data-grid{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.fiche-data-grid>div{padding:10px 0;min-width:0;border-top:1px solid #e9eeee}
+.fiche-data-grid dt{font-size:11px;color:#536a73;line-height:1.4;font-weight:600;margin-bottom:4px}
+.fiche-data-grid dd{font-size:13px;line-height:1.4;font-weight:700;color:#263f46;margin:0;overflow-wrap:anywhere}
+.fiche-expand{padding:0}
+.fiche-expand summary{min-height:54px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px;cursor:pointer;list-style:none}
+.fiche-expand summary::-webkit-details-marker{display:none}
+.fiche-expand summary svg{width:17px;height:17px;transition:transform .15s;color:#577075}
+.fiche-expand[open] summary svg{transform:rotate(90deg)}
+[dir=rtl] .fiche-expand:not([open]) summary svg{transform:rotate(180deg)}
+.fiche-expanded{padding:0 15px 15px}
+.fiche-expanded h4{font-size:13px;margin:16px 0 8px;color:#18343b}
+.fiche-note{font-size:12px;line-height:1.5;color:#536a72;margin:9px 0}
+.fiche-notes{font-size:13px;color:#233e45;overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.5;margin:0}
+.fiche-timeline{list-style:none;padding:0;margin:0}
+.fiche-timeline li{border-inline-start:2px solid #bbd5ca;padding:7px 0 10px 12px;padding-inline-start:12px;display:flex;flex-direction:column;gap:4px;font-size:12px;line-height:1.45;color:#3c5259;overflow-wrap:anywhere}
+.fiche-timeline small{color:#64777e;font-size:11px}
+#detail-dialog #detail-actions,#phone-dialog #phone-form>.modal-footer{position:relative;bottom:auto;flex:none;z-index:3;margin:0;padding:11px 16px max(11px,env(safe-area-inset-bottom,0px));background:#fff;border-top:1px solid #dce6e7;box-shadow:0 -3px 12px #20423909;display:flex;gap:8px;align-items:center}
+#detail-dialog #detail-actions>.btn,#phone-dialog #phone-form>.modal-footer>.btn{min-width:0;min-height:49px;justify-content:center;white-space:normal;flex:1 1 0;padding:10px;font-size:13px;line-height:1.3}
+#detail-dialog #detail-actions>.btn-dark{flex:1.4 1 0}
+#detail-dialog #detail-actions>.fiche-note{flex:1 1 100%;margin:0}
+#phone-dialog #phone-form{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;padding:0;overflow:hidden}
+.phone-editor-caption{font-size:12px;color:#536a72;line-height:1.4;margin:5px 0 0;overflow-wrap:anywhere}
+.phone-editor-nav{flex:none;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;padding:9px 12px;background:#fff;border-bottom:1px solid #dce6e7}
+.phone-editor-nav button{min-height:44px;width:100%;min-width:0;font-size:12px;font-weight:700;color:#405961;border:1px solid #dce6e7;background:#f7fafa;border-radius:9px;padding:6px;white-space:normal;overflow-wrap:anywhere}
+.phone-editor-nav button.active{border-color:#2b846a;background:#e5f4eb;color:#185b44}
+#phone-editor-scroll{flex:1 1 auto;min-height:0;overflow:auto;padding:13px 16px;overscroll-behavior:contain;scroll-padding-block:8px 14px}
+#phone-form .phone-form-section{scroll-margin-top:8px}
+#phone-form .phone-form-section h3{line-height:1.4;color:#18343b}
+#phone-form .form-field input,#phone-form .form-field select,#phone-form .form-field textarea{font-size:16px;min-height:44px}
+#phone-form .phone-editor-error{flex:none;margin:0 12px 8px;max-height:110px;overflow:auto;font-size:13px;line-height:1.4}
+#phone-dialog #phone-form>.modal-footer>#phone-submit{flex:2 1 0}
+#detail-dialog button:focus-visible,#detail-dialog summary:focus-visible,#phone-dialog button:focus-visible,#phone-dialog input:focus-visible,#phone-dialog select:focus-visible,#phone-dialog textarea:focus-visible{outline:2px solid #27866a;outline-offset:2px}
+@media(max-width:650px){
+  #detail-dialog,#phone-dialog{width:calc(100vw - 12px);max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 12px);max-width:100vw;border-radius:18px}
+  #detail-dialog>.modal-head,#phone-dialog>.modal-head{padding:10px 13px}
+  #detail-dialog #detail-content{padding:10px 12px 16px;gap:10px}
+  .fiche-hero,.fiche-section:not(.fiche-expand){padding:12px}
+  .fiche-hero-device .phone-avatar{height:65px;width:55px;flex-basis:55px}
+  .fiche-device-name h3{font-size:18px}
+  .fiche-price{padding:11px}
+  .fiche-price strong{font-size:17px}
+  .fiche-imei{padding:10px}
+  .fiche-imei>strong{font-size:18px}
+  .fiche-imei-actions .btn{font-size:11px}
+  .fiche-imei-actions svg{display:none}
+  .phone-editor-nav{grid-template-columns:repeat(3,minmax(0,1fr));padding:8px 10px}
+  #phone-editor-scroll{padding:11px 12px}
+  #detail-dialog #detail-actions,#phone-dialog #phone-form>.modal-footer{padding-inline:12px}
+}
+@media(prefers-reduced-motion:reduce){.fiche-expand summary svg{transition:none}}
+.fiche-feedback{flex:none;max-height:105px;overflow:auto;margin:0 12px 8px;padding:10px 12px;background:#e4f4eb;border:1px solid #b9dbca;border-radius:10px;color:#18573d;font-weight:700;font-size:13px;line-height:1.4}
+.fiche-feedback.error{color:#92292e;background:#fcebed;border-color:#f1c2c6}
+#detail-dialog #detail-content>*{flex:none}
