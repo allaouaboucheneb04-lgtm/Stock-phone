@@ -1,10 +1,10 @@
-import { readCode128Image, boxScanPlan } from './box-code128.mjs?v=65';
+import { readCode128Image, boxScanPlan } from './box-code128.mjs?v=66';
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails, BULK_PRICE_LIMIT, bulkPriceEligible, bulkPriceCurrency, bulkPriceSnapshot, bulkPriceAmount, planBulkPrices, stockOverview, stockModel, filterStock } from './core.mjs?v=65';
-import { openPortal } from './portal.mjs?v=65';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=65';
-import { lookupDeviceByImei } from './tac.mjs?v=65';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails, BULK_PRICE_LIMIT, bulkPriceEligible, bulkPriceCurrency, bulkPriceSnapshot, bulkPriceAmount, planBulkPrices, stockOverview, stockModel, filterStock } from './core.mjs?v=66';
+import { openPortal } from './portal.mjs?v=66';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, login, logout as endSession, shared } from './store.mjs?v=66';
+import { lookupDeviceByImei } from './tac.mjs?v=66';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -24,7 +24,7 @@ function phoneLabel(phone) { return `${phone.brand} ${phone.model}${phone.capaci
 function phoneAvatar(phone) { const src = typeof phone.photo === 'string' && /^data:image\/(jpeg|jpg|png|webp);base64,/.test(phone.photo) ? `<img src="${phone.photo}" alt="Photo du téléphone">` : '<svg><use href="#i-phone"/></svg>'; return `<span class="phone-avatar">${src}</span>`; }
 function showToast(message, error = false) { const node=$('#toast'); node.textContent=message; node.classList.toggle('error',error); node.classList.add('show'); clearTimeout(state.toastTimer); state.toastTimer=setTimeout(()=>node.classList.remove('show'),3400); }
 function dialogOpen(name) { const dialog=$(`#${name}`); if (!dialog.open) dialog.showModal(); }
-function dialogClose(name) { const dialog=$(`#${name}`); if (dialog?.open){if(name==='bulk-price-dialog'&&state.bulkPriceSaving)return;if(name==='phone-dialog'&&state.phoneSaving)return;if(name==='sale-dialog'&&state.saleSaving)return;if(name==='detail-dialog'&&state.detailBusy)return;if(name==='scan-dialog'&&!rapidCloseAllowed())return;dialog.close();} }
+function dialogClose(name) { const dialog=$(`#${name}`); if (dialog?.open){if(name==='bulk-price-dialog'&&state.bulkPriceSaving)return;if(name==='quick-price-dialog'&&state.quickPriceSaving)return;if(name==='phone-dialog'&&state.phoneSaving)return;if(name==='sale-dialog'&&state.saleSaving)return;if(name==='detail-dialog'&&state.detailBusy)return;if(name==='scan-dialog'&&!rapidCloseAllowed())return;dialog.close();} }
 
 async function reload() {
   const result = await listData();
@@ -962,7 +962,7 @@ async function saveForm(event) {
 }
 function phoneDetailPermissions(phone){
   const admin=access?.role==='admin',locked=!!(phone.remittanceId||phone.remittanceBatchId),available=['stock','reserve'].includes(phone.status);
-  return {edit:editablePhone(phone),reserve:admin&&!locked&&phone.status==='stock',return:admin&&!locked&&['reserve','sold'].includes(phone.status),
+  return {edit:editablePhone(phone),price:admin&&bulkPriceEligible(phone),reserve:admin&&!locked&&phone.status==='stock',return:admin&&!locked&&['reserve','sold'].includes(phone.status),
     sell:admin&&!locked&&available&&physicalCountry(phone)===workCountry()&&physicalCountry(phone)===(phone.route?.endsWith('_DZ')?'DZ':'CA'),
     delete:admin&&!locked&&!phone.shipmentId&&phone.status!=='transit'};
 }
@@ -1010,7 +1010,7 @@ function openDetail(phone) {
   const extraActions=[];
   if(permissions.reserve)extraActions.push(detailButton('reserve',tr('Réserver','حجز'),'btn-outline'));
   if(permissions.return)extraActions.push(detailButton('return',sold?tr('Annuler la vente','إلغاء البيع'):tr('Remettre en stock','إعادة للمخزون'),'btn-outline'));
-  if(permissions.edit)extraActions.push(detailButton('edit-pricing',tr('Modifier les prix','تعديل الأسعار'),'btn-outline'));
+  if(permissions.edit&&!permissions.price)extraActions.push(detailButton('edit-pricing',tr('Modifier les prix','تعديل الأسعار'),'btn-outline'));
   if(permissions.delete)extraActions.push(detailButton('delete',tr('Supprimer le téléphone','حذف الهاتف'),'btn-danger','i-trash'));
   const extra=identity+location+detailSection(tr('Transport, frais et bénéfice','النقل والتكاليف والأرباح'),charges)+
     detailSection(tr('Notes et historique','الملاحظات والسجل'),'<p class="fiche-notes">'+esc(phone.notes||tr('Aucune note.','لا توجد ملاحظات.'))+'</p><h4>'+esc(tr('Derniers mouvements','آخر الحركات'))+'</h4>'+history)+
@@ -1019,6 +1019,7 @@ function openDetail(phone) {
   const footer=[];
   if(permissions.edit)footer.push(detailButton('edit',tr('Modifier','تعديل'),permissions.sell?'btn-outline':'btn-dark','i-edit'));
   if(permissions.sell)footer.push(detailButton('sell',tr('Vendre','بيع'),'btn-dark'));
+  if(permissions.price)footer.push(detailButton('price',tr('Prix à afficher','سعر العرض'),'btn-outline'));
   if(phone.status==='transit')footer.push('<p class="fiche-note">'+esc(tr('Confirme la réception dans Réceptions.','أكد الاستلام في قسم الاستلام.'))+'</p>');
   if(sold&&locked)footer.push('<p class="fiche-note">'+esc(tr('Vente liée à un transfert — annulation verrouillée.','البيع مرتبط بتحويل — الإلغاء مقفل.'))+'</p>');
   $('#detail-actions').innerHTML=footer.join('');
@@ -1046,6 +1047,7 @@ async function detailAction(action) {
       return;
     }
     if(!Object.hasOwn(permissions,action)||!permissions[action])return;
+    if(action==='price'){openQuickPrice(phone);return;}
     if(action!=='sell'){busy=true;state.detailBusy=true;for(const b of $$('#detail-dialog [data-detail-action]'))b.disabled=true;}
     if(phone.status==='transit')return;
     if(phone.shipmentId&&action==='delete')throw Error(boxMessage('Une fiche expédiée ne peut pas être supprimée sans rompre l’historique.','لا يمكن حذف بطاقة مشحونة مع الحفاظ على السجل.'));
@@ -1064,6 +1066,44 @@ async function detailAction(action) {
       $('#detail-dialog').close();await reload();showToast(t('Fiche supprimée.'));
     }
   } catch(error){const message=error?.message||t('Une erreur est survenue.');if($('#detail-dialog').open)detailFeedback(message,true);else showToast(message,true);}finally{if(busy){state.detailBusy=false;for(const b of $$('#detail-dialog [data-detail-action]'))b.disabled=false;}}
+}
+function quickPriceError(message){
+  const node=$('#quick-price-error');node.textContent=message||'';node.hidden=!message;
+}
+function openQuickPrice(phone){
+  if(!phoneDetailPermissions(phone).price||state.quickPriceSaving)return;
+  const tr=boxMessage,field='listPrice',currency=bulkPriceCurrency(phone,field),snapshot=bulkPriceSnapshot(phone,field);
+  state.quickPrice={id:phone.id,field,currency,scope:physicalCountry(phone),snapshot,blocked:false};
+  $('#quick-price-phone').textContent=phoneLabel(phone);
+  $('#quick-price-label').textContent=tr('Prix de vente prévu','سعر البيع المتوقع');
+  $('#quick-price-currency').textContent=currency;
+  const input=$('#quick-price-amount');input.value=Number.isFinite(snapshot.value)?String(snapshot.value):'';input.disabled=false;
+  $('#quick-price-save').disabled=false;quickPriceError('');
+  dialogOpen('quick-price-dialog');
+  input.focus();input.select();
+}
+async function saveQuickPrice(event){
+  event.preventDefault();
+  const request=state.quickPrice;if(!request||request.blocked||state.quickPriceSaving)return;
+  const input=$('#quick-price-amount'),button=$('#quick-price-save'),tr=boxMessage;
+  let amount;try{amount=bulkPriceAmount(input.value);}catch{quickPriceError(tr('Entre un montant valide (positif ou zéro).','أدخل مبلغًا صالحًا (موجب أو صفر).'));input.focus();return;}
+  if(amount===request.snapshot.value){dialogClose('quick-price-dialog');return;}
+  const phone=state.phones.find(p=>p.id===request.id);
+  if(!phone||!phoneDetailPermissions(phone).price){quickPriceError(tr('Ce téléphone ne peut plus être modifié.','لم يعد بالإمكان تعديل هذا الهاتف.'));return;}
+  state.quickPriceSaving=true;input.disabled=true;button.disabled=true;quickPriceError('');
+  try{
+    await commitBulkPrices({field:request.field,currency:request.currency,scope:request.scope,amount,snapshots:[request.snapshot],reason:tr('Modification du prix affiché','تعديل سعر العرض')});
+    state.quickPrice=null;$('#quick-price-dialog').close();
+    try{await reload();const saved=state.phones.find(p=>p.id===request.id);if(saved){openDetail(saved);detailFeedback(tr('Prix à afficher enregistré.','تم حفظ سعر العرض.'));}else if($('#detail-dialog').open)$('#detail-dialog').close();}
+    catch{if($('#detail-dialog').open)$('#detail-dialog').close();showToast(tr('Prix enregistré. Actualise le stock pour voir le nouveau prix.','تم حفظ السعر. حدّث المخزون لرؤية السعر الجديد.'));}
+  }catch(e){
+    const changed=['bulk-price-changed','bulk-price-currency'].includes(e.message);
+    if(changed){
+      request.blocked=true;
+      quickPriceError(tr('La fiche a changé. Ferme cette fenêtre et ouvre de nouveau le prix.','تغيرت البطاقة. أغلق هذه النافذة وافتح السعر مرة أخرى.'));
+      try{await reload();const fresh=state.phones.find(p=>p.id===request.id);if(fresh)openDetail(fresh);else if($('#detail-dialog').open)$('#detail-dialog').close();}catch{}
+    }else quickPriceError(e.message==='bulk-price-access'?tr('Modification réservée aux administrateurs.','التعديل مخصص للمسؤولين.'):e.message||tr('Enregistrement impossible. Réessaie.','تعذر الحفظ. حاول مرة أخرى.'));
+  }finally{state.quickPriceSaving=false;input.disabled=!!request.blocked;button.disabled=!!request.blocked;}
 }
 async function saveSale(event) {
   event.preventDefault();if(state.saleSaving)return;
@@ -1495,7 +1535,7 @@ function setScanPresentation(manualOnly){
   dialog.classList.toggle('manual-only',manualOnly);
   const heading=dialog.querySelector('h2'),description=dialog.querySelector('.scan-description');
   heading.textContent=manualOnly?boxMessage('Réception manuelle','الاستلام اليدوي'):boxMessage('Scanner un IMEI','مسح IMEI');
-  dialog.querySelector('.eyebrow').textContent=manualOnly?boxMessage('SAISIE MANUELLE · v65','إدخال يدوي · v65'):boxMessage('SCAN DIRECT · v65','مسح مباشر · v65');
+  dialog.querySelector('.eyebrow').textContent=manualOnly?boxMessage('SAISIE MANUELLE · v66','إدخال يدوي · v66'):boxMessage('SCAN DIRECT · v66','مسح مباشر · v66');
   description.textContent=manualOnly?boxMessage('Saisis l’IMEI ou l’IMEI 2 de chaque boîte, puis confirme le lot à la fin.','أدخل IMEI أو IMEI 2 لكل علبة، ثم أكد الشحنة في النهاية.'):boxMessage('Place le code-barres IMEI ou le QR code de la boîte devant l’appareil photo.','وجّه رمز IMEI أو رمز QR الموجود على العلبة إلى الكاميرا.');
   $('#scan-manual-label').textContent=boxMessage('IMEI ou IMEI 2 (15 chiffres)','IMEI أو IMEI 2 (15 رقمًا)');
   $('#manual-imei').placeholder=boxMessage('Saisir les 15 chiffres','أدخل 15 رقمًا');
@@ -1539,7 +1579,7 @@ async function startNativeCamera(){
   try{await video.play();}catch(e){stream.getTracks().forEach(t=>t.stop());nativeScanStream=null;video.remove();throw e;}
   if(!$('#scan-dialog').open||nativeScanStream!==stream){stream.getTracks().forEach(t=>t.stop());return false;}
   state.scanLocked=false;state.scanning=true;
-  scanStatus(boxMessage('Caméra prête · v65 — mode de secours. Cadre le code IMEI.','الكاميرا جاهزة · v65 — وضع احتياطي. وجّهها إلى رمز IMEI.'));
+  scanStatus(boxMessage('Caméra prête · v66 — mode de secours. Cadre le code IMEI.','الكاميرا جاهزة · v66 — وضع احتياطي. وجّهها إلى رمز IMEI.'));
   startBoxAssist();void configureScanCamera().catch(()=>{});return true;
 }
 async function startScanner() {
@@ -1578,7 +1618,7 @@ async function startScanner() {
         }
         if(!$('#scan-dialog').open||state.scanner!==scanner||document.hidden){try{await scanner.stop();}catch{}return;}
         state.scanning=true;
-        scanStatus(boxMessage('Caméra prête · v65. Cadre le code IMEI.','الكاميرا جاهزة · v65. وجّهها إلى رمز IMEI.'));
+        scanStatus(boxMessage('Caméra prête · v66. Cadre le code IMEI.','الكاميرا جاهزة · v66. وجّهها إلى رمز IMEI.'));
         // Optional enhanced reader cannot interrupt camera startup.
         try{startBoxAssist();void configureScanCamera().catch(()=>{});}catch{}
       }catch(e){
@@ -1589,7 +1629,7 @@ async function startScanner() {
       }
     }catch(error){
       await stopScanner();
-      if($('#scan-dialog').open)scanStatus(boxMessage('Caméra indisponible · v65 : ','الكاميرا غير متاحة · v65: ')+scannerError(error)+boxMessage(' — Relance la caméra ou utilise une photo.',' — أعد تشغيل الكاميرا أو استخدم صورة.'),true);
+      if($('#scan-dialog').open)scanStatus(boxMessage('Caméra indisponible · v66 : ','الكاميرا غير متاحة · v66: ')+scannerError(error)+boxMessage(' — Relance la caméra ou utilise une photo.',' — أعد تشغيل الكاميرا أو استخدم صورة.'),true);
     }finally{state.scanningStart=false;}
   })();
   try{await scannerStartup;}finally{scannerStartup=null;}
@@ -2521,6 +2561,9 @@ function wire() {
   $('#sale-dialog').addEventListener('close',()=>{const id=state.saleId;state.saleId=null;if(id){const p=state.phones.find(p=>p.id===id);if(p)openDetail(p);}});
   for(const id of [...Object.values(costFieldIds),'form-cost','form-price'])$('#'+id).addEventListener('input',()=>{const old=state.phones.find(p=>p.id===state.editingId);if(old)updateCostPreview(old,currentCorrection(old).route);});
   $('#sale-form').addEventListener('submit',saveSale);
+  $('#quick-price-form').addEventListener('submit',saveQuickPrice);
+  $('#quick-price-dialog').addEventListener('cancel',e=>{if(state.quickPriceSaving)e.preventDefault();});
+  $('#quick-price-dialog').addEventListener('close',()=>{state.quickPrice=null;});
   $('#form-scan').addEventListener('click',()=>openScanner('form'));
   $('#form-imei').addEventListener('input',e=>{
     const imei=normalizeImei(e.target.value);

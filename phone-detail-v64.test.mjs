@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {trade,physicalCountry,routes,money,canAccess} from './core.mjs';
+import {trade,physicalCountry,routes,money,canAccess,bulkPriceEligible} from './core.mjs';
 const app=readFileSync(new URL('./app.mjs',import.meta.url),'utf8');
 const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
 const css=readFileSync(new URL('./styles.css',import.meta.url),'utf8');
@@ -33,14 +33,14 @@ function $(key){
 }
 const esc=x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const tr=(fr,ar)=>lang==='fr'?fr:ar;
-const context=vm.createContext({$, $$:()=>[],state,access,trade,routes,money,canAccess,physicalCountry,workCountry:()=>country,
+const context=vm.createContext({$, $$:()=>[],state,access,trade,routes,money,canAccess,bulkPriceEligible,physicalCountry,workCountry:()=>country,
   editablePhone:p=>access.role==='admin'&&(!(p.remittanceId||p.remittanceBatchId)||canAccess(access,'transfers')),boxMessage:tr,t:x=>x,esc,stockConditionText:x=>x,stockModel:p=>p.brand+' '+p.model,stockPrice:(v,c)=>Number(v)>0?money(v,c):'Non renseigné',
   countryLabel:p=>physicalCountry(p)==='DZ'?'Algérie':physicalCountry(p),statusText:p=>p,phoneAvatar:()=>'<span class="phone-avatar"></span>',phoneLabel:p=>p.brand+' '+p.model,costLabel:p=>money(trade(p).cost,trade(p).costCurrency),shipmentFeeLabel:()=> '25 CAD',dateText:x=>x||'—',eventSummary:x=>x,dialogOpen:id=>{opened.push(id);$('#'+id).open=true;},dialogClose:id=>{$('#'+id).open=false;},openEdit:(...a)=>calls.push(['edit',...a]),openLabel:(...a)=>calls.push(['label',...a]),setView:id=>calls.push(['view',id]),Event:class {constructor(type){this.type=type}},phoneSectionIds:{identity:'id',pricing:'price',location:'location',costs:'costs',notes:'notes',correction:'correction'},updateStatus:async(...a)=>moves.push(a),cancelRecordedSale:async p=>moves.push(['cancel-sale',p]),showToast:(...a)=>calls.push(['toast',...a]),language:'fr'});
 const slice=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b,app.indexOf(a)));
 vm.runInContext(slice('function phoneDetailPermissions','async function updateStatus')+slice('async function detailAction','async function saveSale'),context);
 const render=p=>{state.phones=[p];context.record=p;vm.runInContext('openDetail(record)',context);return [$('#detail-content').innerHTML,$('#detail-actions').innerHTML]};
 let [body,footer]=render(sample);
-assert.match(body,/CAD/);assert.match(body,/DZD/);assert.match(body,/Modifier les prix/);assert.match(body,/data-copy-imei="356938035643809"/);assert.match(body,/data-copy-imei="490154203237518"/);assert.match(body,/data-detail-action="label2"/);assert.match(body,/data-detail-action="verify2"/);assert.match(body,/&lt;script&gt;/);assert.doesNotMatch(body,/<script>/);
+assert.match(body,/CAD/);assert.match(body,/DZD/);assert.match(footer,/Prix à afficher/);assert.match(body,/data-copy-imei="356938035643809"/);assert.match(body,/data-copy-imei="490154203237518"/);assert.match(body,/data-detail-action="label2"/);assert.match(body,/data-detail-action="verify2"/);assert.match(body,/&lt;script&gt;/);assert.doesNotMatch(body,/<script>/);
 assert.match(footer,/data-detail-action="sell"/);assert.match(body,/data-detail-action="reserve"/);assert.doesNotMatch(footer,/data-detail-action="reserve"/);assert.match(body,/data-detail-action="delete"/);assert.doesNotMatch(footer,/data-detail-action="delete"/);
 assert.equal($('#detail-content').scrollTop,0);
 await vm.runInContext("detailAction('edit-pricing')",context);
@@ -60,7 +60,7 @@ await vm.runInContext("detailAction('return')",context);assert.equal(moves.at(-1
 const locked={...sold,remittanceId:'r-1',receivedCAD:650,remittanceRate:200};access.permissions=[];
 [body,footer]=render(locked);assert.doesNotMatch(footer,/data-detail-action="(edit|return|sell)"/);assert.doesNotMatch(body,/data-detail-action="delete"/);assert.match(footer,/annulation verrouillée/);
 access.permissions=undefined;access.role='employee';[body,footer]=render(sample);assert.doesNotMatch(body,/data-detail-action="(edit|delete)/);assert.doesNotMatch(footer,/data-detail-action="(edit|sell|reserve)"/);
-access.role='admin';lang='ar';[body,footer]=render(sample);assert.match(body,/تعديل الأسعار/);assert.match(footer,/بيع/);
+access.role='admin';lang='ar';[body,footer]=render(sample);assert.match(footer,/سعر العرض/);assert.match(footer,/بيع/);
 console.log('OK — nouvelle fiche, affichage CAD/DZD, IMEI 1/2, QR, vérification, accès direct aux prix, actions par statut et pays, transfert verrouillé, droits, arabe et structure mobile.');
 
 const clipboardCalls=[];context.navigator={clipboard:{writeText:async value=>clipboardCalls.push(value)}};
