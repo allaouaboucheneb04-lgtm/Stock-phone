@@ -387,3 +387,47 @@ input[type=checkbox]{accent-color:var(--sp-accent);width:20px;height:20px;flex:n
 
 /* v60 scanner: show the actual full frame without cropping the barcode edges. */
 .scanner-viewport video[data-native-scan]{display:block;width:100%;height:auto;max-height:55dvh;object-fit:contain!important}
+
+/* v61 — Reception workspace and camera-free entry. */
+.receipts-module{padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important}
+.receipts-module>.modal-head{display:none}
+.receipts-module>.modal-body{padding:0!important}
+.receipt-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.receipt-kpi{display:flex;flex-direction:column;justify-content:space-between;gap:9px;border:1px solid var(--sp-line);background:#fff;border-radius:14px;padding:14px 12px;min-height:92px;min-width:0}
+.receipt-kpi span{font-weight:700;color:#49606a;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.receipt-kpi strong{font-size:27px;line-height:1.1;color:var(--sp-ink);font-variant-numeric:tabular-nums}
+.receipt-kpi.pending,.receipt-kpi.transit{background:#fff8ed;border-color:#eedfc5}.receipt-kpi.pending strong,.receipt-kpi.transit strong{color:#855615}
+.receipt-kpi.received{background:#eef8f3;border-color:#cfe6d9}.receipt-kpi.received strong{color:#13634e}
+.receipt-kpi.issue{background:#fff3f1;border-color:#edd8d3}.receipt-kpi.issue strong{color:#943e35}
+.receipt-toolbar{display:grid;gap:12px;background:#fff;border:1px solid var(--sp-line);border-radius:14px;padding:14px;margin-bottom:12px}
+.receipt-toolbar .form-field{margin:0;font-size:13px}.receipt-toolbar input{min-height:48px;font-size:16px}
+.receipt-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.receipt-filter{min-height:46px;padding:8px 4px;background:#f3f6f5;border:1px solid #d8e3df;color:#334d55;border-radius:10px;font-size:13px;font-weight:700;line-height:1.25;white-space:normal}
+.receipt-filter[aria-pressed="true"]{background:#174b3e;border-color:#174b3e;color:white}
+.receipt-filter:focus-visible,.receipt-actions .btn:focus-visible,.manual-form input:focus-visible{outline:3px solid #16866d;outline-offset:2px}
+.receipt-list-count{font-size:12px;color:#49606a;margin:0}
+.receipt-lots{display:grid;gap:12px}.receipt-lot{background:white;border:1px solid var(--sp-line);padding:16px;margin:0!important;border-radius:15px;min-width:0}
+.receipt-lot[hidden],.receipt-empty[hidden]{display:none!important}
+.receipt-lot-active{border-color:#4e9a82;box-shadow:0 0 0 1px #4e9a8220}
+.receipt-lot-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:14px}
+.receipt-lot-identity{min-width:0}.receipt-lot-identity h3{font-size:17px;font-weight:750;margin:0 0 4px;overflow-wrap:anywhere}
+.receipt-lot-date,.receipt-lot-fee{font-size:12px;color:#526972;line-height:1.5;margin:0 0 8px}
+.receipt-status{font-size:11px;font-weight:750;border-radius:999px;padding:6px 9px;line-height:1.3;flex-shrink:0}
+.receipt-status.pending{background:#fff2d8;color:#785010}.receipt-status.complete{background:#e5f5ec;color:#185e48}.receipt-status.neutral{background:#eef1f2;color:#465b64}
+.receipt-lot-tally{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;font-size:13px;color:#49606a;margin-bottom:8px}.receipt-lot-tally strong{font-size:23px;font-weight:800;color:var(--sp-ink);font-variant-numeric:tabular-nums}
+.receipt-lot-tally span{margin-inline-start:auto;font-weight:700;color:#785010}
+.receipt-lot progress{display:block;width:100%;height:9px;accent-color:#158367;margin:0 0 12px}
+.receipt-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0 8px}
+.receipt-actions .btn{display:flex;justify-content:center;gap:7px;align-items:center;min-height:50px;padding:10px 8px;white-space:normal;font-size:13px;line-height:1.3}
+.receipt-actions svg{width:19px;height:19px;flex-shrink:0}
+.receipt-lot-warning{background:#fff3f0;color:#8c332c;font-size:12px;font-weight:700;padding:10px;border-radius:9px;line-height:1.5;margin:8px 0}
+.receipt-complete-note{color:#176148;font-size:13px;font-weight:700;margin:12px 0}
+.receipt-lot details{border-top:1px solid var(--sp-line);padding-top:8px;margin-top:10px}.receipt-lot summary{min-height:44px;display:flex;align-items:center;gap:6px;color:#344d56;cursor:pointer;list-style:none}.receipt-lot summary::after{content:"+";margin-inline-start:auto;font-size:18px}.receipt-lot details[open] summary::after{content:"−"}
+.receipt-lot .shipment-device-row .btn{min-height:44px;margin-top:6px}
+.receipt-empty{background:#fff;border:1px dashed var(--sp-line);padding:24px;border-radius:12px;color:#526972;text-align:center;line-height:1.5}
+.manual-input-label{display:block;font-size:13px;font-weight:750;color:#304954;margin:0 0 8px}.manual-form input{font-size:16px;min-height:48px}.manual-form input[aria-invalid="true"]{border-color:#a94437;outline-color:#a94437}.manual-form .btn{min-height:48px;min-width:90px}.manual-feedback{font-size:12px;line-height:1.5;margin:6px 0 0;color:#963b32;min-height:0}.manual-feedback:empty{display:none}
+#scan-dialog.manual-only .scanner-viewport,#scan-dialog.manual-only .scan-camera-controls,#scan-dialog.manual-only .scan-actions,#scan-dialog.manual-only #scan-capture-box,#scan-dialog.manual-only #scan-photo-results,#scan-dialog.manual-only .manual-divider,#scan-dialog.manual-only .scan-audio-row{display:none!important}
+#scan-dialog.manual-only #scan-manual-area{background:#f4f9f6;border:1px solid #cddfd5;border-radius:13px;padding:13px;margin:0 0 12px}
+#scan-dialog.manual-only #scan-message{min-height:0;padding:8px 0}
+@media(max-width:650px){.receipt-overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.receipt-lot{padding:14px}.receipt-kpi{padding:12px}.receipt-filter{font-size:12px}.receipt-actions .btn{font-size:12px}}
+@media(max-width:350px){.receipt-actions{grid-template-columns:1fr}.manual-form{flex-wrap:wrap}.manual-form .btn{width:100%}}
