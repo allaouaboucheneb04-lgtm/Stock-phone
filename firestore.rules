@@ -74,7 +74,7 @@ service cloud.firestore {
         let p=f().partnerId;
         let kind=f().kind;
         return f().type=='entry' && partner(p) && str(f().note) &&
-          (kind=='transfer' && base(['partnerId','kind','note','cad','dzd']) && num(f().cad) && num(f().dzd) && fx(f().dzd/f().cad) && get(/databases/$(database)/documents/stores/$(shop)/partnershipFinance/$(p)).data.transferMode=='manual' ||
+          (kind=='transfer' && base(['partnerId','kind','note','cad','dzd']) && num(f().cad) && num(f().dzd) && f().dzd <= 10000 * f().cad && get(/databases/$(database)/documents/stores/$(shop)/partnershipFinance/$(p)).data.transferMode=='manual' ||
            kind=='expense' && base(['partnerId','kind','note','currency','amount']) && f().currency in ['CAD','DZD'] && num(f().amount) ||
            kind=='capital' && base(['partnerId','kind','note','currency','amount','side','initial','rate']) && f().currency in ['CAD','DZD'] && num(f().amount) && f().side in ['partner','store'] && f().initial is bool && (f().currency=='CAD' && f().rate==1 || f().currency=='DZD' && fx(f().rate)));
       }
