@@ -7,6 +7,8 @@ const number=(n,d=4)=>Number.isFinite(n)?new Intl.NumberFormat(locale,{maximumFr
 const kindLabel=k=>({capital:tr('Apport de capital','مساهمة في رأس المال'),expense:tr('Dépense','مصروف'),transfer:tr('Transfert reçu','تحويل مستلم')})[k]||k;
 const sideLabel=s=>s==='partner'?tr('Partenaire','الشريك'):tr('Magasin','المتجر');
 const errors={
+ 'partner-email-invalid':()=>tr('Adresse Google invalide. Vérifie le courriel.','عنوان Google غير صالح. تحقق من البريد الإلكتروني.'),
+ 'partner-link-limit':()=>tr('Limite de partenariats pour ce compte atteinte.','تم بلوغ الحد الأقصى للشراكات لهذا الحساب.'),
  'partner-invalid':()=>tr('Vérifie le nom, le taux et le pourcentage.','تحقق من الاسم والسعر والنسبة.'),
  'partner-duplicate':()=>tr('Ce partenariat existe déjà.','هذا الشريك موجود بالفعل.'),
  'entry-invalid':()=>tr('Vérifie les montants, la devise, le taux et le motif.','تحقق من المبلغ والعملة والسعر والسبب.'),
@@ -104,6 +106,33 @@ export function createPartnershipPage(host,{load,save,storeName=''}){
    const select=choose(selection,tr('Partenaire / magasin','الشريك / المتجر'),partners.map(p=>[p.id,p.name+' · '+p.storeName]),selected);
    select.onchange=()=>{selected=select.value;checked.clear();message='';render();};
    const partner=partners.find(p=>p.id===selected),s=summaries.find(x=>x.partner.id===selected);
+   const account=card(host,tr('Accès Google du partenaire','دخول الشريك عبر Google'));
+   const linked=partner.partnerEmail||'';
+   el(account,'p',linked?tr('Adresse autorisée : ','العنوان المصرح به: ')+linked:tr('Aucun compte Google autorisé pour ce partenariat.','لا يوجد حساب Google مصرح له بهذه الشراكة.'),linked?'partnership-linked':'partnership-hint');
+   el(account,'p',tr('Le partenaire se connecte avec cette adresse Google et consulte uniquement ce partenariat. La même adresse peut être autorisée dans plusieurs magasins.','يسجل الشريك الدخول بهذا العنوان ويطلع فقط على هذه الشراكة. يمكن اعتماد نفس العنوان في عدة متاجر.'),'partnership-hint');
+   const inviteForm=el(account,'form','','partnership-form');
+   const email=field(inviteForm,tr('Adresse du compte Google','عنوان حساب Google'),'email',linked);
+   email.maxLength=254;email.autocomplete='email';email.dir='ltr';
+   submit(inviteForm,linked?tr('Modifier le compte autorisé','تغيير الحساب المصرح به'):tr('Autoriser le partenaire','السماح للشريك'),()=>{
+     const next=email.value.trim().toLowerCase();
+     if(next===linked)return;
+     if(!confirm(linked?tr('Remplacer l’adresse ? L’ancien compte perdra son accès à ce partenariat.','هل تريد تغيير العنوان؟ سيفقد الحساب القديم الوصول إلى هذه الشراكة.'):tr('Autoriser cette adresse Google à lire les données de ce partenariat ?','السماح لهذا العنوان بقراءة بيانات هذه الشراكة؟')))return;
+     return act('link',{partnerId:selected,email:next,before:linked});
+   });
+   if(linked){
+     const inviteActions=el(account,'div','','partnership-actions');
+     const url=new URL(location.href);url.hash='';url.search='';
+     const invitationText=tr('Ton accès Stock Phone est autorisé pour ','تم السماح لك بدخول Stock Phone لشراكة ')+partner.storeName+'. '+tr('Ouvre ce lien et choisis Se connecter avec Google, avec ton compte ','افتح هذا الرابط وسجل الدخول بحساب Google ')+linked+' : '+url.href;
+     const mail=el(inviteActions,'a',tr('Préparer le courriel d’invitation','إعداد رسالة الدعوة'),'btn btn-outline');
+     mail.href='mailto:'+encodeURIComponent(linked)+'?subject='+encodeURIComponent('Stock Phone – '+tr('Invitation partenaire','دعوة شريك'))+'&body='+encodeURIComponent(invitationText);
+     button(inviteActions,tr('Copier l’invitation','نسخ الدعوة'),async()=>{
+       try{await navigator.clipboard.writeText(invitationText);status.textContent=tr('Invitation copiée. Envoie-la au partenaire.','تم نسخ الدعوة. أرسلها للشريك.');}catch{prompt(tr('Copie cette invitation :','انسخ هذه الدعوة:'),invitationText);}
+     });
+     button(inviteActions,tr('Retirer l’accès','إلغاء الوصول'),()=>{
+       if(confirm(tr('Retirer cet accès Google ? Les données financières seront conservées.','إلغاء وصول Google؟ ستبقى البيانات المالية محفوظة.')))void act('link',{partnerId:selected,email:'',before:linked});
+     });
+     el(account,'small',tr('L’autorisation est enregistrée dans Firebase. L’envoi du courriel reste à faire.','تم تسجيل التصريح في Firebase. يجب إرسال الدعوة.'),'partnership-hint');
+   }
    const overview=card(host,partner.name+' · '+partner.storeName);
    const grid=metrics(overview);
    metric(grid,tr('Taux moyen DZD / CAD','متوسط السعر DZD / CAD'),number(s.averageRate),s.hasActualRate?tr('Pondéré (transferts reçus)','مرجح (التحويلات المستلمة)'):tr('Taux initial provisoire','السعر الأولي المؤقت'));
@@ -240,4 +269,90 @@ export function mountGlobalPartnershipReport(parent,load){
    }catch(e){body.replaceChildren();el(body,'p',reportError(e),'partnership-warning');}
    finally{busy=false;}
  });
+}
+
+
+// This portal deliberately contains no financial or inventory mutation controls.
+export function mountPartnerAccount(parent,{list,load,initialLinks=[]}){
+  const panel=card(parent,tr('Mon espace partenaire','مساحة الشريك'));
+  panel.classList.add('partner-account');
+  el(panel,'p',tr('Vue personnelle · lecture seule','عرض شخصي · للقراءة فقط'),'partnership-hint');
+  const status=el(panel,'p','','partnership-status');status.setAttribute('role','status');
+  const body=el(panel,'div','','partner-account-body');
+  let busy=false,selection='',items=[];
+  const reload=button(panel,tr('Actualiser mes partenariats','تحديث شراكاتي'),refresh);
+  function display(){
+    body.replaceChildren();
+    if(!items.length){el(body,'p',tr('Aucun partenariat accessible. Vérifie le compte Google avec le magasin.','لا توجد شراكات متاحة. تحقق من حساب Google مع المتجر.'));return;}
+    const complete=items.filter(i=>!i.error);
+    if(complete.length===items.length){
+      const all=complete.map(i=>summarizePartner(i.records[0],i.records,i.phones));
+      const g=metrics(body),sum=k=>all.some(x=>x[k]===null)?null:all.reduce((n,x)=>n+x[k],0);
+      metric(g,tr('Mes partenariats','شراكاتي'),String(items.length));
+      metric(g,tr('Mes mises initiales','مساهماتي الأولية'),fmt(all.reduce((n,x)=>n+x.initial.partner,0)));
+      metric(g,tr('Mes apports cumulés','إجمالي مساهماتي'),fmt(all.reduce((n,x)=>n+x.capital.partner,0)));
+      metric(g,tr('Mon bénéfice conservé estimé','أرباحي المحتجزة التقديرية'),fmt(sum('partnerProfit')));
+      metric(g,tr('Mon capital actuel estimé','رأس مالي الحالي التقديري'),fmt(sum('partnerCurrent')));
+      if(all.some(s=>s.missing.length||s.review.length||s.cash.CAD<-.005||s.cash.DZD<-.005))el(body,'p',tr('Certaines données sont à vérifier : les estimations sont provisoires.','بعض البيانات تحتاج مراجعة: التقديرات مؤقتة.'),'partnership-warning');
+    }else el(body,'p',tr('Certains partenariats ne sont pas accessibles. Aucun total global incomplet n’est affiché.','بعض الشراكات غير متاحة. لن يظهر إجمالي ناقص.'),'partnership-warning');
+    if(!items.some(i=>i.id===selection))selection=items[0].id;
+    const picker=choose(body,tr('Magasin / partenariat','المتجر / الشراكة'),items.map(i=>[i.id,i.error?tr('Partenariat indisponible','شراكة غير متاحة'):i.storeName+' · '+i.records[0].name+' / '+i.records[0].storeName]),selection);
+    picker.onchange=()=>{selection=picker.value;display();};
+    const item=items.find(i=>i.id===selection);
+    if(item.error){el(body,'p',tr('Impossible de lire ce partenariat. Actualise ou contacte le magasin.','تعذرت قراءة هذه الشراكة. حدّث الصفحة أو اتصل بالمتجر.'),'partnership-warning');return;}
+    const partner=item.records[0],s=summarizePartner(partner,item.records,item.phones);
+    const detail=card(body,item.storeName+' · '+partner.name+' / '+partner.storeName);
+    const g=metrics(detail);
+    metric(g,tr('Ma part du résultat','حصتي من النتيجة'),number(partner.partnerShare,2)+' %');
+    metric(g,tr('Ma mise initiale','مساهمتي الأولية'),fmt(s.initial.partner));
+    metric(g,tr('Mes apports','مساهماتي'),fmt(s.capital.partner));
+    metric(g,tr('Mon bénéfice estimé','أرباحي التقديرية'),fmt(s.partnerProfit));
+    metric(g,tr('Mon capital actuel estimé','رأس مالي الحالي التقديري'),fmt(s.partnerCurrent));
+    metric(g,tr('Capital total du partenariat','إجمالي رأس مال الشراكة'),fmt(s.invested));
+    metric(g,tr('Taux moyen DZD / CAD','متوسط سعر الصرف DZD / CAD'),number(s.averageRate),s.hasActualRate?tr('Pondéré','مرجح'):tr('Taux initial','السعر الأولي'));
+    metric(g,tr('Stock au coût','المخزون بالتكلفة'),fmt(s.stockCAD),fmt(s.stockDZD,'DZD')+' · '+s.stockCount+' '+tr('téléphones','هاتف'));
+    metric(g,tr('Ventes','المبيعات'),cashText(s.sales),s.sold+' '+tr('vendus','مباع'));
+    metric(g,tr('Transferts reçus','التحويلات المستلمة'),fmt(s.transferredCAD),fmt(s.transferredDZD,'DZD'));
+    metric(g,tr('Dépenses','المصروفات'),cashText(s.expenses));
+    if(s.missing.length||s.review.length||s.cash.CAD<-.005||s.cash.DZD<-.005)el(detail,'p',tr('Données à vérifier ; estimations provisoires.','بيانات للمراجعة؛ التقديرات مؤقتة.'),'partnership-warning');
+    const stock=details(body,tr('Mes téléphones affectés','هواتفي المخصصة')+' ('+s.assigned.length+')');stock.open=true;
+    const q=field(stock,tr('Rechercher modèle ou IMEI','البحث بالطراز أو IMEI'),'search','');q.required=false;
+    const list=el(stock,'div','','partnership-phone-list');
+    function renderPhones(){
+      list.replaceChildren();
+      const terms=q.value.trim().toLowerCase();
+      const matching=s.assigned.filter(p=>[p.brand,p.model,p.imei,p.storage,p.color].filter(Boolean).join(' ').toLowerCase().includes(terms));
+      if(!matching.length)el(list,'p',tr('Aucun téléphone.','لا توجد هواتف.'));
+      const labels={sold:tr('Vendu','مباع'),transit:tr('En transit','قيد الشحن'),reserve:tr('Réservé','محجوز')};
+      for(const p of matching){
+        const row=el(list,'article','','partner-phone-readonly');const info=el(row,'div');
+        el(info,'strong',[p.brand,p.model,p.storage,p.color].filter(Boolean).join(' ')||'—');
+        el(info,'small',[p.imei,labels[p.status]||tr('En stock','في المخزون'),p.route].filter(Boolean).join(' · '));
+        const buy=p.route==='DZ_DZ'?'DZD':'CAD',sell=['CA_DZ','DZ_DZ'].includes(p.route)?'DZD':'CAD';
+        el(row,'small',tr('Achat','الشراء')+' : '+fmt(Number(p.purchasePrice||0),buy)+(p.status==='sold'?' · '+tr('Vente','البيع')+' : '+fmt(Number(p.salePrice||0),sell):''));
+      }
+    }
+    q.oninput=renderPhones;renderPhones();
+    const history=details(body,tr('Historique des opérations','سجل العمليات'));history.open=true;
+    const {entries,reversed}=partnerData(item.records);
+    if(!entries.length)el(history,'p',tr('Aucune opération enregistrée.','لا توجد عمليات مسجلة.'));
+    for(const e of entries.filter(e=>e.partnerId===partner.id).sort((a,b)=>String(b.at).localeCompare(String(a.at)))){
+      const row=el(history,'article','','partnership-history-row');
+      el(row,'strong',kindLabel(e.kind)+(reversed.has(e.id)?' · '+tr('Annulé','ملغى'):''));
+      el(row,'p',e.kind==='transfer'?fmt(e.cad)+' ← '+fmt(e.dzd,'DZD')+' · '+number(e.dzd/e.cad)+' DZD/CAD':fmt(e.amount,e.currency)+(e.kind==='capital'?' · '+sideLabel(e.side):''));
+      el(row,'small',[when(e.at),e.note].filter(Boolean).join(' · '));
+    }
+  }
+  async function refresh(){
+    if(busy)return;
+    busy=true;reload.disabled=true;items=[];body.replaceChildren();status.textContent=tr('Chargement…','جارٍ التحميل…');
+    try{
+      const links=await list();
+      items=await Promise.all(links.map(async link=>{try{return {...await load(link),id:link.id};}catch(e){return {id:link.id,error:e.code||e.message};}}));
+      status.textContent='';display();
+    }catch{status.textContent=tr('Lecture impossible. Réessaie.','تعذرت القراءة. حاول مجددًا.');}
+    finally{busy=false;reload.disabled=false;}
+  }
+  if(initialLinks.length)void refresh();
+  return {refresh};
 }

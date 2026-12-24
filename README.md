@@ -80,3 +80,12 @@ Dans **Menu → Finances → Partenaires & capital**, un administrateur complet 
 Tests : `node --test *.test.mjs tests.mjs`.
 
 Le super administrateur dispose d’une vue globale **en lecture seule** dans Équipe & invitations (ou son portail autonome). Les règles autorisent le super administrateur à lire le registre de partenariat et les téléphones/ventes du jeu de données actif de chaque magasin, mais ne lui attribuent aucun droit d’écriture dans un magasin dont il n’est pas administrateur complet.
+
+
+### Accès Google partenaire (v71)
+
+Un administrateur complet sélectionne un partenariat dans **Menu → Finances → Partenaires & capital**, renseigne l’adresse du compte Google du partenaire et confirme l’autorisation. Il peut préparer un courriel d’invitation ou copier le lien ; aucun courriel n’est envoyé automatiquement. Le partenaire ouvre Stock Phone et se connecte via Google avec l’adresse autorisée. Son portail est en lecture seule et peut regrouper plusieurs partenariats de plusieurs magasins avec un seul compte. Les chiffres globaux personnels additionnent uniquement les parts du partenaire ; chaque relation conserve ses propres taux, apports et pourcentage.
+
+Les règles exigent une identité Google vérifiée, un lien exact vers le partenariat, et une affectation explicite pour chaque téléphone. Les requêtes de stock sont des lectures par identifiant, jamais une liste complète. Le changement d’adresse ou le retrait d’accès est transactionnel et ne supprime aucun apport ni vente. Un partenaire ne reçoit aucun droit d’écriture ou rôle employé/administrateur supplémentaire. Les comptes déjà administrateurs/employés conservent leurs propres permissions. Les documents Firestore de téléphone et de vente affectés sont accessibles en lecture (pas les autres téléphones ni les événements du magasin). Ne placez pas de données confidentielles étrangères au partenariat dans les fiches affectées.
+
+**Déploiement :** publier les nouvelles règles de `firestore.rules` en plus de la mise à jour GitHub Pages. Tant que les règles v71 ne sont pas publiées, les autorisations de comptes ne peuvent pas être enregistrées.

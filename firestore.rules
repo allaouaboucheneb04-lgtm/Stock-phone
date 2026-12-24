@@ -8,6 +8,43 @@ service cloud.firestore {
   function memberData(){return get(/databases/$(database)/documents/members/$(uid())).data;}
   function permitted(shop,key){return role(shop,'admin') && (!('permissions' in memberData()) || key in memberData().permissions);}
   function manager(shop){return role(shop,'admin') && !('permissions' in memberData());}
+  // Partner access is tied to a verified Google sign-in, never a client-supplied role.
+  function googleEmail(email){
+    return signed() && request.auth.token.email_verified==true &&
+      request.auth.token.firebase.sign_in_provider=='google.com' &&
+      email is string && email!='' && request.auth.token.email.lower()==email;
+  }
+  function partnerAddress(email){
+    return email is string && email.size()>0 && email.size()<=254 &&
+      email.matches('^[a-z0-9._+%-]+@[a-z0-9.-]+[.][a-z]{2,}$');
+  }
+  function linkedPartner(shop,p){
+    return p is string && p!='' &&
+      googleEmail(get(/databases/$(database)/documents/stores/$(shop)/partnershipFinance/$(p)).data.get('partnerEmail',''));
+  }
+  function partnerStoreReader(shop){
+    let email=request.auth.token.email.lower();
+    let viewer=/databases/$(database)/documents/stores/$(shop)/partnerViewers/$(email);
+    return googleEmail(email) && exists(viewer) && get(viewer).data.partnerIds.size()>0;
+  }
+  function partnerPhoneReader(shop,id){
+    let key='assignment-'+id;
+    let a=get(/databases/$(database)/documents/stores/$(shop)/partnershipFinance/$(key)).data;
+    return a.type=='assignment' && a.phoneId==id && linkedPartner(shop,a.partnerId);
+  }
+  // This index lets the invited account discover each authorized shop/partnership.
+  match /partnerAccounts/{email}/links/{key}{
+    function validLink(){
+      let d=request.resource.data;
+      return partnerAddress(email) && d.keys().hasOnly(['shop','partnerId']) &&
+        d.shop.matches('^[A-Za-z0-9]{20}$') && d.partnerId.matches('^[A-Za-z0-9]{20}$') &&
+        key==d.shop+'_'+d.partnerId && manager(d.shop) &&
+        getAfter(/databases/$(database)/documents/stores/$(d.shop)/partnershipFinance/$(d.partnerId)).data.partnerEmail==email;
+    }
+    allow get,list: if googleEmail(email);
+    allow create,update: if validLink();
+    allow delete: if manager(resource.data.shop);
+  }
   function reviews(a){return (a.role=='admin' && superUser()) || manager(a.shop);}
   function validCountry(a){return a.get('workCountry','') in ['CA','DZ'];}
   function optionalCountry(a){return !('workCountry' in a) || validCountry(a);}
@@ -59,8 +96,17 @@ service cloud.firestore {
     match /imeiQuota/{id}{ allow read, write: if false; }
     allow get: if signed();
     allow list,create: if superUser();
+    // A shop-level index grants access to its inventory revision only, not to all phones.
+    match /partnerViewers/{email}{
+      allow get: if manager(shop) || googleEmail(email);
+      allow create,update: if manager(shop) && partnerAddress(email) &&
+        request.resource.data.keys().hasOnly(['partnerIds']) &&
+        request.resource.data.partnerIds is list &&
+        request.resource.data.partnerIds.size()>0 && request.resource.data.partnerIds.size()<=1000;
+      allow delete: if manager(shop);
+    }
     // The partnership ledger is deliberately separated from stock restoration.
-    // No employee, limited admin, or unrelated shop may read or write it.
+    // Managers maintain it; invited partners can only read their own records.
     match /partnershipFinance/{id}{
       function f(){return request.resource.data;}
       function str(v){return v is string && v.size()>0 && v.size()<=120;}
@@ -85,14 +131,31 @@ service cloud.firestore {
         let path=/databases/$(database)/documents/stores/$(shop)/partnershipFinance/$(e);
         return f().type=='reversal' && base(['partnerId','entryId','note']) && str(e) && id=='rev-'+e && str(f().note) && exists(path) && get(path).data.type=='entry' && get(path).data.partnerId==f().partnerId;
       }
+      function linkChange(){
+        let oldEmail=resource.data.get('partnerEmail','');
+        let email=f().partnerEmail;
+        let key=shop+'_'+id;
+        let newKey=email==''?'_none':email;
+        let oldKey=oldEmail==''?'_none':oldEmail;
+        let newLink=/databases/$(database)/documents/partnerAccounts/$(newKey)/links/$(key);
+        let oldLink=/databases/$(database)/documents/partnerAccounts/$(oldKey)/links/$(key);
+        let viewer=/databases/$(database)/documents/stores/$(shop)/partnerViewers/$(newKey);
+        return resource.data.type=='partner' && f().diff(resource.data).affectedKeys().hasOnly(['partnerEmail','linkedAt','linkedBy']) &&
+          email is string && email!=oldEmail && f().linkedBy==uid() && f().linkedAt is string &&
+          (email=='' || (partnerAddress(email) && getAfter(newLink).data.shop==shop && getAfter(newLink).data.partnerId==id && id in getAfter(viewer).data.partnerIds)) &&
+          (oldEmail=='' || !existsAfter(oldLink));
+      }
       allow read: if manager(shop) || superUser();
+      allow get: if resource.data.type=='partner' && googleEmail(resource.data.get('partnerEmail',''));
+      allow read: if resource.data.type in ['entry','reversal','assignment'] && linkedPartner(shop,resource.data.partnerId);
+      allow update: if manager(shop) && linkChange();
       allow create: if manager(shop) && (f().type=='partner' && config() || f().type=='entry' && entry() || f().type=='assignment' && assigned() && f().previous=='' || f().type=='assignmentAudit' && assignmentAudit() || f().type=='reversal' && reversal());
       allow update: if manager(shop) && resource.data.type=='assignment' && assigned() && f().phoneId==resource.data.phoneId && f().previous==resource.data.partnerId;
       allow delete: if false;
     }
     match /shop/inventory{
       function employee(){return role(shop,'employee');}
-      allow get: if employee() || role(shop,'admin') || superUser();
+      allow get: if employee() || role(shop,'admin') || superUser() || (signed() && partnerStoreReader(shop));
       allow create: if role(shop,'admin');
       allow update: if role(shop,'admin') && (request.resource.data.dataset==resource.data.dataset || manager(shop));
       allow update: if employee() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revision','lastSale']) && request.resource.data.revision==resource.data.revision+1 && !exists(/databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(resource.data.dataset)/sales/$(request.resource.data.lastSale)) && getAfter(/databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(resource.data.dataset)/sales/$(request.resource.data.lastSale)).data.sellerUid==uid();
@@ -115,6 +178,7 @@ service cloud.firestore {
         }
         allow read: if role(shop,'admin') && kind in ['phones','events','catalog','sales'];
         allow read: if superUser() && adminActive() && kind in ['phones','sales'];
+        allow get: if signed() && kind in ['phones','sales'] && adminActive() && partnerPhoneReader(shop,id);
         allow create: if role(shop,'admin') && (adminActive() || manager(shop)) && (
           kind=='phones' && (!hasTransfer(request.resource.data) || permitted(shop,'transfers')) ||
           kind in ['catalog','sales'] ||

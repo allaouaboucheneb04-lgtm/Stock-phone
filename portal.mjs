@@ -1,7 +1,7 @@
-import { mountGlobalPartnershipReport } from './partnerships-ui.mjs';
+import { mountGlobalPartnershipReport, mountPartnerAccount } from './partnerships-ui.mjs';
 import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,loadGlobalPartnerships,logout} from './store.mjs?v=69';
+import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,loadGlobalPartnerships,listPartnerLinks,loadPartnerAccount,logout} from './store.mjs?v=69';
 import {money,canAccess} from './core.mjs?v=69';
 
 const bilingual=(fr,ar)=>language==='ar'?ar:fr;
@@ -293,12 +293,14 @@ async function employee(panel,scan){
 }
 export async function openPortal(scan){
   const admin=access.role==='admin';
+  let partnerLinks=[],partnerLoadError=false;
+  try{partnerLinks=await listPartnerLinks();}catch{partnerLoadError=true;}
   const parent=admin?document.querySelector('#view-team'):document.body;
   const panel=element('section','',parent);panel.className='panel settings-panel account-portal'+(admin?'':' standalone-portal');
   if(!admin){
     panel.append(languagePicker());
     panel.style.cssText='max-width:46rem;margin:2rem auto;padding:1.5rem';
-    element('h1',access.name || (access.superAdmin?t('Administration des magasins'):t('Inscription au magasin')),panel);
+    element('h1',access.name || (access.superAdmin?t('Administration des magasins'):partnerLinks.length?bilingual('Espace partenaire','مساحة الشريك'):t('Inscription au magasin')),panel);
     element('p',access.email,panel);
     if(access.superAdmin || access.role==='employee') button(panel,t('Créer un code-barres'),()=>openLabel());
     button(panel,t('Se déconnecter'),async()=>{await logout();location.reload();});
@@ -308,7 +310,13 @@ export async function openPortal(scan){
     if(access.superAdmin)mountGlobalPartnershipReport(panel,loadGlobalPartnerships);
     if(admin || access.superAdmin)team(panel).catch(error=>message(panel,error.message));
     if(access.role==='employee')await employee(panel,scan);
-    if(!access.role && !access.superAdmin)await applicationForm(panel);
+    if(partnerLinks.length||partnerLoadError){
+      const partnerPortal=mountPartnerAccount(panel,{initialLinks:partnerLinks,list:listPartnerLinks,load:loadPartnerAccount});
+      if(partnerLoadError)void partnerPortal.refresh();
+    }else if(!access.role && !access.superAdmin){
+      if(access.googleVerified)button(panel,bilingual('Vérifier mon invitation partenaire','التحقق من دعوة الشريك'),()=>location.reload());
+      await applicationForm(panel);
+    }
   }catch(e){message(panel,e.message);}
   return admin;
 }

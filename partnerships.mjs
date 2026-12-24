@@ -9,6 +9,23 @@ const round = n => Math.round((n+Math.sign(n)*Number.EPSILON)*100)/100;
 const add = (a,b,m=1) => {for(const c of ['CAD','DZD'])a[c]+=m*b[c];return a;};
 const convert = (a,r) => r ? a.CAD+a.DZD/r : a.DZD===0?a.CAD:null;
 const inCurrency = (currency,number) => ({CAD:currency==='CAD'?number:0,DZD:currency==='DZD'?number:0});
+// One Google identity may be linked to many partnership records, across shops.
+export function normalizePartnerEmail(value){
+  if(typeof value!=='string')throw Error('partner-email-invalid');
+  const email=value.trim().toLowerCase();
+  if(email.length>254||!(/^[a-z0-9._+%-]+@[a-z0-9.-]+[.][a-z]{2,}$/).test(email))throw Error('partner-email-invalid');
+  return email;
+}
+export function partnerLinkId(shop,partnerId){
+  if(!(/^[A-Za-z0-9]{20}$/).test(shop)||!(/^[A-Za-z0-9]{20}$/).test(partnerId))throw Error('partner-invalid');
+  return shop+'_'+partnerId;
+}
+export function partnerViewerIds(current,partnerId,add){
+  const ids=new Set(Array.isArray(current)?current:[]);
+  if(add)ids.add(partnerId);else ids.delete(partnerId);
+  if(ids.size>1000)throw Error('partner-link-limit');
+  return [...ids].sort();
+}
 export function validatePartner(p){
   if(!nonempty(p.name)||!nonempty(p.storeName)||!rate(p.initialRate)||!['manual','phone'].includes(p.transferMode)||!amount(p.partnerShare)||p.partnerShare>100)throw Error('partner-invalid');
   return {name:p.name.trim(),storeName:p.storeName.trim(),initialRate:p.initialRate,partnerShare:p.partnerShare,transferMode:p.transferMode};

@@ -1,4 +1,4 @@
-import { validatePartner, validateEntry, partnerData, assignmentPlan } from './partnerships.mjs';
+import { validatePartner, validateEntry, partnerData, assignmentPlan, normalizePartnerEmail, partnerLinkId, partnerViewerIds } from './partnerships.mjs';
 import { t } from './language.mjs';
 import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices, planManualReceipt } from './core.mjs?v=69';
 import { firebaseConfig } from './config.mjs';
@@ -45,6 +45,8 @@ async function authorize(signIn) {
     access=memberDoc.data() || {};
     access.superAdmin=superDoc.data()?.active===true;
     access.email=auth.currentUser.email;
+    const token=await authSdk.getIdTokenResult(auth.currentUser);
+    access.googleVerified=token.signInProvider==='google.com'&&token.claims.email_verified===true;
     access.uid=uid;
     if(access.shop) access.name=(await sdk.getDocFromServer(sdk.doc(db,'stores',access.shop))).data()?.name || t('Magasin');
   } catch (error) {
@@ -73,6 +75,19 @@ export function watchAccess(){
   sdk.onSnapshot(sdk.doc(db,'superAdmins',uid),snap=>{
     if(!snap.metadata.fromCache && (snap.data()?.active===true)!==access.superAdmin)refresh();
   });
+  // Newly authorized or revoked partner links take effect in an already-open session.
+  if(access.googleVerified&&access.email){
+    try{
+      const email=normalizePartnerEmail(access.email);
+      let before=null;
+      sdk.onSnapshot(sdk.collection(db,'partnerAccounts',email,'links'),snap=>{
+        if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
+        const current=snap.docs.map(d=>d.id).sort().join('|');
+        if(before!==null&&before!==current)refresh();
+        before=current;
+      },()=>{/* Older rules deny the optional index; existing role access still works. */});
+    }catch{}
+  }
 }
 export async function logout() { await authSdk.signOut(auth); }
 export async function register(email,password) {
@@ -508,6 +523,34 @@ export async function savePartnership(action,data){
   }
   const partner=current.partners.find(p=>p.id===data.partnerId);
   if(!partner)throw Error('partner-invalid');
+  if(action==='link'){
+    const email=data.email===''?'':normalizePartnerEmail(data.email);
+    const previous=partner.partnerEmail||'';
+    if(email===previous)return;
+    // Compare the original email selected in the UI to prevent overwriting a concurrent invitation.
+    if((data.before||'')!==previous)throw conflict();
+    const key=partnerLinkId(shop,partner.id);
+    const link=e=>sdk.doc(db,'partnerAccounts',e,'links',key);
+    const viewer=e=>sdk.doc(db,'stores',shop,'partnerViewers',e);
+    await change(expected,expected.dataset,async tx=>{
+      const latest=(await tx.get(record(partner.id))).data();
+      if(latest?.type!=='partner'||(latest.partnerEmail||'')!==previous)throw conflict();
+      const oldView=previous?(await tx.get(viewer(previous))).data():null;
+      const newView=email?(await tx.get(viewer(email))).data():null;
+      if(previous){
+        const ids=partnerViewerIds(oldView?.partnerIds,partner.id,false);
+        tx.delete(link(previous));
+        if(ids.length)tx.set(viewer(previous),{partnerIds:ids});else tx.delete(viewer(previous));
+      }
+      if(email){
+        const ids=partnerViewerIds(newView?.partnerIds,partner.id,true);
+        tx.set(viewer(email),{partnerIds:ids});
+        tx.set(link(email),{shop,partnerId:partner.id});
+      }
+      tx.update(record(partner.id),{partnerEmail:email,linkedAt:stamp.at,linkedBy:actor});
+    });
+    return;
+  }
   if(action==='entry'){
     const clean=validateEntry(data,partner);
     const id=newId();
@@ -550,4 +593,60 @@ export async function loadGlobalPartnerships(){
     }catch(e){out.push({id:shop.id,name:shop.name||shop.id,error:e.code||e.message});}
   }
   return out;
+}
+
+
+// Read-only portal: identity and permissions are enforced by Firestore, not by UI filters.
+export async function listPartnerLinks(){
+  if(!access?.googleVerified||!access.email)return [];
+  let email;
+  try{email=normalizePartnerEmail(access.email);}catch{return [];}
+  const actor=access.uid;
+  let links;
+  try{links=await rows(sdk.collection(db,'partnerAccounts',email,'links'));}
+  catch(error){
+    // Backward compatibility while the new Firestore rules are awaiting deployment.
+    if(error.code==='permission-denied')return [];
+    throw error;
+  }
+  if(actor!==access.uid)throw Error('partner-access');
+  return links.filter(l=>{
+    try{return partnerLinkId(l.shop,l.partnerId)===l.id;}catch{return false;}
+  });
+}
+export async function loadPartnerAccount(link){
+  if(!access?.googleVerified||!access.email)throw Error('partner-access');
+  const email=normalizePartnerEmail(access.email),actor=access.uid;
+  const {shop,partnerId}=link,key=partnerLinkId(shop,partnerId);
+  const permission=sdk.doc(db,'partnerAccounts',email,'links',key);
+  const config=sdk.doc(db,'stores',shop,'partnershipFinance',partnerId);
+  const inventory=sdk.doc(db,'stores',shop,'shop','inventory');
+  const finance=sdk.collection(db,'stores',shop,'partnershipFinance');
+  for(let attempt=0;attempt<3;attempt++){
+    const allowed=await value(permission);
+    if(!allowed||allowed.shop!==shop||allowed.partnerId!==partnerId)throw Error('partner-access');
+    const [partner,firstSnap,shopInfo]=await Promise.all([value(config),sdk.getDocFromServer(inventory),value(sdk.doc(db,'stores',shop))]);
+    if(partner?.type!=='partner'||partner.partnerEmail!==email)throw Error('partner-access');
+    const first=getVersion(firstSnap);
+    // Separate equality queries limit every requested record to this partnership;
+    // matching authorization is independently enforced on the server.
+    const types=['entry','reversal','assignment'];
+    const records=[{...partner,id:partnerId},...(await Promise.all(types.map(type=>rows(finance,sdk.where('type','==',type),sdk.where('partnerId','==',partnerId))))).flat()];
+    const ids=[...partnerData(records).assignments].filter(([,pid])=>pid===partnerId).map(([id])=>id);
+    const phones=[];
+    // No broad stock query: each assigned phone and sale are individually authorized.
+    for(let pos=0;pos<ids.length;pos+=20){
+      const subset=await Promise.all(ids.slice(pos,pos+20).map(async id=>{
+        const get=name=>value(sdk.doc(inventory,'datasets',first.dataset,name,id));
+        const [p,sale]=await Promise.all([get('phones'),get('sales')]);
+        if(!p)return null;
+        return sale?{...p,id,status:'sold',salePrice:sale.amount,soldAt:sale.at}: {...p,id};
+      }));
+      phones.push(...subset.filter(Boolean));
+    }
+    const [lastSnap,finalConfig,finalLink]=await Promise.all([sdk.getDocFromServer(inventory),value(config),value(permission)]);
+    if(actor!==access.uid||!finalLink||finalConfig?.partnerEmail!==email)throw Error('partner-access');
+    if(same(first,getVersion(lastSnap)))return {shop,storeName:shopInfo?.name||shop,partnerId,records,phones};
+  }
+  throw conflict();
 }

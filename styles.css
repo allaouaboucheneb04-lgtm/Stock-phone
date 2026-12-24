@@ -733,3 +733,14 @@ input[type=checkbox]{accent-color:var(--sp-accent);width:20px;height:20px;flex:n
 .partnership-phone input{width:22px;height:22px;flex:none;accent-color:#12634e}.partnership-phone span{min-width:0;display:grid;gap:4px}.partnership-phone small{overflow-wrap:anywhere}
 .partnership-history-row{padding:12px 0;border-bottom:1px solid #d6e5df;display:grid;gap:5px}.partnership-history-row p{margin:0}.partnership-history-row .btn{justify-self:start}
 @media(max-width:440px){.partnership-card{padding:12px}.partnership-metrics{grid-template-columns:1fr 1fr}.partnership-metric{padding:9px;min-height:86px}.partnership-metric strong{font-size:16px}}
+
+/* Personal partner account: same visual language, without stock-edit controls. */
+.partner-account,.partner-account-body{display:grid;gap:12px;min-width:0}
+.partner-account>h2{margin-bottom:0}
+.partner-account .partnership-card{margin:0}
+.partner-account>.btn{justify-self:stretch;order:2}
+.partnership-linked{font-weight:700;color:#12634e;overflow-wrap:anywhere}
+.partnership-actions>a.btn{flex:1 1 135px;display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
+.partner-phone-readonly{display:grid;gap:4px;padding:10px;border:1px solid #d6e5df;border-radius:9px;background:#fff;overflow-wrap:anywhere}
+.partner-phone-readonly>div{display:grid;gap:5px}
+.partner-phone-readonly small{font-size:12px;color:#536a73}
