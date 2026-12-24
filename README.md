@@ -63,3 +63,20 @@ Ouvrir `http://localhost:8080` dans le navigateur. `localhost` est un contexte s
 - En mode local, chaque appareil conserve son inventaire.
 - Le scanner nécessite l'autorisation de la caméra et HTTPS ; sinon la saisie manuelle reste disponible.
 - Stockage iOS : Safari peut supprimer les données locales dans certaines circonstances. Exportez régulièrement.
+
+## Partenaires & capital (v70)
+
+Dans **Menu → Finances → Partenaires & capital**, un administrateur complet peut créer plusieurs relations partenaire/magasin dans son magasin Firebase. Les magasins et comptes existants demeurent indépendants. Les téléphones existants ne sont pas affectés automatiquement : sélectionnez-les par IMEI/modèle, par groupes de 100 maximum. Les ventes déjà attribuées restent liées à leur partenariat. Une vente ancienne non attribuée peut être affectée explicitement.
+
+- Chaque partenariat conserve un taux initial, une répartition du résultat et une source de transferts (choix immuables, afin de ne pas réécrire l'historique). Saisissez les mises initiales et apports supplémentaires de chaque partie, en CAD ou DZD ; en DZD, saisissez le taux réel de l'apport.
+- Le mode **transferts partiels** accepte le montant CAD réellement reçu et le montant DZD réellement sorti à chaque envoi. Ne ressaisissez pas ces transferts dans la comptabilité du partenariat par IMEI. Le mode **par téléphone** reprend plutôt les remises existantes confirmées ; il n'accepte pas de transferts manuels.
+- Taux moyen = somme DZD envoyés / somme CAD reçus. Avant le premier transfert, le taux initial reste provisoire. Les coûts historiques ne sont jamais écrasés ; la valeur DZD du stock et l'équivalent CAD des coûts DZD sont recalculés.
+- Caisse théorique par devise = apports - achats et frais des téléphones affectés + ventes - dépenses hors téléphone ± transferts effectivement enregistrés. Capital actuel estimé = caisse théorique convertie + stock au coût. Bénéfice conservé (ou perte) = capital actuel estimé - total des apports au taux historique. La marge commerciale est affichée séparément. Les deux parties conservent leur mise plus leur part du résultat, y compris les pertes, selon la clé de répartition choisie. Une caisse négative ou des fiches incomplètes déclenchent une alerte. Ces totaux sont des estimations opérationnelles, pas des relevés bancaires ou une comptabilité fiscale.
+- Corrigez une opération financière avec son annulation motivée, puis enregistrez la nouvelle opération. Aucun mouvement de capital n'est supprimé. Les frais déjà inclus dans une fiche ne doivent pas être resaisis en dépenses.
+- Le registre est enregistré séparément dans `stores/{shop}/partnershipFinance` : une restauration de l'ancien inventaire n'efface pas le registre. Une affectation dont le téléphone manque après une restauration est signalée. Export JSON autonome disponible dans la page Partenaires ; le fichier n'est pas importé par l'ancien outil de restauration du stock.
+
+**Déploiement obligatoire :** publier les nouvelles règles `firestore.rules` dans le projet Firebase avant l'utilisation du module. Les règles précédentes refusent l'accès à la nouvelle collection (le reste de l'application reste utilisable). Accès réservé aux administrateurs complets de leur propre magasin ; pas d'accès finance employé ni administrateur limité.
+
+Tests : `node --test *.test.mjs tests.mjs`.
+
+Le super administrateur dispose d’une vue globale **en lecture seule** dans Équipe & invitations (ou son portail autonome). Les règles autorisent le super administrateur à lire le registre de partenariat et les téléphones/ventes du jeu de données actif de chaque magasin, mais ne lui attribuent aucun droit d’écriture dans un magasin dont il n’est pas administrateur complet.

@@ -708,3 +708,28 @@ input[type=checkbox]{accent-color:var(--sp-accent);width:20px;height:20px;flex:n
   .receipt-lot .receipt-device-pending .receipt-manual-confirm{flex:1 1 100%;justify-content:center}
   .receipt-lot .receipt-device-pending .btn:not(.receipt-manual-confirm){flex:1 1 0;justify-content:center}
 }
+
+
+/* Partnership finance — uses the same components and mobile typography as stock. */
+#partnerships-host{display:grid;gap:14px;min-width:0}
+.partnership-card{padding:18px;min-width:0;overflow-wrap:anywhere}
+.partnership-card>h2,.partnership-card>summary{font-size:17px;font-weight:750;margin:0 0 12px;color:inherit}
+.partnership-card>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px}
+.partnership-card>summary::before{content:'+';font-size:20px;color:#12634e}
+.partnership-card[open]>summary::before{content:'−'}
+.partnership-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px}
+.partnership-metric{display:flex;flex-direction:column;gap:6px;min-width:0;min-height:90px;background:#f4f8f6;border:1px solid #d6e5df;border-radius:11px;padding:12px}
+.partnership-metric small,.partnership-hint,.partnership-phone small,.partnership-history-row small{color:#536a73;font-size:12px;line-height:1.45}
+.partnership-metric strong{color:#173b48;font-size:clamp(15px,2vw,21px);line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.partnership-side{margin:12px 0 0}.partnership-side h3{font-size:15px;margin:0 0 7px}
+.partnership-form{display:grid;gap:10px}.partnership-form .form-field{margin:0 0 10px}
+#partnerships-host input:not([type=checkbox]),#partnerships-host select{font-size:16px;min-height:44px;width:100%;min-width:0}
+#partnerships-host .btn{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.partnership-actions{display:flex;gap:8px;flex-wrap:wrap}.partnership-actions .btn{flex:1 1 135px}
+.partnership-status:empty{display:none}.partnership-status:not(:empty){color:#12634e;font-weight:700;margin:0}
+.partnership-warning,.partnership-status.partnership-warning{padding:12px;background:#fff2e9;color:#873714;border-radius:8px;font-size:13px;line-height:1.5}
+.partnership-phone-list{display:grid;gap:6px;margin-top:10px;max-height:55vh;overflow:auto}
+.partnership-phone{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #d6e5df;border-radius:9px;padding:10px;min-height:60px;cursor:pointer}
+.partnership-phone input{width:22px;height:22px;flex:none;accent-color:#12634e}.partnership-phone span{min-width:0;display:grid;gap:4px}.partnership-phone small{overflow-wrap:anywhere}
+.partnership-history-row{padding:12px 0;border-bottom:1px solid #d6e5df;display:grid;gap:5px}.partnership-history-row p{margin:0}.partnership-history-row .btn{justify-self:start}
+@media(max-width:440px){.partnership-card{padding:12px}.partnership-metrics{grid-template-columns:1fr 1fr}.partnership-metric{padding:9px;min-height:86px}.partnership-metric strong{font-size:16px}}

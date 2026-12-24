@@ -28,5 +28,6 @@ const employee=vm.runInContext('field(parent,"Montant encaissé","number")',cont
 assert.equal(employee.inputMode,'decimal');assert.equal(employee.required,true);
 for(const id of ['manual-imei','form-imei','form-imei2','label-imei'])assert.match(inputs.find(tag=>tag.includes('id="'+id+'"')),/inputmode="numeric"/);
 assert.match(inputs.find(tag=>tag.includes('id="search-input"')),/type="search"/);
-assert.match(readFileSync(new URL('./sw.js',import.meta.url),'utf8'),/v69-clavier-numerique/);
+assert.match(readFileSync(new URL('./sw.js',import.meta.url),'utf8'),/v(?:69-clavier-numerique|70-partenaires)/);
 console.log('OK — clavier numérique décimal pour tous les montants statiques et dynamiques, ventes administrateur et employé, prix, frais, transferts et caisse. Clavier des IMEI et champs texte inchangés.');
+

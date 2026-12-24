@@ -59,9 +59,40 @@ service cloud.firestore {
     match /imeiQuota/{id}{ allow read, write: if false; }
     allow get: if signed();
     allow list,create: if superUser();
+    // The partnership ledger is deliberately separated from stock restoration.
+    // No employee, limited admin, or unrelated shop may read or write it.
+    match /partnershipFinance/{id}{
+      function f(){return request.resource.data;}
+      function str(v){return v is string && v.size()>0 && v.size()<=120;}
+      function num(v){return v is number && v>0 && v<=10000000000;}
+      function fx(v){return v is number && v>0 && v<=10000;}
+      function partner(p){return str(p) && exists(/databases/$(database)/documents/stores/$(shop)/partnershipFinance/$(p)) && get(/databases/$(database)/documents/stores/$(shop)/partnershipFinance/$(p)).data.type=='partner';}
+      function stamp(){return f().actorUid==uid() && f().actorEmail==request.auth.token.email && f().at is string;}
+      function base(keys){return stamp() && f().keys().hasOnly(keys.concat(['type','at','actorUid','actorEmail']));}
+      function config(){return f().type=='partner' && base(['name','storeName','initialRate','partnerShare','transferMode']) && str(f().name) && str(f().storeName) && fx(f().initialRate) && f().partnerShare is number && f().partnerShare>=0 && f().partnerShare<=100 && f().transferMode in ['manual','phone'];}
+      function entry(){
+        let p=f().partnerId;
+        let kind=f().kind;
+        return f().type=='entry' && partner(p) && str(f().note) &&
+          (kind=='transfer' && base(['partnerId','kind','note','cad','dzd']) && num(f().cad) && num(f().dzd) && fx(f().dzd/f().cad) && get(/databases/$(database)/documents/stores/$(shop)/partnershipFinance/$(p)).data.transferMode=='manual' ||
+           kind=='expense' && base(['partnerId','kind','note','currency','amount']) && f().currency in ['CAD','DZD'] && num(f().amount) ||
+           kind=='capital' && base(['partnerId','kind','note','currency','amount','side','initial','rate']) && f().currency in ['CAD','DZD'] && num(f().amount) && f().side in ['partner','store'] && f().initial is bool && (f().currency=='CAD' && f().rate==1 || f().currency=='DZD' && fx(f().rate)));
+      }
+      function assigned(){return f().type=='assignment' && base(['phoneId','partnerId','previous']) && str(f().phoneId) && id=='assignment-'+f().phoneId && f().previous is string && (f().partnerId=='' || partner(f().partnerId));}
+      function assignmentAudit(){return f().type=='assignmentAudit' && base(['partnerId','changes']) && (f().partnerId=='' || partner(f().partnerId)) && f().changes is list && f().changes.size()>0 && f().changes.size()<=100;}
+      function reversal(){
+        let e=f().entryId;
+        let path=/databases/$(database)/documents/stores/$(shop)/partnershipFinance/$(e);
+        return f().type=='reversal' && base(['partnerId','entryId','note']) && str(e) && id=='rev-'+e && str(f().note) && exists(path) && get(path).data.type=='entry' && get(path).data.partnerId==f().partnerId;
+      }
+      allow read: if manager(shop) || superUser();
+      allow create: if manager(shop) && (f().type=='partner' && config() || f().type=='entry' && entry() || f().type=='assignment' && assigned() && f().previous=='' || f().type=='assignmentAudit' && assignmentAudit() || f().type=='reversal' && reversal());
+      allow update: if manager(shop) && resource.data.type=='assignment' && assigned() && f().phoneId==resource.data.phoneId && f().previous==resource.data.partnerId;
+      allow delete: if false;
+    }
     match /shop/inventory{
       function employee(){return role(shop,'employee');}
-      allow get: if employee() || role(shop,'admin');
+      allow get: if employee() || role(shop,'admin') || superUser();
       allow create: if role(shop,'admin');
       allow update: if role(shop,'admin') && (request.resource.data.dataset==resource.data.dataset || manager(shop));
       allow update: if employee() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revision','lastSale']) && request.resource.data.revision==resource.data.revision+1 && !exists(/databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(resource.data.dataset)/sales/$(request.resource.data.lastSale)) && getAfter(/databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(resource.data.dataset)/sales/$(request.resource.data.lastSale)).data.sellerUid==uid();
@@ -83,6 +114,7 @@ service cloud.firestore {
             role(shop,'admin');
         }
         allow read: if role(shop,'admin') && kind in ['phones','events','catalog','sales'];
+        allow read: if superUser() && adminActive() && kind in ['phones','sales'];
         allow create: if role(shop,'admin') && (adminActive() || manager(shop)) && (
           kind=='phones' && (!hasTransfer(request.resource.data) || permitted(shop,'transfers')) ||
           kind in ['catalog','sales'] ||
@@ -106,3 +138,4 @@ service cloud.firestore {
   }
  }
 }
+

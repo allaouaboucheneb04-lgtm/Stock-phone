@@ -1,6 +1,7 @@
+import { mountGlobalPartnershipReport } from './partnerships-ui.mjs';
 import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,logout} from './store.mjs?v=69';
+import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,loadGlobalPartnerships,logout} from './store.mjs?v=69';
 import {money,canAccess} from './core.mjs?v=69';
 
 const bilingual=(fr,ar)=>language==='ar'?ar:fr;
@@ -304,9 +305,11 @@ export async function openPortal(scan){
   }
   try{
     if(admin){element('h2',bilingual('Mon pays de travail','بلد عملي'),panel);form(panel,bilingual('Enregistrer mon pays','حفظ بلدي'),f=>{const country=countryPicker(f,access.workCountry);return async()=>{if(await saveMemberCountry(f,access.uid,country.value))location.reload();};});}
+    if(access.superAdmin)mountGlobalPartnershipReport(panel,loadGlobalPartnerships);
     if(admin || access.superAdmin)team(panel).catch(error=>message(panel,error.message));
     if(access.role==='employee')await employee(panel,scan);
     if(!access.role && !access.superAdmin)await applicationForm(panel);
   }catch(e){message(panel,e.message);}
   return admin;
 }
+

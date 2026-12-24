@@ -1,3 +1,4 @@
+import { validatePartner, validateEntry, partnerData, assignmentPlan } from './partnerships.mjs';
 import { t } from './language.mjs';
 import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices, planManualReceipt } from './core.mjs?v=69';
 import { firebaseConfig } from './config.mjs';
@@ -457,4 +458,96 @@ export async function confirmLocalScanBatch(data){
     for(const event of [...result.events,result.marker])tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event);
   });
   return {alreadySaved:false};
+}
+
+
+// Independent financial ledger: restoring a stock backup cannot erase it.
+// Only full administrators of the current shop can access this collection.
+const partnerCollection=()=>sdk.collection(db,'stores',access.shop,'partnershipFinance');
+function requirePartnerAdmin(){
+  if(access?.role!=='admin'||Object.hasOwn(access,'permissions')||!access.shop)throw Error('partner-access');
+}
+export async function loadPartnerships(){
+  requirePartnerAdmin();
+  const actor=access.uid,shop=access.shop;
+  const inventory=await listData(),expected=version;
+  const records=await rows(partnerCollection());
+  if(actor!==access.uid||shop!==access.shop)throw Error('partner-access');
+  if(!same(expected,getVersion(await sdk.getDocFromServer(meta()))))throw conflict();
+  return {records,phones:inventory.phones,expected};
+}
+export async function savePartnership(action,data){
+  requirePartnerAdmin();
+  const actor=access.uid,shop=access.shop;
+  const {records,phones,expected}=await loadPartnerships();
+  if(actor!==access.uid||shop!==access.shop)throw Error('partner-access');
+  const collection=partnerCollection();
+  const current=partnerData(records);
+  const record=(id)=>sdk.doc(collection,id);
+  const newId=()=>sdk.doc(collection).id;
+  const stamp={at:new Date().toISOString(),actorUid:actor,actorEmail:access.email||''};
+  if(action==='create'){
+    const clean=validatePartner(data);
+    if(current.partners.some(p=>p.name.toLocaleLowerCase()===clean.name.toLocaleLowerCase()&&p.storeName.toLocaleLowerCase()===clean.storeName.toLocaleLowerCase()))throw Error('partner-duplicate');
+    const id=newId();
+    await change(expected,expected.dataset,tx=>tx.set(record(id),{type:'partner',...clean,...stamp}));
+    return id;
+  }
+  if(action==='assign'){
+    const plan=assignmentPlan(phones,records,data.partnerId,data.ids);
+    if(!plan.length)return;
+    if(!data.before||plan.some(p=>data.before[p.phoneId]!==p.previous))throw conflict();
+    await change(expected,expected.dataset,async tx=>{
+      const refs=plan.map(p=>record('assignment-'+p.phoneId));
+      const snapshots=await Promise.all(refs.map(r=>tx.get(r)));
+      if(snapshots.some((s,i)=>(s.data()?.partnerId||'')!==plan[i].previous))throw conflict();
+      for(const [i,p] of plan.entries())tx.set(refs[i],{type:'assignment',phoneId:p.phoneId,partnerId:p.partnerId,previous:p.previous,...stamp});
+      tx.set(record(newId()),{type:'assignmentAudit',partnerId:data.partnerId,changes:plan,...stamp});
+    });
+    return;
+  }
+  const partner=current.partners.find(p=>p.id===data.partnerId);
+  if(!partner)throw Error('partner-invalid');
+  if(action==='entry'){
+    const clean=validateEntry(data,partner);
+    const id=newId();
+    await change(expected,expected.dataset,tx=>tx.set(record(id),{type:'entry',partnerId:partner.id,...clean,...stamp}));
+    return id;
+  }
+  if(action==='reverse'){
+    const entry=current.entries.find(e=>e.id===data.entryId&&e.partnerId===partner.id);
+    if(!entry||current.reversed.has(entry.id)||typeof data.note!=='string'||!data.note.trim()||data.note.trim().length>120)throw Error('entry-invalid');
+    const rev=record('rev-'+entry.id);
+    await change(expected,expected.dataset,async tx=>{
+      if((await tx.get(rev)).exists())throw conflict();
+      tx.set(rev,{type:'reversal',entryId:entry.id,partnerId:partner.id,note:data.note.trim(),...stamp});
+    });
+    return;
+  }
+  throw Error('partner-invalid');
+}
+
+// Super-administrator report: read-only, across existing Firebase stores.
+// It reads only the finance register and active inventory/sales needed for totals.
+export async function loadGlobalPartnerships(){
+  if(!access?.superAdmin)throw Error('partner-access');
+  const stores=await rows(sdk.collection(db,'stores'));
+  const out=[];
+  for(const shop of stores){
+    try{
+      const inventory=sdk.doc(db,'stores',shop.id,'shop','inventory');
+      const first=getVersion(await sdk.getDocFromServer(inventory));
+      const records=await rows(sdk.collection(db,'stores',shop.id,'partnershipFinance'));
+      let phones=[];
+      if(records.some(r=>r.type==='partner')){
+        const read=name=>rows(sdk.collection(inventory,'datasets',first.dataset,name));
+        const [stock,sales]=await Promise.all([read('phones'),read('sales')]);
+        const receipts=new Map(sales.map(s=>[s.id,s]));
+        phones=stock.map(p=>{const sale=receipts.get(p.id);return sale?{...p,status:'sold',salePrice:sale.amount,soldAt:sale.at}:p;});
+      }
+      if(!same(first,getVersion(await sdk.getDocFromServer(inventory))))throw conflict();
+      out.push({id:shop.id,name:shop.name||shop.id,records,phones});
+    }catch(e){out.push({id:shop.id,name:shop.name||shop.id,error:e.code||e.message});}
+  }
+  return out;
 }

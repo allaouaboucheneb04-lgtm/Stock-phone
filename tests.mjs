@@ -25,10 +25,15 @@ assert.equal(formatTacDevice('APPLE','N/A'),null,'Modèle inconnu');
 console.log('OK — validation IMEI, gestion du stock et recherche TAC testées.');
 const {trade,tradeError} = await import('./core.mjs');
 const exported = {...example,route:'CA_DZ',purchasePrice:500,rate:180,shipping:3000,transferPct:2,salePrice:110000,status:'sold'};
-assert.equal(trade(exported).cost,94800);
-assert.equal(trade(exported).profit,15200);
-assert.equal(tradeError({...exported,rate:0}).length>0,true);
+assert.equal(trade(exported).cost,500);
+assert.equal(trade(exported).pendingShipmentDZD,3000);
+assert.equal(trade(exported).profit,null); // unconfirmed remittance is not realized profit
+assert.equal(tradeError({...exported,rate:0}),'');
+const settled={...exported,remittanceId:'test-remittance',receivedCAD:625,remittanceRate:176};
+assert.ok(Math.abs(trade(settled).cost-(500+3000/176))<1e-9);
+assert.ok(Math.abs(trade(settled).profit-(625-500-3000/176))<1e-9);
 const domestic = {...example,route:'DZ_DZ',purchasePrice:70000,shipping:500};
 assert.equal(trade(domestic).cost,70500);
 assert.deepEqual(inventorySummary([example,exported,domestic]).costs,{CAD:300,DZD:70500});
-assert.deepEqual(inventorySummary([example,exported,domestic]).profits,{CAD:0,DZD:15200});
+assert.deepEqual(inventorySummary([example,exported,domestic]).profits,{CAD:0,DZD:0});
+
