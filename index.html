@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
-  <link rel="stylesheet" href="./styles.css?v=72">
+  <link rel="stylesheet" href="./styles.css?v=73">
   <title>Stock IMEI — Gestion de téléphones</title>
 </head>
 <body>
@@ -110,7 +110,7 @@
 <details id="stock-filter-details"><summary><svg aria-hidden="true"><use href="#i-filter"/></svg><span data-stock-ar="فلاتر إضافية">Plus de filtres</span><span id="stock-active-filters" class="stock-filter-badge" hidden></span></summary><div class="stock-filter-grid">
 <label id="stock-country-field"><span data-stock-ar="البلد">Pays</span><select class="field-select" id="country-filter" aria-label="Pays du stock"><option value="">Tous les pays</option><option value="CA">Canada</option><option value="DZ">Algérie</option><option value="transit">En transit</option><option value="unknown">À localiser</option></select></label>
 <label><span data-stock-ar="المسار">Trajet</span><select class="field-select" id="route-filter" aria-label="Filtrer par trajet"><option value="">Tous les trajets</option><option value="CA_CA">Canada → Canada</option><option value="CA_DZ">Canada → Algérie</option><option value="DZ_DZ">Algérie → Algérie</option></select></label>
-<label><span data-stock-ar="العلامة التجارية">Marque</span><select class="field-select" id="brand-filter"><option value="">Toutes les marques</option></select></label><label><span data-stock-ar="الطراز">Modèle</span><select class="field-select" id="stock-model-filter"></select></label><label><span data-stock-ar="السعة">Capacité</span><select class="field-select" id="stock-capacity-filter"></select></label><label><span data-stock-ar="حالة الهاتف">État du téléphone</span><select class="field-select" id="stock-condition-filter"></select></label></div></details>
+<label id="stock-partner-field"><span data-stock-ar="الشريك">Partenaire</span><select class="field-select" id="stock-partner-filter"><option value="">Tous les partenaires</option></select></label><label><span data-stock-ar="حالة الدفع">Paiement</span><select class="field-select" id="stock-payment-filter"></select></label><label><span data-stock-ar="العلامة التجارية">Marque</span><select class="field-select" id="brand-filter"><option value="">Toutes les marques</option></select></label><label><span data-stock-ar="الطراز">Modèle</span><select class="field-select" id="stock-model-filter"></select></label><label><span data-stock-ar="السعة">Capacité</span><select class="field-select" id="stock-capacity-filter"></select></label><label><span data-stock-ar="حالة الهاتف">État du téléphone</span><select class="field-select" id="stock-condition-filter"></select></label></div></details>
 <button id="stock-reset" class="btn btn-outline" type="button" data-stock-ar="مسح الفلاتر" hidden>Effacer les filtres</button></section>
 <section class="stock-results" aria-label="Téléphones"><div class="stock-results-heading"><h2 data-stock-ar="الهواتف">Téléphones</h2><div class="inventory-count" id="inventory-count" aria-live="polite">0 téléphone</div></div><div id="inventory-list" class="stock-card-list"></div></section>
 </div></div></section>
@@ -128,6 +128,7 @@
             <label data-period="month" hidden>Mois <input id="report-month" type="month"></label>
             <label data-period="custom" hidden>Du <input id="report-start" type="date"></label>
             <label data-period="custom" hidden>Au <input id="report-end" type="date"></label></div><p id="report-result" aria-live="polite"></p></section><div class="panel module-panel"><h2>Ventes enregistrées</h2><div id="sales-list"></div></div></section>
+<section class="view" id="view-clients" hidden><div class="page-heading"><div><h1 data-stock-ar="العملاء والمدفوعات">Clients &amp; paiements</h1><p data-stock-ar="الحجوزات والمستحقات والدفع بالتقسيط">Réservations, créances et paiements à tempérament</p></div></div><div id="clients-host"></div></section>
 <section class="view" id="view-partnerships" hidden><div class="page-heading"><div><h1 data-stock-ar="الشركاء ورأس المال">Partenaires &amp; capital</h1><p data-stock-ar="المساهمات والتحويلات وتوزيع الأرباح">Mises de fonds, transferts et partage des bénéfices</p></div></div><div id="partnerships-host"></div></section>
 <section class="view" id="view-finance" hidden><div class="page-heading"><div><h1>Transferts d’argent</h1><p>Encaissements Algérie → Canada</p></div></div><div hidden><button type="button" id="remittance-open" class="dashboard-action"><span class="action-icon"><svg><use href="#i-arrow"/></svg></span><span class="action-caption"><strong data-action-label>Transferts Algérie → Canada</strong><small data-action-hint>Suivre les encaissements</small></span><svg class="chevron" aria-hidden="true"><use href="#i-chevron"/></svg></button></div><div id="finance-host"></div></section>
 <section class="view" id="view-team" hidden><div class="page-heading"><div><h1>Équipe & invitations</h1><p>Comptes, rôles et pays de travail</p></div></div></section>
@@ -210,6 +211,6 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
 }
 </script>
-<script type="module" src="./app.mjs?v=72"></script>
+<script type="module" src="./app.mjs?v=73"></script>
 </body>
 </html>

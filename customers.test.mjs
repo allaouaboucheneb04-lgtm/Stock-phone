@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {allocateInstallment,clientSummary,clientPhoneFields,phonePayment,fullyCollected,cents,validDueDate,customerProfile,CLIENT_BATCH_LIMIT} from './customers.mjs';
+import {summarizePartner} from './partnerships.mjs';
+import {filterStock} from './core.mjs';
+const order=(id,extra={})=>({type:'order',orderId:'uuid-'+id,phoneId:id,customerId:'client',currency:'DZD',totalCents:9000000,paidCents:0,status:'delivered',at:'2026-12-2'+id,...extra});
+test('three phones, one client: down payment split oldest first; exact cent balance',()=>{
+ const a=order('1'),b=order('2'),c=order('3',{totalCents:6000000});
+ const plan=allocateInstallment([c,b,a],cents(100000.01));
+ assert.deepEqual(plan.map(x=>[x.order.phoneId,x.cents]),[['1',9000000],['2',1000001]]);
+ for(const x of plan)x.order.paidCents+=x.cents;
+ const s=clientSummary([a,b,c],'client');
+ assert.equal(s.debt.DZD,13999999);assert.equal(s.paid.DZD,10000001);assert.equal(s.sales.DZD,24000000);
+ const next=allocateInstallment([b,c],13999999);assert.deepEqual(next.map(x=>x.cents),[7999999,6000000]);
+});
+test('no overpayment or cross-client/currency mixing, bounded atomic batch, exact arithmetic',()=>{
+ const a=order('1');
+ assert.throws(()=>allocateInstallment([a],a.totalCents+1),/overpayment/);
+ assert.throws(()=>allocateInstallment([a,order('2',{currency:'CAD'})],50),/selection/);
+ assert.throws(()=>allocateInstallment([a,order('2',{customerId:'other'})],50),/selection/);
+ assert.throws(()=>allocateInstallment([a,a],50),/selection/);
+ assert.throws(()=>allocateInstallment(Array.from({length:CLIENT_BATCH_LIMIT+1},(_,i)=>order(String(i))),50),/selection/);
+ assert.throws(()=>cents(1.001),/amount/);
+ assert.equal(cents('12.39'),1239);assert.equal(cents('0',{zero:true}),0);
+ assert.throws(()=>validDueDate('2026-02-30'),/date/);assert.equal(validDueDate('2028-02-29'),'2028-02-29');
+ assert.deepEqual(customerProfile({name:'  Karim  ',contact:' 514 '}),{name:'Karim',contact:'514'});
+});
+test('reservation deposits separate from debts; delivery retains deposit; refund reopens balance',()=>{
+ const a=order('1',{status:'reserved',paidCents:3000000});
+ const b=order('2',{currency:'CAD',totalCents:50000,paidCents:15000});
+ const canceled=order('3',{status:'cancelled'});
+ const s=clientSummary([a,b,canceled],'client');
+ assert.deepEqual(s.reserved,{CAD:0,DZD:6000000});assert.deepEqual(s.deposit,{CAD:0,DZD:3000000});assert.deepEqual(s.debt,{CAD:35000,DZD:0});
+ const p={id:'1',route:'CA_DZ',status:'stock'};
+ const reserved=clientPhoneFields(a,p,'2026-12-27');assert.equal(reserved.status,'reserve');assert.equal(phonePayment(reserved).due,60000);
+ const sold=clientPhoneFields({...a,status:'delivered'},reserved,'2026-12-28');assert.equal(sold.status,'sold');assert.equal(sold.salePrice,90000);assert.equal(sold.soldAt,'2026-12-28');assert.equal(phonePayment(sold).status,'partial');assert.equal(fullyCollected(sold),false);
+ const refund=allocateInstallment([a],500000,{refund:true});assert.equal(refund[0].cents,-500000);assert.throws(()=>allocateInstallment([a],3000001,{refund:true}),/overpayment/);
+ const clean=clientPhoneFields({...a,status:'cancelled',paidCents:0},sold,'2026-12-29');assert.equal(clean.status,'stock');assert.equal(clean.customerOrderId,undefined);
+ assert.equal(phonePayment({...p,status:'sold'}).status,'legacy');assert.equal(fullyCollected({...p,status:'sold'}),true);
+});
+test('partner cash excludes outstanding installments and reserved deposits are liabilities',()=>{
+ const partner={id:'partner',type:'partner',name:'X',storeName:'Magasin',initialRate:180,partnerShare:50,transferMode:'manual'};
+ const records=[partner,{type:'entry',id:'capital',partnerId:'partner',kind:'capital',side:'partner',initial:true,currency:'CAD',amount:1000,rate:1,note:'Initial'},{type:'assignment',phoneId:'1',partnerId:'partner'}];
+ const p={id:'1',route:'CA_DZ',status:'stock',purchasePrice:400,imei:'356000000000000'};
+ const reserved=clientPhoneFields(order('1',{status:'reserved',paidCents:1800000}),p,'2026-12-27');
+ const r=summarizePartner(partner,records,[reserved]);assert.equal(r.cash.DZD,18000);assert.equal(r.deposits.DZD,18000);assert.equal(r.equity,1000);
+ const sold=clientPhoneFields(order('1',{paidCents:1800000}),reserved,'2026-12-28');
+ const s=summarizePartner(partner,records,[sold]);assert.equal(s.sales.DZD,90000);assert.equal(s.cash.DZD,18000);assert.equal(s.receivables.DZD,72000);assert.equal(s.equity,1100);
+ const paid=clientPhoneFields(order('1',{paidCents:9000000}),sold,'2026-12-29');
+ const x=summarizePartner(partner,records,[paid]);assert.equal(x.cash.DZD,90000);assert.equal(x.receivables.DZD,0);assert.equal(x.equity,1100);assert.equal(fullyCollected(paid),true);
+});
+test('stock search includes partner and customer name; private rules and cache wiring',()=>{
+ const a={id:'x',status:'sold',model:'iPhone',clientSearchName:'Karim B.',partnerSearchName:'Magasin Alger'};
+ assert.deepEqual(filterStock([a],{query:'karim alger'}).map(p=>p.id),['x']);
+ const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
+ const rules=read('./firestore.rules'),app=read('./app.mjs'),store=read('./store.mjs'),sw=read('./sw.js');
+ assert.match(rules,/match \/customerLedger\/\{id\}/);assert.match(rules,/allow read: if manager\(shop\)/);assert.match(rules,/paymentDelta\(old.paidCents,old.lastPaymentId\)/);
+ assert.match(rules,/!get\(device\(\)\).data.get\('customerLocked',false\)/);
+ assert.match(store,/await change\(expected,expected.dataset,async tx=>\{/);assert.match(store,/tx.set\(ref\('order-'\+p.id\),order\)/);
+ assert.match(app,/stock-partner-filter/);assert.match(app,/stock-payment-filter/);
+ assert.match(sw,/customers-ui.mjs\?v=73/);assert.match(sw,/customers.mjs\?v=73/);
+});

@@ -1,15 +1,17 @@
-import { createPartnershipPage } from './partnerships-ui.mjs?v=72';
+import { mountCustomers } from './customers-ui.mjs?v=73';
+import { clientRecords,phonePayment,fullyCollected } from './customers.mjs?v=73';
+import { createPartnershipPage } from './partnerships-ui.mjs?v=73';
 import { readCode128Image, boxScanPlan } from './box-code128.mjs?v=69';
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails, BULK_PRICE_LIMIT, bulkPriceEligible, bulkPriceCurrency, bulkPriceSnapshot, bulkPriceAmount, planBulkPrices, manualReceiptSnapshot, stockOverview, stockModel, filterStock } from './core.mjs?v=69';
-import { openPortal } from './portal.mjs?v=72';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, commitManualReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, loadPartnerships, savePartnership, login, logout as endSession, shared } from './store.mjs?v=69';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails, BULK_PRICE_LIMIT, bulkPriceEligible, bulkPriceCurrency, bulkPriceSnapshot, bulkPriceAmount, planBulkPrices, manualReceiptSnapshot, stockOverview, stockModel, filterStock } from './core.mjs?v=73';
+import { openPortal } from './portal.mjs?v=73';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, commitManualReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, loadPartnerships, savePartnership, loadStockPartners, loadCustomerRecords, commitCustomerAction, login, logout as endSession, shared } from './store.mjs?v=73';
 import { lookupDeviceByImei } from './tac.mjs?v=69';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
-const state = { phones: [], events: [], view: 'home', filter: 'stock', query: '', brand: '', eventFilter: 'all', eventQuery: '', photo: '', editingId: null, detailId: null, saleId: null, scanner: null, scanning: false, scanningStart: false, scanOrigin: 'general', scanLocked: false, lookupSeq: 0, toastTimer: null };
+const state = { phones: [], events: [], partnerNames:new Map(), partnerAssignments:new Map(), clientRecords:[], clientNames:new Map(), clientOrders:new Map(), view: 'home', filter: 'stock', query: '', brand: '', eventFilter: 'all', eventQuery: '', photo: '', editingId: null, detailId: null, saleId: null, scanner: null, scanning: false, scanningStart: false, scanOrigin: 'general', scanLocked: false, lookupSeq: 0, toastTimer: null };
 
 function esc(input = '') { return String(input ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function dateText(raw) { if (!raw) return '—'; const d = new Date(raw); return Number.isNaN(d.valueOf()) ? '—' : new Intl.DateTimeFormat(locale, { dateStyle:'medium', timeStyle:'short' }).format(d); }
@@ -27,13 +29,38 @@ function showToast(message, error = false) { const node=$('#toast'); node.textCo
 function dialogOpen(name) { const dialog=$(`#${name}`); if (!dialog.open) dialog.showModal(); }
 function dialogClose(name) { const dialog=$(`#${name}`); if (dialog?.open){if(name==='bulk-price-dialog'&&state.bulkPriceSaving)return;if(name==='quick-price-dialog'&&state.quickPriceSaving)return;if(name==='phone-dialog'&&state.phoneSaving)return;if(name==='sale-dialog'&&state.saleSaving)return;if(name==='detail-dialog'&&state.detailBusy)return;if(name==='scan-dialog'&&!rapidCloseAllowed())return;dialog.close();} }
 
+function fullManager(){return access?.role==='admin'&&!Object.hasOwn(access,'permissions');}
+function stockPartnerId(p){return state.partnerAssignments?.get(p.id)||'';}
+function stockPartnerName(p){const id=stockPartnerId(p);return id?(state.partnerNames?.get(id)||boxMessage('Partenaire à vérifier','شريك للمراجعة')):'';}
+function stockCustomerName(p){
+  const order=fullManager()?state.clientOrders?.get(p.id):null;
+  return order&&order.orderId===p.customerOrderId?(state.clientNames?.get(order.customerId)||''):p.saleCustomer||'';
+}
+function paymentLabel(p){
+  const tr=boxMessage,info=phonePayment(p);
+  return ({paid:tr('Payé','مدفوع'),partial:tr('Paiement partiel','مدفوع جزئيًا'),credit:tr('Remis non payé','تم التسليم دون دفع'),reserve:tr('Réservé','محجوز'),legacy:tr('Paiement non suivi','الدفع غير متابع'),review:tr('À vérifier','للمراجعة'),none:tr('Disponible','متاح')})[info.status]||'';
+}
+function customerPagePhone(id,intent=''){
+  if(!fullManager())return;
+  dialogClose('detail-dialog');setView('clients');state.clientsPage?.focusPhone(id,intent);
+}
 async function reload() {
   const result = await listData();
   state.phones=result.phones.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
   state.events=result.events.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  if(fullManager()){
+    const [partnerResult,clientResult]=await Promise.allSettled([loadStockPartners(),loadCustomerRecords()]);
+    state.partnerError=partnerResult.status==='rejected'?partnerResult.reason:null;
+    const partners=partnerResult.status==='fulfilled'?partnerResult.value:[];
+    state.partnerNames=new Map(partners.filter(r=>r.type==='partner').map(r=>[r.id,r.name+' · '+r.storeName]));
+    state.partnerAssignments=new Map(partners.filter(r=>r.type==='assignment'&&r.partnerId).map(r=>[r.phoneId,r.partnerId]));
+    state.clientError=clientResult.status==='rejected'?clientResult.reason:null;
+    state.clientRecords=clientResult.status==='fulfilled'?clientResult.value:[];
+    const clients=clientRecords(state.clientRecords);state.clientNames=new Map(clients.clients.map(c=>[c.id,c.name]));state.clientOrders=new Map(clients.active.map(o=>[o.phoneId,o]));
+  }else{state.partnerNames.clear();state.partnerAssignments.clear();state.clientNames.clear();state.clientOrders.clear();state.clientRecords=[];state.clientError=null;state.clientsPage=null;$('#clients-host')?.replaceChildren();}
   render();
 }
-function render() { renderDashboard(); renderInventory(); renderHistory(); if(state.view==='cash')renderCashSummary(); if(state.view==='suppliers')renderSupplierList(); if(state.view==='checks')refreshDeviceCheckHistory(); if(state.view==='purchasecheck')refreshPurchaseList(); syncSupplierOptions(); }
+function render() { renderDashboard(); renderInventory(); renderHistory(); if(state.view==='cash')renderCashSummary(); if(state.view==='suppliers')renderSupplierList(); if(state.view==='checks')refreshDeviceCheckHistory(); if(state.view==='purchasecheck')refreshPurchaseList(); syncSupplierOptions(); if(state.view==='clients'&&!state.clientsSaving)state.clientsPage?.render(); }
 function renderCurrencyTotals(id,values){
   const node=document.getElementById(id);if(!node)return;
   node.replaceChildren();
@@ -150,7 +177,7 @@ function renderSalesReport() {
   }
   const revenue = {CAD:0,DZD:0};
   const profit = {CAD:0,DZD:0};
-  let count = 0, pending=0;
+  let count = 0, pending=0; const collected={CAD:0,DZD:0},debts={CAD:0,DZD:0};let legacy=0;
   for (const phone of state.phones) {
     if (phone.status !== 'sold') continue;
     if (mode !== 'all') {
@@ -160,11 +187,11 @@ function renderSalesReport() {
       if (key < start || key > end) continue;
     }
     const t = trade(phone);
-    revenue[t.sell] += Number(phone.salePrice || 0);
+    revenue[t.sell] += Number(phone.salePrice || 0); const pm=phonePayment(phone);if(pm.tracked&&!pm.invalid){collected[t.sell]+=pm.paid;debts[t.sell]+=pm.due;}else legacy++;
     if(t.profit!==null)profit[t.profitCurrency] += t.profit;else pending+=Number(phone.salePrice||0);
     count++;
   }
-  result.textContent = caption + count + (count === 1 ? t(' vente') : t(' ventes')) + t(' · Recettes ') + totals(revenue) + t(' · Marge ') + totals(profit) + (pending?' · '+boxMessage('En attente de transfert : ','في انتظار التحويل: ')+money(pending,'DZD'):'');
+  result.textContent = caption + count + (count === 1 ? t(' vente') : t(' ventes')) + boxMessage(' · Ventes facturées ',' · المبيعات المسجلة ') + totals(revenue) + boxMessage(' · Encaissé suivi à ce jour ',' · المقبوض المتابع حتى اليوم ') + totals(collected) + boxMessage(' · Créances restantes ',' · المستحقات المتبقية ') + totals(debts) + (legacy?' · '+legacy+' '+boxMessage('vente(s) sans suivi de paiement','مبيعات دون متابعة الدفع'):'') + t(' · Marge ') + totals(profit) + (pending?' · '+boxMessage('En attente de transfert : ','في انتظار التحويل: ')+money(pending,'DZD'):'');
 }
 let financialDetailKind='',editReturnFinance='';
 function showFinancialDetail(kind){
@@ -217,7 +244,7 @@ async function cancelRecordedSale(snapshot){
   const reason=prompt(tr('Motif de l’annulation de la vente :','سبب إلغاء البيع:'));if(!reason?.trim())return;
   if(!confirm(tr('Annuler cette vente et remettre le téléphone en stock ?','إلغاء البيع وإعادة الهاتف إلى المخزون؟')))return;
   try{await reload();const p=state.phones.find(x=>x.id===snapshot.id);
-    if(!p||p.status!=='sold'||p.soldAt!==snapshot.soldAt||p.salePrice!==snapshot.salePrice||p.remittanceId||p.remittanceBatchId)throw Error(tr('Vente modifiée ou liée à un transfert. Annule le transfert avant la vente.','تم تعديل البيع أو ربطه بتحويل. ألغ التحويل أولًا.'));
+    if(!p||p.customerOrderId||p.status!=='sold'||p.soldAt!==snapshot.soldAt||p.salePrice!==snapshot.salePrice||p.remittanceId||p.remittanceBatchId)throw Error(tr('Vente modifiée ou liée à un transfert. Annule le transfert avant la vente.','تم تعديل البيع أو ربطه بتحويل. ألغ التحويل أولًا.'));
     const now=new Date().toISOString(),phone={...p,status:'stock',salePrice:null,soldAt:null,sellerUid:null,saleCustomer:'',updatedAt:now};
     await commitChange(phone,{id:uuid(),type:'retour',phoneId:p.id,at:now,brand:p.brand,model:p.model,imei:p.imei,summary:tr('Vente annulée : ','تم إلغاء البيع: ')+reason.trim(),cancelledSaleAmount:p.salePrice,cancelledSaleCurrency:trade(p).sell,cancelledSaleAt:p.soldAt||'',cancelledSellerUid:p.sellerUid||'',actorUid:access.uid,actorEmail:access.email||''});await reload();if($('#detail-dialog').open)$('#detail-dialog').close();showToast(tr('Vente annulée.','تم إلغاء البيع.'));
   }catch(e){if($('#detail-dialog').open)detailFeedback(e.message,true);else showToast(e.message,true);}
@@ -245,7 +272,7 @@ function renderWorkDashboard(){
   const tr=boxMessage,c=workCountry(),phones=state.phones;
   const local=phones.filter(p=>physicalCountry(p)===c&&p.status==='stock');
   const transit=phones.filter(p=>p.status==='transit');
-  const pending=phones.filter(p=>p.route==='CA_DZ'&&p.status==='sold'&&!p.remittanceId);
+  const pending=phones.filter(p=>p.route==='CA_DZ'&&p.status==='sold'&&!p.remittanceId&&fullyCollected(p));
   const sending=pending.filter(p=>p.remittanceBatchId),waiting=pending.filter(p=>!p.remittanceBatchId);
   const sum=items=>items.reduce((n,p)=>n+Number(p.salePrice||0),0);
   const today=phones.filter(p=>p.status==='sold'&&physicalCountry(p)===c&&p.soldAt&&localDay(new Date(p.soldAt))===localDay(new Date()));
@@ -270,7 +297,7 @@ function wireManagementMenu(){
     [tr('Stock','المخزون'),['inventory','canada','algerie','transit','classify','checks']],
     [tr('Achats','المشتريات'),['purchasecheck','invoices','suppliers']],
     [tr('Logistique','اللوجستيات'),workCountry()==='DZ'?['receipts','shipmenthistory','shipments']:['shipments','shipmenthistory','receipts']],
-    [tr('Finances','المالية'),['sales','finance','cash',...(access?.role==='admin'&&!Object.hasOwn(access,'permissions')?['partnerships']:[])]],
+    [tr('Finances','المالية'),['sales','finance','cash',...(access?.role==='admin'&&!Object.hasOwn(access,'permissions')?['partnerships','clients']:[])]],
     [tr('Administration','الإدارة'),['team','history','settings']]
   ];
   const menu=$('#view-menu');menu.querySelectorAll('.menu-section-title,.module-grid').forEach(n=>n.remove());
@@ -644,16 +671,27 @@ function stockSelect(id,key,scope,getValue,allLabel,format=v=>v){
   select.value=state[key]||'';
 }
 function resetStockFilters(resetStatus=false){
-  Object.assign(state,{routeFilter:'',brand:'',query:'',stockModelFilter:'',stockCapacity:'',stockCondition:'',stockSort:'recent'});
+  Object.assign(state,{routeFilter:'',brand:'',query:'',stockModelFilter:'',stockCapacity:'',stockCondition:'',stockSort:'recent',stockPartner:'',stockPayment:''});
   if(resetStatus){state.countryFilter=inventoryPages[state.view]||'';state.filter=state.view==='transit'?'transit':'stock';}
-  for(const [id,value] of [['country-filter',state.countryFilter||''],['route-filter',''],['brand-filter',''],['search-input',''],['stock-model-filter',''],['stock-capacity-filter',''],['stock-condition-filter',''],['stock-sort','recent']])$('#'+id).value=value;
+  for(const [id,value] of [['country-filter',state.countryFilter||''],['route-filter',''],['brand-filter',''],['search-input',''],['stock-model-filter',''],['stock-capacity-filter',''],['stock-condition-filter',''],['stock-sort','recent'],['stock-partner-filter',''],['stock-payment-filter','']]){const n=$('#'+id);if(n)n.value=value;}
 }
 function stockPrice(value,currency){
   return Number.isFinite(Number(value))&&Number(value)>0?money(value,currency):boxMessage('Non renseigné','غير محدد');
 }
 function renderInventory() {
   const tr=boxMessage,pricing=$('#bulk-price-open');if(pricing)pricing.hidden=access?.role!=='admin'||!['','CA','DZ'].includes(state.countryFilter||'');
-  const scoped=state.phones.filter(p=>!state.countryFilter||physicalCountry(p)===state.countryFilter);
+  const countryScoped=state.phones.filter(p=>!state.countryFilter||physicalCountry(p)===state.countryFilter);
+  const partnerSelect=$('#stock-partner-filter'),paymentSelect=$('#stock-payment-filter');
+  if(partnerSelect){
+    $('#stock-partner-field').hidden=!fullManager()||!!state.partnerError;
+    if(!fullManager()||state.partnerError)state.stockPartner='';
+    else stockSelect('stock-partner-filter','stockPartner',countryScoped,p=>stockPartnerId(p)||'__none',tr('Tous les partenaires','كل الشركاء'),id=>id==='__none'?tr('Non affecté','غير مخصص'):state.partnerNames.get(id)||tr('Partenaire à vérifier','شريك للمراجعة'));
+  }
+  if(paymentSelect){
+    const choices=[['',tr('Tous les paiements','كل المدفوعات')],['paid',tr('Payé','مدفوع')],['partial',tr('Paiement partiel','مدفوع جزئيًا')],['credit',tr('Remis non payé','تم التسليم دون دفع')],['reserve',tr('Réservé','محجوز')],['legacy',tr('Paiement non suivi','الدفع غير متابع')]];
+    paymentSelect.innerHTML=choices.map(([key,label])=>'<option value="'+esc(key)+'">'+esc(label)+'</option>').join('');paymentSelect.value=state.stockPayment||'';
+  }
+  const scoped=countryScoped.filter(p=>(!state.stockPartner||(stockPartnerId(p)||'__none')===state.stockPartner)&&(!state.stockPayment||phonePayment(p).status===state.stockPayment));
   const counts={all:scoped.length,stock:0,reserve:0,sold:0,transit:0};
   for(const p of scoped)if(Object.hasOwn(counts,p.status)&&p.status!=='all')counts[p.status]++;
   for (const [name,count] of Object.entries(counts)) $('#count-'+name).textContent=count;
@@ -669,20 +707,21 @@ function renderInventory() {
   stockSelect('stock-model-filter','stockModelFilter',scoped.filter(p=>!state.brand||p.brand===state.brand),stockModel,tr('Tous les modèles','كل الطرازات'));
   stockSelect('stock-capacity-filter','stockCapacity',scoped,p=>p.capacity,tr('Toutes les capacités','كل السعات'));
   stockSelect('stock-condition-filter','stockCondition',scoped,p=>p.condition,tr('Tous les états','كل الحالات'),stockConditionText);
-  const activeFilters=[state.routeFilter,state.brand,state.stockModelFilter,state.stockCapacity,state.stockCondition,state.view==='inventory'&&state.countryFilter].filter(Boolean).length;
+  const activeFilters=[state.routeFilter,state.brand,state.stockModelFilter,state.stockCapacity,state.stockCondition,state.stockPartner,state.stockPayment,state.view==='inventory'&&state.countryFilter].filter(Boolean).length;
   $('#stock-active-filters').textContent=activeFilters;$('#stock-active-filters').hidden=!activeFilters;
   const defaultStatus=state.view==='transit'?'transit':'stock';
   $('#stock-reset').hidden=!activeFilters&&!state.query&&(state.stockSort||'recent')==='recent'&&state.filter===defaultStatus;
-  const list=filterStock(scoped,state);
+  const list=filterStock(scoped.map(p=>({...p,clientSearchName:stockCustomerName(p),partnerSearchName:stockPartnerName(p)})),state);
   $('#inventory-count').textContent=tr(list.length+' sur '+scoped.length+' téléphone'+(scoped.length===1?'':'s'),list.length+' من '+scoped.length+' هاتف');
   $('#inventory-list').innerHTML=list.length ? list.map(p=>{
     const [,buy,sell]=routes[p.route||'CA_CA'];
-    const sold=p.status==='sold';
+    const sold=p.status==='sold',payment=phonePayment(p),client=stockCustomerName(p),partner=stockPartnerName(p);
     const details=[p.capacity,p.color,p.condition&&stockConditionText(p.condition),countryLabel(p)].filter(Boolean).map(v=>'<span>'+esc(v)+'</span>').join('');
     return '<button class="stock-phone-card" type="button" data-phone-id="'+esc(p.id)+'">'+
       '<span class="stock-card-top">'+phoneAvatar(p)+'<span class="stock-card-title"><strong>'+esc(stockModel(p)||tr('Téléphone','هاتف'))+'</strong><span class="stock-card-meta">'+details+'</span></span><span class="status-badge '+esc(p.status)+'">'+esc(statusText(p.status))+'</span></span>'+
       '<span class="stock-card-imei"><span>IMEI</span><b dir="ltr">'+esc(p.imei||'—')+'</b><svg aria-hidden="true"><use href="#i-chevron"/></svg></span>'+
-      '<span class="stock-card-prices"><span><small>'+esc(tr('Prix d’achat','سعر الشراء'))+'</small><strong dir="ltr">'+esc(stockPrice(p.purchasePrice,buy))+'</strong></span><span class="stock-card-sale"><small>'+esc(sold?tr('Vendu à','بيع بسعر'):tr('Vente prévue','البيع المتوقع'))+'</small><strong dir="ltr">'+esc(stockPrice(sold?p.salePrice:p.listPrice,sell))+'</strong></span></span></button>';
+      '<span class="stock-client-meta">'+(fullManager()&&!state.partnerError?'<span class="stock-partner-label">'+esc(tr('Partenaire : ','الشريك: ')+(partner||tr('Non affecté','غير مخصص')))+'</span>':'')+((payment.tracked||p.status==='sold'||p.status==='reserve')?'<span class="stock-payment-label '+esc(payment.status)+'">'+esc(paymentLabel(p))+'</span>':'')+(client?'<span class="stock-client-name">'+esc(tr('Client : ','العميل: ')+client)+'</span>':'')+(payment.tracked&&!payment.invalid?'<span class="stock-client-name">'+esc(tr('Payé : ','المدفوع: ')+money(payment.paid,sell)+' · '+tr('Reste : ','المتبقي: ')+money(payment.due,sell))+'</span>':'')+'</span>'+
+      '<span class="stock-card-prices"><span><small>'+esc(tr('Prix d’achat','سعر الشراء'))+'</small><strong dir="ltr">'+esc(stockPrice(p.purchasePrice,buy))+'</strong></span><span class="stock-card-sale"><small>'+esc(sold?tr('Vendu à','بيع بسعر'):tr('Vente prévue','البيع المتوقع'))+'</small><strong dir="ltr">'+esc(stockPrice(payment.tracked&&!payment.invalid?payment.total:sold?p.salePrice:p.listPrice,sell))+'</strong></span></span></button>';
   }).join('') : emptyHTML(tr('Aucun téléphone','لا توجد هواتف'),scoped.length?tr('Essaie un autre filtre ou efface les filtres.','جرّب فلترًا آخر أو امسح الفلاتر.'):tr('Aucun téléphone dans ce stock pour le moment.','لا توجد هواتف في هذا المخزون حاليًا.'),!scoped.length&&!$('#inventory-add').hidden&&!!workCountry());
 }
 function wireBulkPrices(){
@@ -810,13 +849,13 @@ function renderHistory() {
   const events=state.events.filter(e=>(state.eventFilter==='all'||e.type===state.eventFilter)&&(!query||[e.brand,e.model,e.imei,e.summary].some(v=>String(v||'').toLocaleLowerCase('fr').includes(query))));
   $('#history-list').innerHTML=events.length ? events.map(e=>`<div class="history-entry"><span class="event-icon ${esc(e.type)}"><svg><use href="#i-${e.type==='vente'?'check':e.type==='suppression'?'trash':e.type==='modification'?'edit':e.type==='entree'?'plus':'history'}"/></svg></span><div class="history-info"><strong>${esc(t(titles[e.type] || e.type))} — ${esc(`${e.brand} ${e.model}`)}</strong><small>IMEI ${esc(e.imei)}${e.summary?' · '+esc(eventSummary(e.summary,e)):''}</small></div><span class="event-at">${esc(dateText(e.at))}</span></div>`).join('') : emptyHTML(t('Aucun mouvement'),t('Les entrées, réservations et ventes apparaîtront ici.'));
 }
-const pageNames={"partnerships":["Partenaires & capital","الشركاء ورأس المال"],"purchasecheck":["Vérification avant achat","التحقق قبل الشراء"],"checks":["Vérification IMEI","التحقق من IMEI"],"suppliers":["Fournisseurs","الموردون"],"cash":["Caisse & dépenses","الصندوق والمصاريف"],"home":["Accueil","الرئيسية"],"inventory":["Tous les téléphones","جميع الهواتف"],"canada":["Stock Canada","مخزون كندا"],"algerie":["Stock Algérie","مخزون الجزائر"],"transit":["En transit","قيد الشحن"],"invoices":["Achats & factures","المشتريات والفواتير"],"shipments":["Vérification avant remise au transporteur","التحقق قبل التسليم للناقل"],"receipts":["Réception des téléphones","استلام الهواتف"],"shipmenthistory":["Suivi des expéditions","متابعة الشحنات"],"classify":["Stock à localiser","تحديد المخزون"],"sales":["Ventes & bénéfices","المبيعات والأرباح"],"finance":["Transferts d’argent","تحويل الأموال"],"team":["Équipe & invitations","الفريق والدعوات"],"history":["Historique","السجل"],"settings":["Réglages","الإعدادات"],"operations":["Opérations","العمليات"],"menu":["Menu","القائمة"]};
+const pageNames={"clients":["Clients & paiements","العملاء والمدفوعات"],"partnerships":["Partenaires & capital","الشركاء ورأس المال"],"purchasecheck":["Vérification avant achat","التحقق قبل الشراء"],"checks":["Vérification IMEI","التحقق من IMEI"],"suppliers":["Fournisseurs","الموردون"],"cash":["Caisse & dépenses","الصندوق والمصاريف"],"home":["Accueil","الرئيسية"],"inventory":["Tous les téléphones","جميع الهواتف"],"canada":["Stock Canada","مخزون كندا"],"algerie":["Stock Algérie","مخزون الجزائر"],"transit":["En transit","قيد الشحن"],"invoices":["Achats & factures","المشتريات والفواتير"],"shipments":["Vérification avant remise au transporteur","التحقق قبل التسليم للناقل"],"receipts":["Réception des téléphones","استلام الهواتف"],"shipmenthistory":["Suivi des expéditions","متابعة الشحنات"],"classify":["Stock à localiser","تحديد المخزون"],"sales":["Ventes & bénéfices","المبيعات والأرباح"],"finance":["Transferts d’argent","تحويل الأموال"],"team":["Équipe & invitations","الفريق والدعوات"],"history":["Historique","السجل"],"settings":["Réglages","الإعدادات"],"operations":["Opérations","العمليات"],"menu":["Menu","القائمة"]};
 const inventoryPages={inventory:'',canada:'CA',algerie:'DZ',transit:'transit'};
 const shipmentPages={shipments:'send',receipts:'receive',shipmenthistory:'history',classify:'classify'};
 function pageName(id){const pair=pageNames[id];return pair?boxMessage(pair[0],pair[1]):id;}
 function setView(name,historyMode='push') {
   if(rapidOutstanding()&&$('#scan-dialog').open&&name!==state.view){scanStatus(boxMessage('Attends la fin des enregistrements.','انتظر انتهاء الحفظ.'),true);return;}
-  if(!Object.hasOwn(pageNames,name)||name==='partnerships'&&(access?.role!=='admin'||Object.hasOwn(access,'permissions')))name='home';
+  if(!Object.hasOwn(pageNames,name)||['partnerships','clients'].includes(name)&&(access?.role!=='admin'||Object.hasOwn(access,'permissions')))name='home';
   const old=state.view;
   state.view=name;
   if(Object.hasOwn(inventoryPages,name)){
@@ -833,7 +872,7 @@ function setView(name,historyMode='push') {
   }
   $$('.view').forEach(node=>node.hidden=node.id!=='view-'+name);
   $$('[data-nav]').forEach(node=>{
-    const active=node.dataset.nav===name||(node.closest('.bottom-nav')&&((node.dataset.nav==='inventory'&&Object.hasOwn(inventoryPages,name))||(node.dataset.nav==='operations'&&['purchasecheck','invoices','checks',...Object.keys(shipmentPages)].includes(name))||(node.dataset.nav==='menu'&&['sales','finance','cash','partnerships','team','history','settings'].includes(name))));
+    const active=node.dataset.nav===name||(node.closest('.bottom-nav')&&((node.dataset.nav==='inventory'&&Object.hasOwn(inventoryPages,name))||(node.dataset.nav==='operations'&&['purchasecheck','invoices','checks',...Object.keys(shipmentPages)].includes(name))||(node.dataset.nav==='menu'&&['sales','finance','cash','partnerships','clients','team','history','settings'].includes(name))));
     node.classList.toggle('active',active);if(active)node.setAttribute('aria-current','page');else node.removeAttribute('aria-current');
   });
   $('#breadcrumb').innerHTML='Stock IMEI <span> / </span> '+esc(pageName(name));
@@ -846,6 +885,10 @@ function setView(name,historyMode='push') {
   if(name==='partnerships') {
     if(!state.partnershipPage)state.partnershipPage=createPartnershipPage($('#partnerships-host'),{load:loadPartnerships,save:savePartnership,storeName:access.name||''});
     void state.partnershipPage.refresh();
+  }
+  if(name==='clients'){
+    if(!state.clientsPage)state.clientsPage=mountCustomers($('#clients-host'),{getData:()=>({records:state.clientRecords,phones:state.phones,error:state.clientError,workCountry:workCountry()}),save:async(...args)=>{state.clientsSaving=true;try{return await commitCustomerAction(...args);}finally{state.clientsSaving=false;}},refresh:async()=>{state.clientsSaving=true;try{await reload();}finally{state.clientsSaving=false;}},openPhone:id=>{const p=state.phones.find(x=>x.id===id);if(p)openDetail(p);}});
+    state.clientsPage.render();
   }
   if(name==='cash')renderCash();
   if(name==='suppliers')renderSuppliers();
@@ -967,9 +1010,9 @@ async function saveForm(event) {
 }
 function phoneDetailPermissions(phone){
   const admin=access?.role==='admin',locked=!!(phone.remittanceId||phone.remittanceBatchId),available=['stock','reserve'].includes(phone.status);
-  return {edit:editablePhone(phone),price:admin&&bulkPriceEligible(phone),reserve:admin&&!locked&&phone.status==='stock',return:admin&&!locked&&['reserve','sold'].includes(phone.status),
-    sell:admin&&!locked&&available&&physicalCountry(phone)===workCountry()&&physicalCountry(phone)===(phone.route?.endsWith('_DZ')?'DZ':'CA'),
-    delete:admin&&!locked&&!phone.shipmentId&&phone.status!=='transit'};
+  return {edit:editablePhone(phone),price:admin&&bulkPriceEligible(phone),reserve:admin&&!locked&&!phone.customerOrderId&&phone.status==='stock',return:admin&&!locked&&!phone.customerOrderId&&['reserve','sold'].includes(phone.status),
+    sell:admin&&!locked&&!phone.customerOrderId&&available&&physicalCountry(phone)===workCountry()&&physicalCountry(phone)===(phone.route?.endsWith('_DZ')?'DZ':'CA'),
+    delete:admin&&!locked&&!phone.customerOrderId&&!phone.shipmentId&&phone.status!=='transit'};
 }
 function detailButton(action,label,kind='btn-outline',icon=''){
   return '<button type="button" class="btn '+kind+'" data-detail-action="'+esc(action)+'">'+(icon?'<svg aria-hidden="true"><use href="#'+esc(icon)+'"/></svg>':'')+esc(label)+'</button>';
@@ -1020,10 +1063,17 @@ function openDetail(phone) {
   const extra=identity+location+detailSection(tr('Transport, frais et bénéfice','النقل والتكاليف والأرباح'),charges)+
     detailSection(tr('Notes et historique','الملاحظات والسجل'),'<p class="fiche-notes">'+esc(phone.notes||tr('Aucune note.','لا توجد ملاحظات.'))+'</p><h4>'+esc(tr('Derniers mouvements','آخر الحركات'))+'</h4>'+history)+
     (extraActions.length?detailSection(tr('Autres actions','إجراءات أخرى'),'<div class="simple-extra-actions">'+extraActions.join('')+'</div>'):'');
-  $('#detail-content').innerHTML=hero+'<details id="fiche-more" class="fiche-section fiche-expand simple-fiche-more"><summary><span>'+esc(tr('Plus de détails','معلومات إضافية'))+'</span><svg aria-hidden="true"><use href="#i-chevron"/></svg></summary><div class="fiche-expanded simple-fiche-expanded">'+extra+'</div></details>';
+  const customerPayment=phonePayment(phone),customerName=stockCustomerName(phone),partnerName=stockPartnerName(phone);
+  const clientBlock=detailSection(tr('Partenaire et règlement client','الشريك وتسوية العميل'),detailCells([
+    [tr('Partenaire','الشريك'),partnerName||(fullManager()&&!state.partnerError?tr('Non affecté','غير مخصص'):'—')],
+    [tr('Client','العميل'),customerName||'—'],[tr('Statut du paiement','حالة الدفع'),paymentLabel(phone)],
+    ...(customerPayment.tracked&&!customerPayment.invalid?[[tr('Prix convenu','السعر المتفق عليه'),money(customerPayment.total,values.sell),true],[tr('Payé','المدفوع'),money(customerPayment.paid,values.sell),true],[tr('Reste à recevoir','المتبقي'),money(customerPayment.due,values.sell),true]]:[])
+  ]));
+  $('#detail-content').innerHTML=hero+clientBlock+'<details id="fiche-more" class="fiche-section fiche-expand simple-fiche-more"><summary><span>'+esc(tr('Plus de détails','معلومات إضافية'))+'</span><svg aria-hidden="true"><use href="#i-chevron"/></svg></summary><div class="fiche-expanded simple-fiche-expanded">'+extra+'</div></details>';
   const footer=[];
   if(permissions.edit)footer.push(detailButton('edit',tr('Modifier','تعديل'),permissions.sell?'btn-outline':'btn-dark','i-edit'));
-  if(permissions.sell)footer.push(detailButton('sell',tr('Vendre','بيع'),'btn-dark'));
+  if(fullManager()&&phone.status!=='transit'&&(phone.customerOrderId||!locked&&['stock','reserve','sold'].includes(phone.status)))footer.push(detailButton('customer',phone.customerOrderId?tr('Client / paiements','العميل / المدفوعات'):tr('Vendre / réserver au client','بيع / حجز للعميل'),'btn-dark'));
+  if(permissions.sell)footer.push(detailButton('sell',fullManager()?tr('Vente comptant sans dossier','بيع نقدي دون ملف'):tr('Vendre','بيع'),fullManager()?'btn-outline':'btn-dark'));
   if(permissions.price)footer.push(detailButton('price',tr('Prix à afficher','سعر العرض'),'btn-outline'));
   if(phone.status==='transit')footer.push('<p class="fiche-note">'+esc(tr('Confirme la réception dans Réceptions.','أكد الاستلام في قسم الاستلام.'))+'</p>');
   if(sold&&locked)footer.push('<p class="fiche-note">'+esc(tr('Vente liée à un transfert — annulation verrouillée.','البيع مرتبط بتحويل — الإلغاء مقفل.'))+'</p>');
@@ -1051,12 +1101,14 @@ async function detailAction(action) {
       else{dialogClose('detail-dialog');setView('checks');$('#check-imei').value=imei;$('#check-imei').dispatchEvent(new Event('input'));}
       return;
     }
+    if(action==='customer'&&fullManager()){customerPagePhone(phone.id);return;}
     if(!Object.hasOwn(permissions,action)||!permissions[action])return;
     if(action==='price'){openQuickPrice(phone);return;}
     if(action!=='sell'){busy=true;state.detailBusy=true;for(const b of $$('#detail-dialog [data-detail-action]'))b.disabled=true;}
     if(phone.status==='transit')return;
     if(phone.shipmentId&&action==='delete')throw Error(boxMessage('Une fiche expédiée ne peut pas être supprimée sans rompre l’historique.','لا يمكن حذف بطاقة مشحونة مع الحفاظ على السجل.'));
     if((phone.remittanceId||phone.remittanceBatchId)&&['return','delete'].includes(action)){showToast(boxMessage('Transfert enregistré : fiche verrouillée pour préserver les comptes.','تم تسجيل التحويل: البطاقة مقفلة لحماية الحسابات.'),true);return;}
+    if(action==='reserve'&&fullManager()){state.detailBusy=false;customerPagePhone(phone.id,'reserve');return;}
     if(action==='reserve'){await updateStatus(phone,'reserve','reservation','Téléphone réservé');}
     if(action==='return'){
       if(phone.status==='sold'){await cancelRecordedSale(phone);return;}
@@ -1113,7 +1165,7 @@ async function saveQuickPrice(event){
 async function saveSale(event) {
   event.preventDefault();if(state.saleSaving)return;
   const phone=state.phones.find(p=>p.id===state.saleId);if(!phone)return;
-  if(!requireWorkCountry()||!['stock','reserve'].includes(phone.status)||physicalCountry(phone)!==workCountry()||physicalCountry(phone)!==(phone.route?.endsWith('_DZ')?'DZ':'CA')){showToast(boxMessage('Téléphone non disponible dans le pays de vente.','الهاتف غير متاح في بلد البيع.'),true);return;}
+  if(phone.customerOrderId||!requireWorkCountry()||!['stock','reserve'].includes(phone.status)||physicalCountry(phone)!==workCountry()||physicalCountry(phone)!==(phone.route?.endsWith('_DZ')?'DZ':'CA')){showToast(boxMessage('Téléphone non disponible dans le pays de vente.','الهاتف غير متاح في بلد البيع.'),true);return;}
   const price=Number($('#sale-price').value);
   if(!Number.isFinite(price)||price<0){$('#sale-error').textContent=t('Indique un prix de vente valide.');$('#sale-error').hidden=false;return;}
   const button=$('#sale-form button[type="submit"]');button.disabled=true;state.saleSaving=true;
@@ -1165,7 +1217,7 @@ async function importJSON(file) {
     for(const e of raw.events){if(!e||typeof e!=='object'||!e.id||typeof e.at!=='string'||eventIds.has(e.id))throw Error(t('Historique invalide.'));eventIds.add(e.id);}
     if(!window.confirm(language==='ar' ? `استعادة ${raw.phones.length} هاتف و${raw.events.length} حركة؟ سيتم استبدال بيانات المخزون الحالي.` : `Restaurer ${raw.phones.length} téléphones et ${raw.events.length} mouvements ? Toutes les données du stock ouvert seront remplacées.`))return;
     await restoreData(raw.phones,raw.events);await reload();setView('inventory');showToast(t('Sauvegarde restaurée avec succès.'));
-  }catch(error){showToast(`${t("Importation impossible : ")}${error.message}`,true);}
+  }catch(error){showToast(`${t("Importation impossible : ")}${(error.message==='client-restore-locked'?boxMessage('La restauration du stock est verrouillée pour préserver les comptes clients.','استعادة المخزون مقفلة لحماية حسابات العملاء.'):error.message)}`,true);}
   finally{$('#restore-file-input').value='';}
 }
 
@@ -1961,7 +2013,7 @@ function wireRemittance(){
   const panel=document.createElement('section');panel.className='panel module-panel';host.append(panel);
   let saving=false;
   const sum=ps=>ps.reduce((n,p)=>n+Number(p.salePrice||0),0);
-  const pending=()=>state.phones.filter(p=>p.status==='sold'&&p.route==='CA_DZ'&&!p.remittanceId&&Number(p.salePrice)>0);
+  const pending=()=>state.phones.filter(p=>p.status==='sold'&&p.route==='CA_DZ'&&!p.remittanceId&&fullyCollected(p)&&Number(p.salePrice)>0);
   const text=(parent,tag,value)=>{const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;};
   const btn=(parent,label,fn)=>{const b=text(parent,'button',label);b.type='button';b.className='btn btn-dark';b.onclick=fn;return b;};
   const field=(parent,label,type)=>{const wrap=text(parent,'label',label);wrap.className='form-field';const el=document.createElement('input');el.type=type;if(type==='number'){el.inputMode='decimal';el.autocomplete='off';}wrap.append(el);return el;};
@@ -2636,7 +2688,7 @@ function wire() {
   $$('[data-country-jump]').forEach(b=>b.addEventListener('click',()=>setView(({CA:'canada',DZ:'algerie',transit:'transit',unknown:'classify'})[b.dataset.countryJump]||'inventory')));
   $('#route-filter').addEventListener('change', e => { state.routeFilter=e.target.value; renderInventory(); });
   $('#brand-filter').addEventListener('change',e=>{state.brand=e.target.value;state.stockModelFilter='';renderInventory();});
-  for(const [id,key] of [['stock-model-filter','stockModelFilter'],['stock-capacity-filter','stockCapacity'],['stock-condition-filter','stockCondition'],['stock-sort','stockSort']])$('#'+id).addEventListener('change',e=>{state[key]=e.target.value;renderInventory();});
+  for(const [id,key] of [['stock-model-filter','stockModelFilter'],['stock-capacity-filter','stockCapacity'],['stock-condition-filter','stockCondition'],['stock-sort','stockSort'],['stock-partner-filter','stockPartner'],['stock-payment-filter','stockPayment']])$('#'+id).addEventListener('change',e=>{state[key]=e.target.value;if(key==='stockPayment'&&state.stockPayment&&state.countryFilter!=='transit')state.filter=state.stockPayment==='reserve'?'reserve':'sold';renderInventory();});
   $('#stock-reset').addEventListener('click',()=>{resetStockFilters(true);renderInventory();});
   $$('.filter-chip').forEach(b=>b.addEventListener('click',()=>{state.filter=b.dataset.filter;$$('.filter-chip').forEach(n=>n.classList.toggle('active',n===b));renderInventory();}));
   $('#event-filter').addEventListener('change',e=>{state.eventFilter=e.target.value;renderHistory();});

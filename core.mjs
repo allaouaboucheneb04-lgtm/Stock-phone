@@ -119,7 +119,7 @@ export function filterStock(scoped, filters={}){
   const terms=stockSearchText(query).split(/\s+/).filter(Boolean);
   const out=scoped.filter(p=>{
     if((routeFilter&&(p.route||'CA_CA')!==routeFilter)||(filter!=='all'&&p.status!==filter)||(brand&&p.brand!==brand)||(stockModelFilter&&stockModel(p)!==stockModelFilter)||(stockCapacity&&p.capacity!==stockCapacity)||(stockCondition&&p.condition!==stockCondition))return false;
-    const full=stockSearchText([p.imei,p.imei2,p.brand,p.model,p.capacity,p.color,p.serial,p.supplier,p.location].join(' '));
+    const full=stockSearchText([p.imei,p.imei2,p.brand,p.model,p.capacity,p.color,p.serial,p.supplier,p.location,p.clientSearchName,p.partnerSearchName].join(' '));
     return terms.every(term=>full.includes(term))||(/^\d[\d\s.-]+$/.test(query.trim())&&[p.imei,p.imei2].some(v=>String(v||'').includes(normalizeImei(query))));
   });
   const byDate=(a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''));
@@ -464,3 +464,4 @@ export function planBulkPrices(phones,request,actor){
   }
   return {field,currency,amount:value,count:snapshots.length,reason:String(reason||'').trim().slice(0,160),changes};
 }
+

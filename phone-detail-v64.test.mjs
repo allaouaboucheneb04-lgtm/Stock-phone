@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {phonePayment} from './customers.mjs';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {trade,physicalCountry,routes,money,canAccess,bulkPriceEligible} from './core.mjs';
@@ -33,7 +34,7 @@ function $(key){
 }
 const esc=x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const tr=(fr,ar)=>lang==='fr'?fr:ar;
-const context=vm.createContext({$, $$:()=>[],state,access,trade,routes,money,canAccess,bulkPriceEligible,physicalCountry,workCountry:()=>country,
+const context=vm.createContext({phonePayment,fullManager:()=>false,stockPartnerId:()=>'',stockPartnerName:()=>'',stockCustomerName:()=>'',paymentLabel:()=>'', $, $$:()=>[],state,access,trade,routes,money,canAccess,bulkPriceEligible,physicalCountry,workCountry:()=>country,
   editablePhone:p=>access.role==='admin'&&(!(p.remittanceId||p.remittanceBatchId)||canAccess(access,'transfers')),boxMessage:tr,t:x=>x,esc,stockConditionText:x=>x,stockModel:p=>p.brand+' '+p.model,stockPrice:(v,c)=>Number(v)>0?money(v,c):'Non renseigné',
   countryLabel:p=>physicalCountry(p)==='DZ'?'Algérie':physicalCountry(p),statusText:p=>p,phoneAvatar:()=>'<span class="phone-avatar"></span>',phoneLabel:p=>p.brand+' '+p.model,costLabel:p=>money(trade(p).cost,trade(p).costCurrency),shipmentFeeLabel:()=> '25 CAD',dateText:x=>x||'—',eventSummary:x=>x,dialogOpen:id=>{opened.push(id);$('#'+id).open=true;},dialogClose:id=>{$('#'+id).open=false;},openEdit:(...a)=>calls.push(['edit',...a]),openLabel:(...a)=>calls.push(['label',...a]),setView:id=>calls.push(['view',id]),Event:class {constructor(type){this.type=type}},phoneSectionIds:{identity:'id',pricing:'price',location:'location',costs:'costs',notes:'notes',correction:'correction'},updateStatus:async(...a)=>moves.push(a),cancelRecordedSale:async p=>moves.push(['cancel-sale',p]),showToast:(...a)=>calls.push(['toast',...a]),language:'fr'});
 const slice=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b,app.indexOf(a)));
@@ -70,3 +71,4 @@ vm.runInContext(slice('async function copyPhoneImei','function wire()'),context)
 await vm.runInContext('copyPhoneImei(copyButton)',context);
 assert.deepEqual(clipboardCalls,[sample.imei2]);assert.equal(context.copyButton.textContent,'Copié ✓');
 console.log('OK — copie asynchrone de l’IMEI sélectionné et retour visuel.');
+

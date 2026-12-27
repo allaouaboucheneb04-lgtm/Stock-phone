@@ -1,3 +1,4 @@
+import {phonePayment,fullyCollected} from './customers.mjs?v=73';
 // Partnership accounting uses AUDITABLE cash movements, never duplicate phone sales.
 // All rates are DZD for 1 CAD (e.g. 178, not 17.8).
 const nonempty = v => typeof v==='string' && v.trim().length>0 && v.trim().length<=120;
@@ -68,7 +69,7 @@ export function summarizePartner(partner,records,phones){
   const assigned=phones.filter(p=>assignments.get(p.id)===partner.id);
   const missing=[...assignments].filter(([id,pid])=>pid===partner.id&&!phones.some(p=>p.id===id)).map(([id])=>id);
   const capital={partner:0,store:0},initial={partner:0,store:0};
-  const capitalCash=zero(),purchases=zero(),stock=zero(),soldCost=zero(),sales=zero(),expenses=zero();
+  const capitalCash=zero(),purchases=zero(),stock=zero(),soldCost=zero(),sales=zero(),expenses=zero(),collected=zero(),receivables=zero(),deposits=zero();
   let transferredCAD=0,transferredDZD=0,sold=0,stockCount=0,unsettled=0;
   const review=[];
   for(const e of active){
@@ -86,6 +87,7 @@ export function summarizePartner(partner,records,phones){
     try{cost=phoneCost(p);}catch{review.push(p.imei||p.id);continue;}
     if(!positive(Number(p.purchasePrice))||Object.keys(p.legacyFeeReview||{}).length)review.push(p.imei||p.id);
     add(purchases,cost);
+    const payment=phonePayment(p);if(payment.invalid)review.push(p.imei||p.id);
     if(p.status==='sold'){
       sold++;
       add(soldCost,cost);
@@ -93,24 +95,35 @@ export function summarizePartner(partner,records,phones){
       const sale=Number(p.salePrice||0);
       if(!positive(sale)){review.push(p.imei||p.id);continue;}
       add(sales,inCurrency(currency,sale));
+      // Legacy sales used the original cash assumption. New customer orders
+      // distinguish sale value, actual collected amount and outstanding debt.
+      const paid=payment.tracked?(payment.invalid?0:payment.total===sale?payment.paid:0):sale;
+      if(payment.tracked&&!payment.invalid&&payment.total!==sale)review.push(p.imei||p.id);
+      add(collected,inCurrency(currency,paid));add(receivables,inCurrency(currency,sale-paid));
       if(p.route==='CA_DZ'){
-        if(p.remittanceId&&positive(Number(p.receivedCAD))&&rate(sale/Number(p.receivedCAD))){
+        if(fullyCollected(p)&&p.remittanceId&&positive(Number(p.receivedCAD))&&rate(sale/Number(p.receivedCAD))){
           if(partner.transferMode==='phone'){transferredCAD+=Number(p.receivedCAD);transferredDZD+=sale;}
         }else unsettled++;
       }
-    }else{stockCount++;add(stock,cost);}
+    }else{
+      stockCount++;add(stock,cost);
+      if(p.status==='reserve'&&payment.tracked&&!payment.invalid){
+        const currency=['CA_DZ','DZ_DZ'].includes(p.route)?'DZD':'CAD';
+        add(collected,inCurrency(currency,payment.paid));add(deposits,inCurrency(currency,payment.paid));
+      }
+    }
   }
   // Only actual transfers enter the weighted rate, not capital or quoted rates.
   const averageRate=transferredCAD>0?transferredDZD/transferredCAD:partner.initialRate;
-  const cash=add(add(add(add({...capitalCash},purchases,-1),sales),expenses,-1),{CAD:transferredCAD,DZD:-transferredDZD});
-  const equity=convert(add({...cash},stock),averageRate);
+  const cash=add(add(add(add({...capitalCash},purchases,-1),collected),expenses,-1),{CAD:transferredCAD,DZD:-transferredDZD});
+  const equity=convert(add(add(add({...cash},stock),receivables),deposits,-1),averageRate);
   const invested=capital.partner+capital.store;
   const retainedProfit=equity===null?null:round(equity-invested);
   const commercialProfit=convert(add(add({...sales},soldCost,-1),expenses,-1),averageRate);
   const partnerProfit=retainedProfit===null?null:round(retainedProfit*partner.partnerShare/100);
   const storeProfit=partnerProfit===null?null:round(retainedProfit-partnerProfit);
   // Unrecorded or foreign-currency cash deficits are shown rather than hidden.
-  return {partner,assigned,entries:active,missing,review,initial,capital,invested:round(invested),averageRate,hasActualRate:transferredCAD>0,transferredCAD:round(transferredCAD),transferredDZD:round(transferredDZD),cash,stock,purchases,sales,expenses,sold,stockCount,unsettled,stockCAD:convert(stock,averageRate),stockDZD:stock.CAD*averageRate+stock.DZD,commercialProfit:commercialProfit===null?null:round(commercialProfit),equity:equity===null?null:round(equity),retainedProfit,partnerProfit,storeProfit,partnerCurrent:partnerProfit===null?null:round(capital.partner+partnerProfit),storeCurrent:storeProfit===null?null:round(capital.store+storeProfit)};
+  return {partner,assigned,entries:active,missing,review,initial,capital,invested:round(invested),averageRate,hasActualRate:transferredCAD>0,transferredCAD:round(transferredCAD),transferredDZD:round(transferredDZD),cash,stock,purchases,sales,collected,receivables,deposits,expenses,sold,stockCount,unsettled,stockCAD:convert(stock,averageRate),stockDZD:stock.CAD*averageRate+stock.DZD,commercialProfit:commercialProfit===null?null:round(commercialProfit),equity:equity===null?null:round(equity),retainedProfit,partnerProfit,storeProfit,partnerCurrent:partnerProfit===null?null:round(capital.partner+partnerProfit),storeCurrent:storeProfit===null?null:round(capital.store+storeProfit)};
 }
 export function assignmentPlan(phones,records,partnerId,ids){
   if(!Array.isArray(ids)||ids.length===0||ids.length>100||new Set(ids).size!==ids.length)throw Error('assignment-invalid');

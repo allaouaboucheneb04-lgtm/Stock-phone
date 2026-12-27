@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {phonePayment} from './customers.mjs';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {stockOverview, filterStock, stockModel, physicalCountry, routes, money} from './core.mjs';
@@ -38,7 +39,7 @@ const nodes=new Map();
 const $=selector=>{if(!nodes.has(selector))nodes.set(selector,{value:'',innerHTML:'',hidden:false,textContent:''});return nodes.get(selector)};
 const chips=['all','stock','reserve','sold','transit'].map(filter=>({dataset:{filter},classList:{toggle:(key,value)=>{assert.equal(key,'active');}},setAttribute(k,v){this[k]=v}}));
 const state={phones,view:'algerie',countryFilter:'DZ',filter:'stock',brand:'',query:'',stockSort:'recent'};
-const context=vm.createContext({$, $$:()=>chips,state,access:{role:'admin'},stockOverview,filterStock,stockModel,physicalCountry,routes,money,boxMessage:(fr,ar)=>fr,esc:v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),countryLabel:p=>physicalCountry(p),statusText:v=>v,phoneAvatar:()=>'<span class="phone-avatar"></span>',emptyHTML:(a,b)=>a+' '+b,inventoryPages:{inventory:'',canada:'CA',algerie:'DZ',transit:'transit'},workCountry:()=> 'DZ'});
+const context=vm.createContext({phonePayment,fullManager:()=>false,stockPartnerId:()=>'',stockPartnerName:()=>'',stockCustomerName:()=>'',paymentLabel:()=>'', $, $$:()=>chips,state,access:{role:'admin'},stockOverview,filterStock,stockModel,physicalCountry,routes,money,boxMessage:(fr,ar)=>fr,esc:v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),countryLabel:p=>physicalCountry(p),statusText:v=>v,phoneAvatar:()=>'<span class="phone-avatar"></span>',emptyHTML:(a,b)=>a+' '+b,inventoryPages:{inventory:'',canada:'CA',algerie:'DZ',transit:'transit'},workCountry:()=> 'DZ'});
 vm.runInContext(app.slice(app.indexOf('function stockConditionText('),app.indexOf('function wireBulkPrices(')),context);
 const run=()=>vm.runInContext('renderInventory()',context);
 run();
@@ -80,3 +81,4 @@ assert.match(app,/data-stock-ar/);
 const cacheVersion=readFileSync(new URL('./sw.js',import.meta.url),'utf8').match(/stock-imei-app-v(\d+)-/)[1];
 assert.ok(Number(cacheVersion)>=63);assert.ok(html.includes('app.mjs?v='+cacheVersion));
 console.log('OK — stock par pays, devises distinctes, prix manquants, statuts, recherche multi-mots et IMEI secondaire, filtres, tri, réinitialisation et rendu simulé.');
+

@@ -1,6 +1,6 @@
 // Read-only reporting. Financial balances remain in partnerships.mjs;
 // a period report describes currently recorded activity, not a historical balance sheet.
-import {normalizePartnerEmail,partnerData,summarizePartner,validateEntry} from './partnerships.mjs';
+import {normalizePartnerEmail,partnerData,summarizePartner,validateEntry} from './partnerships.mjs?v=73';
 
 const money = n => Math.round((n+Math.sign(n)*Number.EPSILON)*100)/100;
 const positive = n => typeof n==='number' && Number.isFinite(n) && n>0 && n<=1e10 && Math.abs(n*100-Math.round(n*100))<0.001;
