@@ -1,4 +1,4 @@
-import { mountGlobalPartnershipReport, mountPartnerAccount } from './partnerships-ui.mjs';
+import { mountGlobalPartnershipReport, mountPartnerAccount } from './partnerships-ui.mjs?v=72';
 import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
 import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,loadGlobalPartnerships,listPartnerLinks,loadPartnerAccount,logout} from './store.mjs?v=69';
