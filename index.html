@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
-  <link rel="stylesheet" href="./styles.css?v=77">
+  <link rel="stylesheet" href="./styles.css?v=78">
   <title>Stock IMEI — Gestion de téléphones</title>
 </head>
 <body>
@@ -92,7 +92,7 @@
             <article tabindex="0" role="button" data-finance-detail="stock" class="stat-card"><span class="stat-label">Disponibles <span class="stat-symbol mint">↗</span></span><strong id="stat-stock">0</strong><small>Téléphones en stock</small><span class="stat-details-link">Détails ›</span></article>
             <article tabindex="0" role="button" data-finance-detail="reserve" class="stat-card"><span class="stat-label">Réservés <span class="stat-symbol amber">◷</span></span><strong id="stat-reserved">0</strong><small>Mis de côté</small><span class="stat-details-link">Détails ›</span></article>
             <article tabindex="0" role="button" data-finance-detail="sold" class="stat-card"><span class="stat-label">Vendus <span class="stat-symbol blue">✓</span></span><strong id="stat-sold">0</strong><small>Ventes enregistrées</small><span class="stat-details-link">Détails ›</span></article>
-            <article tabindex="0" role="button" data-finance-detail="value" class="stat-card stat-money"><span class="stat-label">Valeur du stock <span class="stat-symbol violet">$</span></span><div id="stat-value" class="currency-totals"></div><small id="stock-value-note">Coût de revient, réservés inclus</small><span class="stat-details-link">Détails ›</span></article>
+            <article tabindex="0" role="button" data-finance-detail="value" class="stat-card stat-money"><span class="stat-label"><span id="stock-value-title">Valeur du stock</span> <span class="stat-symbol violet">$</span></span><div id="stat-value" class="currency-totals"></div><small id="stock-value-note">Coût de revient, réservés inclus</small><small id="stock-value-native" class="margin-pending-note" hidden></small><span class="stat-details-link">Détails ›</span></article>
             <article tabindex="0" role="button" data-finance-detail="profit" class="stat-card stat-money"><span class="stat-label">Marge sur les ventes</span><div class="margin-projection"><span id="stock-profit-estimate-title" class="margin-section-title">Marge totale estimée</span><div id="stat-profit-estimate" class="currency-totals"></div><small id="stock-profit-estimate-note"></small><small id="stock-profit-estimate-rate" class="margin-pending-note" hidden></small><small id="stock-profit-estimate-part" class="margin-pending-note" hidden></small></div><span id="stock-profit-real-title" class="margin-section-title">Marge réelle calculée</span><div id="stat-profit" class="currency-totals"></div><small id="stock-profit-note">Après achat, transfert et envoi</small><small id="stock-profit-pending" class="margin-pending-note" hidden></small><small id="home-partner-coverage" class="margin-pending-note" hidden></small><span class="stat-details-link">Détails ›</span></article>
           </div>
           <div class="home-grid"><div class="panel"><div class="panel-heading"><div><span class="eyebrow">DERNIERS AJOUTS</span><h2>Téléphones récents</h2></div><button type="button" class="link-button" id="see-inventory">Tout voir <svg><use href="#i-arrow"/></svg></button></div><div id="recent-phones" class="recent-list"></div></div>
@@ -211,6 +211,6 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
 }
 </script>
-<script type="module" src="./app.mjs?v=77"></script>
+<script type="module" src="./app.mjs?v=78"></script>
 </body>
 </html>

@@ -117,24 +117,42 @@ export function estimatedSaleMargin(p,quote){
   if(!Number.isFinite(estimate)||!Number.isFinite(cost)||cost<=0)return null;
   return {profit:estimate,currency:'CAD',cost,rate:quote.rate,source:quote.source,partnerId:quote.partnerId||''};
 }
+// Native margins stay unchanged; equivalent totals are a separate presentation.
 export function estimatedSalesMarginOverview(phones,rateFor=()=>null){
   const actual=salesMarginOverview(phones),projected={CAD:0,DZD:0},counts={CAD:0,DZD:0},rates=new Map();let estimated=0,initial=0,noRate=0;
+  const equivalent={CAD:0,DZD:0},equivalentCounts={CAD:0,DZD:0};
+  const validRate=r=>Number.isFinite(r)&&r>0&&r<=10000;
+  function addEquivalent(m,r){
+    const other=m.currency==='CAD'?'DZD':'CAD';
+    equivalent[m.currency]+=m.profit;equivalentCounts[m.currency]++;
+    if(validRate(r)){
+      const amount=m.currency==='CAD'?m.profit*r:m.profit/r;
+      if(Number.isFinite(amount)){equivalent[other]+=amount;equivalentCounts[other]++;}
+    }
+  }
   for(const p of phones){
-    const m=saleMargin(p);if(!m||m.profit!==null)continue;
+    const m=saleMargin(p);if(!m)continue;
+    if(m.profit!==null){
+      // Never revalue a confirmed export's realised CAD profit with a new rate.
+      const historical=Number(p.remittanceRate);
+      addEquivalent(m,p.route==='CA_DZ'&&p.remittanceId?(validRate(historical)?historical:null):rateFor(p)?.rate);
+      continue;
+    }
     const quote=m.reason==='remittance'&&!p.remittanceId?rateFor(p):null;
     if(m.reason==='remittance'&&!p.remittanceId&&!quote)noRate++;
     const e=estimatedSaleMargin(p,quote);if(!e)continue;
-    estimated++;projected[e.currency]+=e.profit;counts[e.currency]++;
+    estimated++;projected[e.currency]+=e.profit;counts[e.currency]++;addEquivalent(e,e.rate);
     if(e.source==='partner-initial')initial++;
     const key=e.source+':'+e.partnerId;
     const group=rates.get(key)||{...e,count:0};group.count++;rates.set(key,group);
   }
-  const totalDisplay={CAD:null,DZD:null},pendingDisplay={CAD:null,DZD:null};
+  const totalDisplay={CAD:null,DZD:null},pendingDisplay={CAD:null,DZD:null},equivalentDisplay={CAD:null,DZD:null};
   for(const c of ['CAD','DZD']){
     if(counts[c])pendingDisplay[c]=projected[c];
     if(counts[c]||actual.calculatedByCurrency[c])totalDisplay[c]=actual.profit[c]+projected[c];
+    if(equivalentCounts[c])equivalentDisplay[c]=equivalent[c];
   }
-  return {actual,estimated,initial,noRate,unavailable:actual.pending-estimated,totalDisplay,pendingDisplay,rates:[...rates.values()]};
+  return {actual,estimated,initial,noRate,unavailable:actual.pending-estimated,totalDisplay,pendingDisplay,equivalentDisplay,equivalentCounts,rates:[...rates.values()]};
 }
 export function inventorySummary(phones) {
   const margins=salesMarginOverview(phones);

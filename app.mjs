@@ -1,13 +1,13 @@
-import { exchangeRates, partnerData, partnerStockValuation, mayAssignPhone } from './partnerships.mjs?v=77';
-import { mountCustomers } from './customers-ui.mjs?v=77';
-import { clientRecords,phonePayment,fullyCollected,matchesPayment } from './customers.mjs?v=77';
-import { createPartnershipPage } from './partnerships-ui.mjs?v=77';
+import { exchangeRates, partnerData, partnerStockValuation, mayAssignPhone } from './partnerships.mjs?v=78';
+import { mountCustomers } from './customers-ui.mjs?v=78';
+import { clientRecords,phonePayment,fullyCollected,matchesPayment } from './customers.mjs?v=78';
+import { createPartnershipPage } from './partnerships-ui.mjs?v=78';
 import { readCode128Image, boxScanPlan } from './box-code128.mjs?v=69';
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, saleMargin, salesMarginOverview, estimatedSaleMargin, estimatedSalesMarginOverview, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails, BULK_PRICE_LIMIT, bulkPriceEligible, bulkPriceCurrency, bulkPriceSnapshot, bulkPriceAmount, planBulkPrices, manualReceiptSnapshot, stockOverview, stockModel, filterStock } from './core.mjs?v=77';
-import { openPortal } from './portal.mjs?v=77';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, commitManualReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, loadPartnerships, savePartnership, loadStockPartners, loadCustomerRecords, commitCustomerAction, commitCustomerOrders, commitGlobalPayment, completeStoreBackup, loadStockDisplay, login, logout as endSession, shared } from './store.mjs?v=77';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, saleMargin, salesMarginOverview, estimatedSaleMargin, estimatedSalesMarginOverview, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails, BULK_PRICE_LIMIT, bulkPriceEligible, bulkPriceCurrency, bulkPriceSnapshot, bulkPriceAmount, planBulkPrices, manualReceiptSnapshot, stockOverview, stockModel, filterStock } from './core.mjs?v=78';
+import { openPortal } from './portal.mjs?v=78';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, commitManualReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, loadPartnerships, savePartnership, loadStockPartners, loadCustomerRecords, commitCustomerAction, commitCustomerOrders, commitGlobalPayment, completeStoreBackup, loadStockDisplay, login, logout as endSession, shared } from './store.mjs?v=78';
 import { lookupDeviceByImei } from './tac.mjs?v=69';
 
 const $ = selector => document.querySelector(selector);
@@ -140,9 +140,37 @@ function estimatedMarginStatus(m){
   if(m.unavailable)result+=' · '+m.unavailable+' '+tr('non calculables (total partiel)','غير قابلة للحساب (إجمالي جزئي)');
   if(m.noRate)result+=' ('+m.noRate+' '+tr('sans taux disponible','دون سعر متاح')+')';
   if(!m.estimated&&m.noRate&&!state.fxRates)result+=' · '+tr('Taux partenaires non accessibles ou non chargés','أسعار الشركاء غير متاحة أو غير محملة');
+  const known=m.actual.calculated+m.estimated;
+  if(known){
+    result+=' · '+tr('Équivalents non cumulables','قيم متكافئة لا تجمع');
+    if(m.equivalentCounts.CAD!==known||m.equivalentCounts.DZD!==known)result+=' · '+tr('Conversion partielle : ','تحويل جزئي: ')+'CAD '+m.equivalentCounts.CAD+'/'+known+' · DZD '+m.equivalentCounts.DZD+'/'+known;
+  }
   return result;
 }
-function projectedTotals(m){return ['CAD','DZD'].map(c=>m.totalDisplay[c]===null?'— '+c:money(m.totalDisplay[c],c)).join(' · ');}
+function projectedTotals(m){return ['CAD','DZD'].map(c=>m.equivalentDisplay[c]===null?'— '+c:money(m.equivalentDisplay[c],c)).join(' · ');}
+function currentStockValuation(phones){
+  return fullManager()&&!state.partnerError?partnerStockValuation(phones,rateForPhone):null;
+}
+function stockValueDisplay(v){
+  return v.count&&!v.valued?{CAD:null,DZD:null}:{CAD:v.CAD,DZD:v.DZD};
+}
+function stockValueTitle(v){
+  const tr=boxMessage;
+  return v?(v.missing?tr('Valeur du stock au taux actuel (partielle)','قيمة المخزون بسعر الصرف الحالي (جزئية)'):tr('Valeur du stock au taux actuel','قيمة المخزون بسعر الصرف الحالي')):tr('Valeur du stock','قيمة المخزون');
+}
+function stockValuationNote(v){
+  const tr=boxMessage;
+  let note=v.valued+'/'+v.count+' '+tr('téléphone(s) valorisé(s) · équivalents non cumulables','هاتف مقيم · قيم متكافئة لا تجمع');
+  if(v.initial)note+=' · '+v.initial+' '+tr('au taux initial provisoire','بالسعر الأولي المؤقت');
+  if(v.noRate)note+=' · '+v.noRate+' '+tr('sans taux disponible','دون سعر متاح');
+  if(v.invalid)note+=' · '+v.invalid+' '+tr('coût(s) à vérifier','تكاليف للمراجعة');
+  if(v.rates.length===1)note+=' · '+exchangeLabel(v.rates[0]);
+  if(v.rates.length>1)note+=' · '+tr('Taux propres aux partenariats','أسعار خاصة بالشراكات');
+  return note;
+}
+function stockNativeLabel(v){
+  return boxMessage('Coûts enregistrés avant conversion : ','التكاليف المسجلة قبل التحويل: ')+money(v.native.CAD,'CAD')+' + '+money(v.native.DZD,'DZD');
+}
 function projectedQuote(p){return estimatedSaleMargin(p,rateForPhone(p));}
 function projectionLine(p){
   const e=projectedQuote(p);
@@ -282,14 +310,17 @@ function showFinancialDetail(kind){
   node(host,'p',phones.length+' '+tr('téléphone(s)','هاتف'));
   if(kind==='value'||kind==='profit'||kind==='sold'){
     const revenue={CAD:0,DZD:0};for(const p of phones)revenue[trade(p).sell]+=Number(p.salePrice||0);
-    const values=kind==='value'?summary.costs:kind==='profit'?summary.margins.display:revenue;
+    const valuation=kind==='value'?currentStockValuation(phones):null;
+    if(valuation)node(host,'h3',stockValueTitle(valuation));
+    const values=kind==='value'?(valuation?stockValueDisplay(valuation):summary.costs):kind==='profit'?summary.margins.display:revenue;
     const total=node(host,'div','','finance-detail-total');
     for(const c of ['CAD','DZD'])node(total,'strong',values[c]===null?'— '+c:money(values[c],c));
+    if(valuation){node(host,'p',stockValuationNote(valuation));node(host,'p',stockNativeLabel(valuation));for(const q of valuation.rates)node(host,'p',exchangeLabel(q)+' · '+q.count+' '+tr('téléphone(s)','هاتف'));}
     if(kind!=='value'){
       const m=summary.margins;node(host,'p',marginStatus(m));const pending=marginPendingSales(m);if(pending)node(host,'p',tr('Valeur des ventes en attente de marge : ','قيمة المبيعات بربح غير محسوب: ')+pending);
       const estimate=estimatedSalesMarginOverview(phones,rateForPhone);
       node(host,'h3',tr('Marge totale estimée (réelle + estimations)','الربح الإجمالي التقديري (الفعلي + التقديري)'));
-      const projected=node(host,'div','','finance-detail-total');for(const c of ['CAD','DZD'])node(projected,'strong',estimate.totalDisplay[c]===null?'— '+c:money(estimate.totalDisplay[c],c));
+      const projected=node(host,'div','','finance-detail-total');for(const c of ['CAD','DZD'])node(projected,'strong',estimate.equivalentDisplay[c]===null?'— '+c:money(estimate.equivalentDisplay[c],c));
       node(host,'p',estimatedMarginStatus(estimate));
       if(estimate.estimated)node(host,'p',tr('Dont marge estimée non transférée : ','منها ربح تقديري لم يحول: ')+money(estimate.pendingDisplay.CAD,'CAD'));
       for(const q of estimate.rates)node(host,'p',exchangeLabel(q)+' · '+q.count+' '+tr('vente(s)','مبيعات'));
@@ -312,6 +343,7 @@ function showFinancialDetail(kind){
     if(Number(p.priorCostDZD||0))node(row,'p',tr('Frais antérieurs DZD : ','تكاليف سابقة DZD: ')+money(p.priorCostDZD,'DZD'));
     if(trade(p).feeReview)node(row,'p',tr('Frais à vérifier : ','تكاليف للمراجعة: ')+Object.entries(p.legacyFeeReview||{}).map(([k,v])=>k+' = '+v).join(' · '));
     node(row,'p',tr('Coût de revient : ','التكلفة: ')+costLabel(p));
+    if(kind==='value'){const v=currentStockValuation([p]);if(v?.valued)node(row,'p',tr('Valeur au taux actuel : ','القيمة بالسعر الحالي: ')+money(v.CAD,'CAD')+' / '+money(v.DZD,'DZD'));}
     if(p.status==='sold'){
       node(row,'p',tr('Vente : ','البيع: ')+money(p.salePrice,trade(p).sell));
       const m=saleMargin(p);node(row,'p',tr('Marge réelle : ','الربح الفعلي: ')+(m.profit===null?marginReason(m.reason):money(m.profit,m.currency)));const projection=projectionLine(p);if(projection)node(row,'p',tr('Marge estimée : ','الربح التقديري: ')+projection);
@@ -344,16 +376,19 @@ function renderDashboard() {
   for(const country of ['CA','DZ','transit','unknown']){const count=state.phones.filter(p=>physicalCountry(p)===country&&(country==='transit'?p.status==='transit':country==='unknown'?['stock','reserve'].includes(p.status):p.status==='stock')).length;const el=$('#country-'+country);if(el)el.textContent=count;}
   $('#stat-reserved').textContent=summary.reserved;
   $('#stat-sold').textContent=summary.sold;
-  renderCurrencyTotals('stat-value',summary.costs);
-  $('#stock-value-note').textContent=boxMessage('Coût de revient total, réservés et transit inclus.','إجمالي تكلفة المخزون بما فيه المحجوز وقيد الشحن.');
+  const valuation=currentStockValuation(state.phones);
+  $('#stock-value-title').textContent=stockValueTitle(valuation);
+  renderCurrencyTotals('stat-value',valuation?stockValueDisplay(valuation):summary.costs);
+  $('#stock-value-note').textContent=boxMessage('Coût de revient total, réservés et transit inclus.','إجمالي تكلفة المخزون بما فيه المحجوز وقيد الشحن.')+(valuation?' '+stockValuationNote(valuation):'');
+  const nativeLabel=$('#stock-value-native');nativeLabel.hidden=!valuation;nativeLabel.textContent=valuation?stockNativeLabel(valuation):'';
   renderCurrencyTotals('stat-profit',summary.margins.display);
   $('#stock-profit-note').textContent=marginStatus(summary.margins);
   const pendingSales=marginPendingSales(summary.margins),pendingLabel=$('#stock-profit-pending');
   pendingLabel.hidden=!pendingSales;pendingLabel.textContent=pendingSales?boxMessage('Ventes en attente de marge définitive : ','مبيعات بربح نهائي غير محسوب: ')+pendingSales:'';
   const estimated=estimatedSalesMarginOverview(state.phones,rateForPhone);
-  $('#stock-profit-estimate-title').textContent=estimated.unavailable?boxMessage('Marge totale estimée (partielle)','الربح الإجمالي التقديري (جزئي)'):boxMessage('Marge totale estimée','الربح الإجمالي التقديري');
+  $('#stock-profit-estimate-title').textContent=(estimated.unavailable||['CAD','DZD'].some(c=>estimated.equivalentCounts[c]!==estimated.actual.calculated+estimated.estimated))?boxMessage('Marge totale estimée (partielle)','الربح الإجمالي التقديري (جزئي)'):boxMessage('Marge totale estimée','الربح الإجمالي التقديري');
   $('#stock-profit-real-title').textContent=boxMessage('Marge réelle calculée','الربح الفعلي المحسوب');
-  renderCurrencyTotals('stat-profit-estimate',estimated.totalDisplay);
+  renderCurrencyTotals('stat-profit-estimate',estimated.equivalentDisplay);
   $('#stock-profit-estimate-note').textContent=estimatedMarginStatus(estimated);
   const ratesLabel=$('#stock-profit-estimate-rate');
   ratesLabel.hidden=!estimated.rates.length;
@@ -824,7 +859,7 @@ function renderInventory() {
     '<div class="stock-metric stock-metric-primary"><span>'+esc(transitOnly?tr('Téléphones en transit','الهواتف قيد الشحن'):tr('Stock disponible + réservé','المخزون المتوفر والمحجوز'))+'</span><strong>'+overview.count+'</strong>'+(!transitOnly?'<small>'+overview.available+' '+esc(tr('disponibles','متاح'))+' · '+overview.reserved+' '+esc(tr('réservés','محجوز'))+'</small>':'')+'</div>'+
     '<div class="stock-metric"><span>'+esc(tr('Valeur d’achat','قيمة الشراء'))+'</span>'+totals(overview.buy,overview.buyCurrencies)+missing(overview.missingBuy)+'</div>'+
     '<div class="stock-metric stock-metric-sale"><span>'+esc(tr('Vente prévue','البيع المتوقع'))+'</span>'+totals(overview.sell,overview.sellCurrencies)+missing(overview.missingSell)+'</div>'+
-    (valuation&&valuation.count?'<div class="stock-metric stock-fx-metric"><span>'+esc(tr('Valeur au taux moyen','القيمة حسب متوسط الصرف'))+'</span>'+(valuation.valued?totals(valuation,['CAD','DZD']):'<strong>—</strong>')+'<small>'+esc(valuation.valued+'/'+valuation.count+' '+tr('valorisés · équivalents, non cumulables','مقيمة · قيم متكافئة لا تجمع'))+'</small></div>':'')+
+    (valuation&&valuation.count?'<div class="stock-metric stock-fx-metric"><span>'+esc(tr('Valeur au taux moyen','القيمة حسب متوسط الصرف'))+'</span>'+(valuation.valued?totals(valuation,['CAD','DZD']):'<strong>—</strong>')+'<small>'+esc(stockValuationNote(valuation))+'</small></div>':'')+
     (!transitOnly&&scoped.some(p=>p.status==='sold')?'<div class="stock-metric"><span>'+esc(tr('Ventes enregistrées','المبيعات المسجلة'))+'</span>'+totals(saleTotals,['CAD','DZD'])+'</div><div class="stock-metric"><span>'+esc(tr('Encaissé confirmé','المقبوض المؤكد'))+'</span>'+totals(receivedTotals,['CAD','DZD'])+'</div><div class="stock-metric"><span>'+esc(tr('Créances connues','المستحقات المعروفة'))+'</span>'+totals(dueTotals,['CAD','DZD'])+'</div><div class="stock-metric"><span>'+esc(tr('Paiement à vérifier','الدفع للمراجعة'))+'</span>'+totals(unknownTotals,['CAD','DZD'])+'</div>':'');
   stockSelect('brand-filter','brand',scoped,p=>p.brand,tr('Toutes les marques','كل العلامات'));
   stockSelect('stock-model-filter','stockModelFilter',scoped.filter(p=>!state.brand||p.brand===state.brand),stockModel,tr('Tous les modèles','كل الطرازات'));

@@ -59,5 +59,5 @@ test('stock search includes partner and customer name; private rules and cache w
  assert.match(rules,/!get\(device\(\)\).data.get\('customerLocked',false\)/);
  assert.match(store,/await change\(expected,expected.dataset,async tx=>\{/);assert.match(store,/tx.set\(ref\('order-'\+p.id\),order\)/);
  assert.match(app,/stock-partner-filter/);assert.match(app,/stock-payment-filter/);
- assert.match(sw,/customers-ui.mjs\?v=77/);assert.match(sw,/customers.mjs\?v=77/);
+ assert.match(sw,/customers-ui.mjs\?v=78/);assert.match(sw,/customers.mjs\?v=78/);
 });

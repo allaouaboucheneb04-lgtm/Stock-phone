@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+import {exchangeRates,partnerStockValuation} from './partnerships.mjs?v=78';
+import {estimatedSalesMarginOverview,salesMarginOverview,inventorySummary,physicalCountry} from './core.mjs?v=78';
+const partner=(id,initialRate)=>({type:'partner',id,name:id,storeName:'Magasin',initialRate,transferMode:'manual',partnerShare:50});
+const assign=(phoneId,partnerId)=>({type:'assignment',phoneId,partnerId});
+const p=(id,extra={})=>({id,route:'CA_DZ',status:'stock',purchasePrice:500,...extra});
+const approx=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' != '+b);
+
+test('stock includes reserves and transit; every phone valued at its own partner rate',()=>{
+ const phones=[p('1',{purchasePrice:18420}),p('2',{route:'DZ_DZ',purchasePrice:234000,status:'reserve'}),p('3',{status:'sold',salePrice:100000})];
+ const rows=[partner('x',173),...phones.map(x=>assign(x.id,'x'))];
+ let r=exchangeRates(phones,rows),v=partnerStockValuation(phones,r.forPhone);
+ assert.equal(v.count,2);assert.equal(v.valued,2);assert.equal(v.initial,2);assert.deepEqual(v.native,{CAD:18420,DZD:234000});
+ approx(v.CAD,18420+234000/173);approx(v.DZD,18420*173+234000);
+ const transit=p('4',{status:'transit',purchasePrice:1000});
+ const data=[...phones,transit,p('5',{purchasePrice:200}),p('6',{purchasePrice:0})];
+ const records=[...rows,partner('y',180),assign('4','y'),assign('6','x')];
+ r=exchangeRates(data,records);v=partnerStockValuation(data,r.forPhone);
+ assert.equal(v.count,5);assert.equal(v.valued,3);assert.equal(v.noRate,1);assert.equal(v.invalid,1);assert.equal(v.missing,2);
+ approx(v.CAD,18420+234000/173+1000);approx(v.DZD,18420*173+234000+180000);
+ const next=[...records,{type:'entry',id:'t1',kind:'transfer',partnerId:'x',cad:5000,dzd:890000,note:'Transfert'},{type:'entry',id:'t2',kind:'transfer',partnerId:'x',cad:2000,dzd:340000,note:'Transfert'}];
+ r=exchangeRates(data,next);v=partnerStockValuation(data,r.forPhone);
+ const average=1230000/7000;
+ // Unassigned phone uses actual shop-wide rate; partner y keeps its own initial rate.
+ assert.equal(v.valued,4);approx(v.CAD,18420+234000/average+1000+200);approx(v.DZD,18420*average+234000+180000+200*average);
+});
+test('equivalent profit uses each sale rate, retains native actual margin and separates missing conversions',()=>{
+ const one=p('1',{status:'sold',salePrice:100000,purchasePrice:500});
+ const two=p('2',{status:'sold',salePrice:100000,purchasePrice:500});
+ const confirmed=p('3',{status:'sold',salePrice:180000,purchasePrice:800,remittanceId:'r',receivedCAD:1000,remittanceRate:180});
+ const local=p('4',{route:'CA_CA',status:'sold',purchasePrice:300,salePrice:400});
+ const phones=[one,two,confirmed,local],rates=exchangeRates(phones,[partner('x',173),partner('y',190),assign('1','x'),assign('2','y'),assign('3','x'),assign('4','orphan')]);
+ const m=estimatedSalesMarginOverview(phones,rates.forPhone);
+ approx(m.equivalentDisplay.CAD,100000/173-500+100000/190-500+200+100);
+ approx(m.equivalentDisplay.DZD,100000-500*173+100000-500*190+200*180);
+ assert.deepEqual(m.equivalentCounts,{CAD:4,DZD:3});assert.equal(m.actual.display.CAD,300);
+ assert.deepEqual(m.actual,salesMarginOverview(phones));
+ assert.equal(m.totalDisplay.DZD,null);
+ const bad=estimatedSalesMarginOverview([one],()=>null);assert.equal(bad.equivalentDisplay.CAD,null);assert.equal(bad.equivalentDisplay.DZD,null);
+});
+test('dashboard actually renders converted stock and margin, marks partial and preserves recorded costs',()=>{
+ const src=readFileSync(new URL('./app.mjs',import.meta.url),'utf8');
+ const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+ const phone=p('s',{purchasePrice:18420}),local=p('l',{purchasePrice:234000,route:'DZ_DZ'}),sale=p('v',{status:'sold',salePrice:173000,purchasePrice:900});
+ const state={phones:[phone,local,sale],partnerError:null,partnerNames:new Map([['x','Partenaire X']])};
+ const rows=[partner('x',173),assign('s','x'),assign('l','x'),assign('v','x')];
+ state.fxRates=exchangeRates(state.phones,rows);
+ const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,{});return nodes.get(id);},shown={};
+ const ctx=vm.createContext({state,$,$$:()=>[],boxMessage:(a)=>a,fullManager:()=>true,partnerStockValuation,estimatedSalesMarginOverview,inventorySummary,physicalCountry,money:(a,c)=>a+' '+c,locale:'fr-CA',renderCurrencyTotals:(id,values)=>shown[id]=values,renderSalesReport:()=>{},renderWorkDashboard:()=>{},renderBusinessLists:()=>{},todayDateText:()=>'',stockPartnerId:p=>state.fxRates.assignments.get(p.id),esc:s=>s,phoneAvatar:()=>'',phoneLabel:p=>p.id,stockPartnerDisplay:()=>'',statusText:()=>'',trade:()=>({sell:'CAD'}),emptyHTML:()=>'',t:s=>s});
+ vm.runInContext(src.slice(src.indexOf('function marginReason('),src.indexOf('function editablePhone(')),ctx);
+ vm.runInContext(src.slice(src.indexOf('function renderDashboard()'),src.indexOf('function renderWorkDashboard()')),ctx);
+ const run=()=>vm.runInContext('renderDashboard()',ctx);
+ run();
+ approx(shown['stat-value'].CAD,18420+234000/173);approx(shown['stat-value'].DZD,18420*173+234000);
+ approx(shown['stat-profit-estimate'].CAD,100);approx(shown['stat-profit-estimate'].DZD,17300);
+ assert.equal(shown['stat-profit'].CAD,null);assert.match($('#stock-value-native').textContent,/18420 CAD \+ 234000 DZD/);
+ state.fxRates=exchangeRates(state.phones,[partner('x',173),assign('l','x'),assign('v','x')]);run();
+ assert.match($('#stock-value-title').textContent,/partielle/);assert.match($('#stock-value-note').textContent,/1 sans taux disponible/);
+ assert.match(html,/id="stock-value-title"/);assert.match(html,/id="stock-value-native"/);
+});

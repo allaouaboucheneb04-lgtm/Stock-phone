@@ -1,8 +1,8 @@
 import {language,locale} from './language.mjs';
-import {partnerData,summarizePartner} from './partnerships.mjs?v=77';
-import {activityReport,periodBounds,summarizeGroups,reportCsv,summaryNeedsReview} from './partnership-reports.mjs?v=77';
-import {physicalCountry} from './core.mjs?v=77';
-import {phonePayment} from './customers.mjs?v=77';
+import {partnerData,summarizePartner} from './partnerships.mjs?v=78';
+import {activityReport,periodBounds,summarizeGroups,reportCsv,summaryNeedsReview} from './partnership-reports.mjs?v=78';
+import {physicalCountry} from './core.mjs?v=78';
+import {phonePayment} from './customers.mjs?v=78';
 const tr=(fr,ar)=>language==='ar'?ar:fr;
 const el=(parent,tag,text='',className='')=>{const n=document.createElement(tag);if(className)n.className=className;if(text)n.textContent=text;parent.append(n);return n;};
 const fmt=(n,c='CAD')=>Number.isFinite(n)?new Intl.NumberFormat(locale,{style:'currency',currency:c,currencyDisplay:'code',maximumFractionDigits:2}).format(n):'—';

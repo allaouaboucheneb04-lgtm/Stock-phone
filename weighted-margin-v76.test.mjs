@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {exchangeRates,summarizePartner} from './partnerships.mjs?v=77';
-import {saleMargin,estimatedSaleMargin,estimatedSalesMarginOverview} from './core.mjs?v=77';
+import {exchangeRates,summarizePartner} from './partnerships.mjs?v=78';
+import {saleMargin,estimatedSaleMargin,estimatedSalesMarginOverview} from './core.mjs?v=78';
 const partner=(id,mode='manual',initialRate=173)=>({id,type:'partner',name:id,storeName:'Magasin',initialRate,partnerShare:50,transferMode:mode});
 const entry=(id,partnerId,cad,dzd)=>({id,type:'entry',kind:'transfer',partnerId,cad,dzd,note:'Transfert '+id});
 const assignment=(phoneId,partnerId)=>({type:'assignment',phoneId,partnerId});
@@ -71,7 +71,7 @@ test('dashboard uses actual source alongside estimates, reports and details use 
   assert.match(app,/estimatedSalesMarginOverview\(state\.phones,rateForPhone\)/);
   assert.match(app,/estimatedSalesMarginOverview\(reportPhones,rateForPhone\)/);
   assert.match(app,/estimatedSalesMarginOverview\(phones,rateForPhone\)/);
-  assert.match(app,/renderCurrencyTotals\('stat-profit-estimate',estimated\.totalDisplay\)/);
+  assert.match(app,/renderCurrencyTotals\('stat-profit-estimate',estimated\.equivalentDisplay\)/);
   assert.match(app,/renderCurrencyTotals\('stat-profit',summary\.margins\.display\)/);
   assert.match(html,/id="stat-profit-estimate"/);
   assert.match(store,/where\('kind','==','transfer'\)/);

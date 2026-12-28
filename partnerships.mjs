@@ -1,4 +1,4 @@
-import {phonePayment,fullyCollected} from './customers.mjs?v=77';
+import {phonePayment,fullyCollected} from './customers.mjs?v=78';
 // Partnership accounting uses AUDITABLE cash movements, never duplicate phone sales.
 // All rates are DZD for 1 CAD (e.g. 178, not 17.8).
 const nonempty = v => typeof v==='string' && v.trim().length>0 && v.trim().length<=120;
@@ -168,13 +168,22 @@ export function summarizePartner(partner,records,phones){
 }
 // Same currency-native purchase and fee calculation as the partner balance.
 export function partnerStockValuation(phones,rateFor){
-  const out={count:0,valued:0,missing:0,CAD:0,DZD:0};
+  const out={count:0,valued:0,missing:0,noRate:0,invalid:0,initial:0,CAD:0,DZD:0,native:zero(),rates:[]};
+  const sources=new Map();
   for(const p of phones){
     if(p.status==='sold')continue;out.count++;
+    let c;
+    try{c=phoneCost(p);add(out.native,c);}catch{out.invalid++;out.missing++;continue;}
+    if(!positive(Number(p.purchasePrice))||Object.keys(p.legacyFeeReview||{}).length){out.invalid++;out.missing++;continue;}
     const q=rateFor(p);
-    if(!q||!rate(q.rate)||!positive(Number(p.purchasePrice))||Object.keys(p.legacyFeeReview||{}).length){out.missing++;continue;}
-    try{const c=phoneCost(p);out.CAD+=c.CAD+c.DZD/q.rate;out.DZD+=c.DZD+c.CAD*q.rate;out.valued++;}catch{out.missing++;}
+    if(!q||!rate(q.rate)){out.noRate++;out.missing++;continue;}
+    out.CAD+=c.CAD+c.DZD/q.rate;out.DZD+=c.DZD+c.CAD*q.rate;out.valued++;
+    if(q.source==='partner-initial')out.initial++;
+    const key=q.source+':'+q.partnerId;
+    if(!sources.has(key))sources.set(key,{...q,count:0});
+    sources.get(key).count++;
   }
+  out.rates=[...sources.values()];
   return out;
 }
 export function mayAssignPhone(p,currentPartnerId){

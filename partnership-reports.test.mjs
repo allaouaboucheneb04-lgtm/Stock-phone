@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {activityReport,periodBounds,validateReportRange,localReportDay,summarizeGroups,reportCsv} from './partnership-reports.mjs';
-import {summarizePartner} from './partnerships.mjs?v=77';
-import {mountActivityReport,mountGlobalPartnershipReport,createPartnershipPage,mountPartnerAccount} from './partnerships-ui.mjs?v=77';
+import {summarizePartner} from './partnerships.mjs?v=78';
+import {mountActivityReport,mountGlobalPartnershipReport,createPartnershipPage,mountPartnerAccount} from './partnerships-ui.mjs?v=78';
 
 const partner={id:'p',type:'partner',name:'X',storeName:'Alger',partnerEmail:'x@gmail.com',initialRate:173,partnerShare:50,transferMode:'manual'};
 const dt=date=>date+'T12:00:00';
@@ -159,9 +159,9 @@ test('super-admin switches to Google consolidation; incomplete shops never yield
 test('version references match and no database access rules were changed by this reporting feature',()=>{
   const read=name=>readFileSync(new URL('./'+name,import.meta.url),'utf8');
   const app=read('app.mjs'),portal=read('portal.mjs'),sw=read('sw.js'),html=read('index.html');
-  assert.ok(app.includes('partnerships-ui.mjs?v=77')&&portal.includes('partnerships-ui.mjs?v=77'));
-  assert.ok(app.includes('portal.mjs?v=77')&&sw.includes('portal.mjs?v=77'));
-  assert.ok(sw.includes('partnership-reports.mjs?v=77')&&html.includes('app.mjs?v=77'));
+  assert.ok(app.includes('partnerships-ui.mjs?v=78')&&portal.includes('partnerships-ui.mjs?v=78'));
+  assert.ok(app.includes('portal.mjs?v=78')&&sw.includes('portal.mjs?v=78'));
+  assert.ok(sw.includes('partnership-reports.mjs?v=78')&&html.includes('app.mjs?v=78'));
   assert.match(read('partnerships-ui.mjs'),/collected|mountActivityReport\(body/);
   assert.doesNotMatch(read('partnership-reports.mjs'),/firebase|writeBatch|updateDoc/);
 });
