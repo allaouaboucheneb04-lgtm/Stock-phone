@@ -1,7 +1,7 @@
-import { CLIENT_BATCH_LIMIT,cents,customerProfile,validDueDate,validOrder,clientRecords,allocateInstallment,clientPhoneFields,currencyOf,fullyCollected,globalPaymentPlan,groupStepId,groupProgress,buildSchedule,orderBalance } from './customers.mjs?v=76';
-import { validatePartner, validateEntry, partnerData, assignmentPlan, normalizePartnerEmail, partnerLinkId, partnerViewerIds } from './partnerships.mjs?v=76';
+import { CLIENT_BATCH_LIMIT,cents,customerProfile,validDueDate,validOrder,clientRecords,allocateInstallment,clientPhoneFields,currencyOf,fullyCollected,globalPaymentPlan,groupStepId,groupProgress,buildSchedule,orderBalance } from './customers.mjs?v=77';
+import { validatePartner, validateEntry, partnerData, assignmentPlan, normalizePartnerEmail, partnerLinkId, partnerViewerIds } from './partnerships.mjs?v=77';
 import { t } from './language.mjs';
-import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices, planManualReceipt } from './core.mjs?v=76';
+import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices, planManualReceipt } from './core.mjs?v=77';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -247,7 +247,7 @@ export async function listData() {
       version=current;
       const sold=new Map(sales.docs.map(d=>[d.id,d.data()]));
       const inventory=phones.docs.map(d=>{
-        const p=d.data(),sale=sold.get(d.id);
+        const p={...d.data(),id:d.id},sale=sold.get(d.id);
         return sale&&!p.customerOrderId?{...p,status:'sold',salePrice:sale.amount,soldAt:sale.at,sellerUid:sale.sellerUid,employeeCashReceipt:true}:p;
       });
       const history=events.docs.map(d=>d.data());
@@ -268,11 +268,20 @@ async function change(expected, dataset, write,lastSale=null) {
     tx.set(meta(),{dataset,revision:expected.revision+1,...(lastSale?{lastSale}:{})});
   });
 }
-export async function commitChange(phone,event,remove=false) {
+export async function commitChange(phone,event,remove=false,{newPartnerId=''}={}) {
   const expected=version;
+  if(newPartnerId){requirePartnerAdmin();if(remove||phone.status!=='stock')throw Error('assignment-invalid');}
   await change(expected,expected?.dataset,async tx=>{
     const receipt=sdk.doc(group(expected.dataset,'sales'),phone.id);
     const sale=(await tx.get(receipt)).data();
+    let assignmentWrite=null;
+    if(newPartnerId){
+      const collection=partnerCollection(),assignment=sdk.doc(collection,'assignment-'+phone.id),partner=sdk.doc(collection,newPartnerId),record=sdk.doc(group(expected.dataset,'phones'),phone.id);
+      const [config,existing,existingPhone]=await Promise.all([tx.get(partner),tx.get(assignment),tx.get(record)]);
+      if(config.data()?.type!=='partner'||existing.exists()||existingPhone.exists()||sale)throw Error('assignment-invalid');
+      const stamp={at:new Date().toISOString(),actorUid:access.uid,actorEmail:access.email||''};
+      assignmentWrite={assignment,audit:sdk.doc(collection),stamp};
+    }
     if(sale){
       const id=phone.id+'-'+sale.at;
       tx.set(sdk.doc(group(expected.dataset,'events'),id),{id,phoneId:phone.id,imei:phone.imei,brand:phone.brand,model:phone.model,type:'vente',at:sale.at,summary:'Vendu '+sale.amount+' '+sale.currency});
@@ -283,6 +292,11 @@ export async function commitChange(phone,event,remove=false) {
     if(remove)tx.delete(publicDoc);else tx.set(publicDoc,catalog(phone));
     if(remove || phone.status!=='sold')tx.delete(sdk.doc(group(expected.dataset,'sales'),phone.id));
     tx.set(sdk.doc(group(expected.dataset,'events'),event.id),event);
+    if(assignmentWrite){
+      const {assignment,audit,stamp}=assignmentWrite;
+      tx.set(assignment,{type:'assignment',phoneId:phone.id,partnerId:newPartnerId,previous:'',...stamp});
+      tx.set(audit,{type:'assignmentAudit',partnerId:newPartnerId,changes:[{phoneId:phone.id,partnerId:newPartnerId,previous:''}],...stamp});
+    }
   });
 }
 export async function restoreData(phones,events) {

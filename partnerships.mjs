@@ -1,4 +1,4 @@
-import {phonePayment,fullyCollected} from './customers.mjs?v=76';
+import {phonePayment,fullyCollected} from './customers.mjs?v=77';
 // Partnership accounting uses AUDITABLE cash movements, never duplicate phone sales.
 // All rates are DZD for 1 CAD (e.g. 178, not 17.8).
 const nonempty = v => typeof v==='string' && v.trim().length>0 && v.trim().length<=120;
@@ -166,13 +166,27 @@ export function summarizePartner(partner,records,phones){
   // Unrecorded or foreign-currency cash deficits are shown rather than hidden.
   return {partner,assigned,entries:active,missing,review,initial,capital,invested:round(invested),averageRate,hasActualRate:transferredCAD>0,transferredCAD:round(transferredCAD),transferredDZD:round(transferredDZD),cash,stock,purchases,sales,collected,receivables,deposits,unverifiedSales,expenses,sold,stockCount,unsettled,stockCAD:convert(stock,averageRate),stockDZD:stock.CAD*averageRate+stock.DZD,commercialProfit:commercialProfit===null?null:round(commercialProfit),equity:equity===null?null:round(equity),retainedProfit,partnerProfit,storeProfit,partnerCurrent:partnerProfit===null?null:round(capital.partner+partnerProfit),storeCurrent:storeProfit===null?null:round(capital.store+storeProfit)};
 }
+// Same currency-native purchase and fee calculation as the partner balance.
+export function partnerStockValuation(phones,rateFor){
+  const out={count:0,valued:0,missing:0,CAD:0,DZD:0};
+  for(const p of phones){
+    if(p.status==='sold')continue;out.count++;
+    const q=rateFor(p);
+    if(!q||!rate(q.rate)||!positive(Number(p.purchasePrice))||Object.keys(p.legacyFeeReview||{}).length){out.missing++;continue;}
+    try{const c=phoneCost(p);out.CAD+=c.CAD+c.DZD/q.rate;out.DZD+=c.DZD+c.CAD*q.rate;out.valued++;}catch{out.missing++;}
+  }
+  return out;
+}
+export function mayAssignPhone(p,currentPartnerId){
+  return !!p&&(p.status!=='sold'||!currentPartnerId);
+}
 export function assignmentPlan(phones,records,partnerId,ids){
   if(!Array.isArray(ids)||ids.length===0||ids.length>100||new Set(ids).size!==ids.length)throw Error('assignment-invalid');
   const {partners,assignments}=partnerData(records);
   if(partnerId&&!partners.some(p=>p.id===partnerId))throw Error('partner-invalid');
   return ids.map(id=>{
     const phone=phones.find(p=>p.id===id),previous=assignments.get(id)||'';
-    if(!phone||phone.status==='sold'&&previous&&previous!==partnerId)throw Error('assignment-sold');
+    if(!phone||(!mayAssignPhone(phone,previous)&&previous!==partnerId))throw Error('assignment-sold');
     return {phoneId:id,previous,partnerId};
   }).filter(p=>p.previous!==p.partnerId);
 }
