@@ -841,3 +841,11 @@ input[type=checkbox]{accent-color:var(--sp-accent);width:20px;height:20px;flex:n
 .partner-invite-code{background:#eaf8f1;border:1px solid #c7e9d7;border-radius:12px;padding:14px;margin:12px 0;display:grid;gap:6px;text-align:center;color:#12634e}
 .partner-invite-code strong{font-size:clamp(18px,4.6vw,26px);letter-spacing:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .partner-invite-code small{line-height:1.4}
+
+/* v81: partner authentication recovery, visible on mobile and in Settings. */
+.partner-code-settings .partner-invite-identity{overflow-wrap:anywhere;font-size:13px;font-weight:700}
+.partner-code-settings .partner-invite-auth-note{font-size:13px}
+.partner-code-settings .partner-invite-auth-ok{font-size:13px;font-weight:700;color:#12634e}
+.partner-code-settings .partner-google-action,.partner-code-settings .portal-form .btn{width:100%;margin:6px 0;white-space:normal;text-align:center}
+.partner-code-settings .portal-form{padding:0;margin:14px 0}
+.partner-code-settings input:disabled{background:#f3f5f5;color:#6c7d85;opacity:1;cursor:not-allowed}

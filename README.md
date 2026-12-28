@@ -145,3 +145,8 @@ Tests : `node --test *.test.mjs tests.mjs`.
 - Sur n'importe quel compte Google, le partenaire ouvre Réglages → Accepter une invitation partenaire et saisit le code. L'acceptation atomique crée le rattachement, l'index et l'accès en lecture seule uniquement pour le destinataire vérifié. Les codes ne peuvent pas être listés par les destinataires et ne sont pas placés dans les URL.
 - Les anciens accès actifs restent valides. Le responsable peut volontairement exiger une nouvelle acceptation (après confirmation, l'accès actuel est retiré), annuler un code, ou retirer l'accès sans toucher au registre financier.
 - Déployer impérativement les règles Firestore de v80 : elles imposent la transition pending → accepted à l'identité Google correspondante et bloquent l'ancien chemin de liaison directe. Aucun changement aux données de stock, aux montants ou aux rôles existants.
+
+### v81 — connexion Google accessible depuis l'invitation partenaire
+- Le champ de code reste visible pour tout compte, même pour une session par courriel et mot de passe. Le bouton « Continuer avec Google » lance la connexion Google depuis Réglages ; une fois le compte vérifié, la page recharge les droits et active la saisie du code. Aucune invitation n'est acceptée automatiquement lorsque l'on change de compte.
+- Une adresse Gmail n’est pas une preuve d’authentification Google. Les règles Firestore v80 restent strictement inchangées ; les sessions Google sont vérifiées à partir du jeton Firebase, rafraîchi lors de la connexion Google ou si sa vérification semble périmée.
+- Les comptes sans magasin voient un accueil neutre : aucune demande d'inscription au magasin n'est nécessaire pour accepter une invitation partenaire.

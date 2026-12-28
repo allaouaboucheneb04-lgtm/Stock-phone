@@ -34,9 +34,9 @@ export async function login(email, password) {
 export async function loginGoogle() {
   if(!db)await connect();
   const provider=new authSdk.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});
-  return authorize(() => authSdk.signInWithPopup(auth,provider));
+  return authorize(() => authSdk.signInWithPopup(auth,provider),{forceToken:true});
 }
-async function authorize(signIn) {
+async function authorize(signIn,{forceToken=false}={}) {
   try {
     await signIn();
     if(invitation) {
@@ -48,7 +48,13 @@ async function authorize(signIn) {
     access=memberDoc.data() || {};
     access.superAdmin=superDoc.data()?.active===true;
     access.email=auth.currentUser.email;
-    const token=await authSdk.getIdTokenResult(auth.currentUser);
+    let token=await authSdk.getIdTokenResult(auth.currentUser,forceToken);
+    // A restored Google session may have a stale verification claim. Recheck it
+    // with Firebase instead of inferring Google authentication from @gmail.com.
+    if(!forceToken&&token.signInProvider==='google.com'&&token.claims.email_verified!==true){
+      token=await authSdk.getIdTokenResult(auth.currentUser,true);
+    }
+    access.signInProvider=token.signInProvider;
     access.googleVerified=token.signInProvider==='google.com'&&token.claims.email_verified===true;
     access.uid=uid;
     if(access.shop) access.name=(await sdk.getDocFromServer(sdk.doc(db,'stores',access.shop))).data()?.name || t('Magasin');
