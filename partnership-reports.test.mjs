@@ -160,8 +160,8 @@ test('version references match and no database access rules were changed by this
   const read=name=>readFileSync(new URL('./'+name,import.meta.url),'utf8');
   const app=read('app.mjs'),portal=read('portal.mjs'),sw=read('sw.js'),html=read('index.html');
   assert.ok(app.includes('partnerships-ui.mjs?v=82')&&portal.includes('partnerships-ui.mjs?v=82'));
-  assert.ok(app.includes('portal.mjs?v=82')&&sw.includes('portal.mjs?v=82'));
-  assert.ok(sw.includes('partnership-reports.mjs?v=80')&&html.includes('app.mjs?v=82'));
+  assert.ok(app.includes('portal.mjs?v=83')&&sw.includes('portal.mjs?v=83'));
+  assert.ok(sw.includes('partnership-reports.mjs?v=80')&&html.includes('app.mjs?v=83'));
   assert.match(read('partnerships-ui.mjs'),/collected|mountActivityReport\(body/);
   assert.doesNotMatch(read('partnership-reports.mjs'),/firebase|writeBatch|updateDoc/);
 });

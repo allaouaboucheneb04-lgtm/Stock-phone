@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
-  <link rel="stylesheet" href="./styles.css?v=81">
+  <link rel="stylesheet" href="./styles.css?v=83">
   <title>Stock IMEI — Gestion de téléphones</title>
 </head>
 <body>
@@ -82,6 +82,7 @@
         <div class="header-actions"><div class="privacy-chip"><span class="status-dot"></span> Enregistré localement</div><button type="button" class="icon-btn top-add" id="top-add" title="Ajouter un téléphone"><svg><use href="#i-plus"/></svg></button></div>
       </header>
       <div class="content">
+        <div class="inventory-sync-bar" id="inventory-sync-bar" hidden><span id="inventory-sync-status" role="status">Synchronisation du stock</span><button type="button" class="btn btn-outline" id="inventory-sync-retry">Actualiser</button></div>
         <section class="view" id="view-home">
           <div class="welcome-panel">
             <div class="welcome-content"><span class="eyebrow light">MON INVENTAIRE</span><h1>Bienvenue dans votre stock<span class="accent-dot">.</span></h1><p>Un téléphone, un IMEI. Gardez le contrôle de chaque appareil, de son arrivée jusqu'à sa vente.</p><div class="welcome-actions"><button class="btn btn-mint" id="home-scan"><svg><use href="#i-scan"/></svg>Scanner un IMEI</button><button type="button" class="btn btn-ghost-light" data-create-label>Créer un code-barres</button><button class="btn btn-ghost-light" id="home-add"><svg><use href="#i-plus"/></svg>Ajouter manuellement</button></div></div>
@@ -211,6 +212,6 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
 }
 </script>
-<script type="module" src="./app.mjs?v=82"></script>
+<script type="module" src="./app.mjs?v=83"></script>
 </body>
 </html>

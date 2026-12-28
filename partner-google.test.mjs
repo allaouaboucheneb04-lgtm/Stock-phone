@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {isQuotaError} from './sync.mjs?v=83';
 import {readFileSync} from 'node:fs';
 import {createPartnerCode,normalizePartnerCode,displayPartnerCode,validPartnerCode,partnerInvitationStatus} from './accounts.mjs?v=80';
 import {normalizePartnerEmail,partnerLinkId,partnerViewerIds,partnerData,validatePartner,validateEntry,assignmentPlan} from './partnerships.mjs';
@@ -21,7 +22,7 @@ test('normalize verified accounts without merging distinct addresses or allowing
  assert.deepEqual(partnerViewerIds([p1,p2],p1,false),[p2]);
 });
 function harness(){
- const docs=new Map(),writes=[],queries=[],reads=[];
+ const docs=new Map(),writes=[],queries=[],reads=[];let forcedError=null;
  const full=(...parts)=>parts.join('/');
  const finance=id=>full('stores',shop,'partnershipFinance',id);
  const viewer=(s,e)=>full('stores',s,'partnerViewers',e);
@@ -35,7 +36,7 @@ function harness(){
   collection:(...parts)=>full(...(parts[0]==='db'?parts.slice(1):parts)),
   where:(key,op,val)=>({key,op,val}),
   getDocFromServer:async path=>{reads.push(path);return snap(path);},
-  runTransaction:async (_db,apply)=>{let result;await change(null,null,async tx=>{result=await apply(tx)});return result;}
+  runTransaction:async (_db,apply)=>{if(forcedError)throw forcedError;let result;await change(null,null,async tx=>{result=await apply(tx)});return result;}
  };
  async function rows(path,...constraints){
   queries.push({path,constraints});
@@ -51,12 +52,12 @@ function harness(){
   docs.clear();for(const [key,value] of draft)docs.set(key,value);
  }
  const source=store.slice(store.indexOf('const partnerCollection=')).replace(/export async function/g,'async function');
- const context=vm.createContext({access,db:'db',sdk,rows,change,partnerData,normalizePartnerEmail,partnerLinkId,partnerViewerIds,validatePartner,validateEntry,assignmentPlan,createPartnerCode,normalizePartnerCode,validPartnerCode,
+ const context=vm.createContext({isQuotaError,access,db:'db',sdk,rows,change,partnerData,normalizePartnerEmail,partnerLinkId,partnerViewerIds,validatePartner,validateEntry,assignmentPlan,createPartnerCode,normalizePartnerCode,validPartnerCode,
   listData:async()=>({phones:[]}),version:{dataset:'initial',revision:0},meta:()=>inventory(shop),getVersion:s=>s.exists()?s.data():{dataset:'initial',revision:0},same:(a,b)=>a.revision===b.revision&&a.dataset===b.dataset,
   value:async path=>(await sdk.getDocFromServer(path)).data(),conflict:()=>Error('conflict')});
  vm.runInContext(source+'\nthis.api={savePartnership,listPartnerLinks,loadPartnerAccount,acceptPartnerInvitation};',context);
  add(finance(p1),config(p1));add(finance(p2),config(p2));add(finance(p3),config(p3));
- return {docs,writes,queries,reads,access,add,finance,viewer,link,inventory,api:context.api};
+ return {docs,writes,queries,reads,access,add,finance,viewer,link,inventory,api:context.api,forceError:e=>{forcedError=e;}};
 }
 test('both partnerships require code acceptance and one Google identity can accept multiple',async()=>{
  const h=harness();
@@ -161,4 +162,14 @@ test('rules and UI implement server-enforced verified-email and read-only behavi
  assert.match(portal,/mountPartnerAccount\(panel/);
  assert.match(ui,/mailto:/);
  assert.doesNotMatch(ui.slice(ui.indexOf('export function mountPartnerAccount')),/act\('(?:entry|assign|reverse|link)'/);
+});
+
+test('quota interruption does not consume a valid code or create a partner link; it can be retried',async()=>{
+ const h=harness(),inv=await h.api.savePartnership('partner-invite',{partnerId:p1,email,before:'',beforeCode:''});
+ h.access.email=email;h.access.uid='partner';delete h.access.role;
+ h.forceError(Object.assign(Error('Quota exceeded.'),{code:'resource-exhausted'}));
+ await assert.rejects(h.api.acceptPartnerInvitation(inv.code),/partner-quota/);
+ assert.equal(h.docs.get('partnerInvitations/'+inv.code).status,'pending');assert.equal(h.docs.has(h.link(email,shop,p1)),false);
+ h.forceError(null);await h.api.acceptPartnerInvitation(inv.code);
+ assert.equal(h.docs.get('partnerInvitations/'+inv.code).status,'accepted');
 });

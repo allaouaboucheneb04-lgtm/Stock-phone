@@ -849,3 +849,10 @@ input[type=checkbox]{accent-color:var(--sp-accent);width:20px;height:20px;flex:n
 .partner-code-settings .partner-google-action,.partner-code-settings .portal-form .btn{width:100%;margin:6px 0;white-space:normal;text-align:center}
 .partner-code-settings .portal-form{padding:0;margin:14px 0}
 .partner-code-settings input:disabled{background:#f3f5f5;color:#6c7d85;opacity:1;cursor:not-allowed}
+
+/* v83: clear sync status, manual refresh, and invitation errors. */
+.inventory-sync-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;margin:0 0 14px;background:#f6faf9;border:1px solid #dce9e5;border-radius:11px;color:#45655a;font-size:12px;min-width:0}
+.inventory-sync-bar[hidden]{display:none!important}
+.inventory-sync-bar[data-kind=warning]{background:#fff1e7;border-color:#f2ceac;color:#804716}
+.inventory-sync-bar .btn{min-height:36px;flex:none;padding:7px 12px;font-size:12px}
+.partner-code-settings [role=status][data-kind=error]{background:#fff0ed;color:#8e392d;border:1px solid #efc6be}

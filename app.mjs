@@ -1,4 +1,5 @@
 import {partnerTarget} from './accounts.mjs?v=80';
+import {createRevisionRefresh,isQuotaError} from './sync.mjs?v=83';
 import { exchangeRates, partnerData, partnerStockValuation, mayAssignPhone } from './partnerships.mjs?v=80';
 import { mountCustomers } from './customers-ui.mjs?v=80';
 import { clientRecords,phonePayment,fullyCollected,matchesPayment } from './customers.mjs?v=80';
@@ -7,8 +8,8 @@ import { readCode128Image, boxScanPlan } from './box-code128.mjs?v=69';
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
 import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, saleMargin, salesMarginOverview, estimatedSaleMargin, estimatedSalesMarginOverview, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails, BULK_PRICE_LIMIT, bulkPriceEligible, bulkPriceCurrency, bulkPriceSnapshot, bulkPriceAmount, planBulkPrices, manualReceiptSnapshot, stockOverview, stockModel, filterStock } from './core.mjs?v=80';
-import { openPortal } from './portal.mjs?v=82';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, dismissInvitation, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, commitManualReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, loadPartnerships, savePartnership, loadStockPartners, loadCustomerRecords, commitCustomerAction, commitCustomerOrders, commitGlobalPayment, completeStoreBackup, loadStockDisplay, login, logout as endSession, shared } from './store.mjs?v=82';
+import { openPortal } from './portal.mjs?v=83';
+import { access, resumeSession, watchAccess, watchInventoryRevision, loginGoogle, register, verifyAccount, resetPassword, invited, dismissInvitation, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, commitManualReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, loadPartnerships, savePartnership, loadStockPartners, loadCustomerRecords, commitCustomerAction, commitCustomerOrders, commitGlobalPayment, completeStoreBackup, loadStockDisplay, login, logout as endSession, shared } from './store.mjs?v=83';
 import { lookupDeviceByImei } from './tac.mjs?v=69';
 
 const $ = selector => document.querySelector(selector);
@@ -69,6 +70,8 @@ function customerPagePhone(id,intent=''){
   dialogClose('detail-dialog');setView('clients');state.clientsPage?.focusPhone(id,intent);
 }
 async function reload() {
+  state.reloadActive=(state.reloadActive||0)+1;state.updateSyncStatus?.();
+  try{
   const seq=(state.reloadSeq||0)+1;state.reloadSeq=seq;const actor=access?.uid,shop=access?.shop;
   const manager=fullManager(),full=state.view==='clients';
   const result = manager?await loadStockDisplay({full}):await listData();
@@ -89,8 +92,13 @@ async function reload() {
     state.clientRecords=clientResult.status==='fulfilled'?clientResult.value:[];
     state.clientFull=result.full&&clientResult.status==='fulfilled';
     const clients=clientRecords(state.clientRecords);state.clientNames=new Map(clients.clients.map(c=>[c.id,c.name]));state.clientOrders=new Map(clients.active.map(o=>[o.phoneId,o]));
-  }else{state.fxRates=null;state.partnerConfigs.clear();state.partnerNames.clear();state.partnerAssignments.clear();state.clientNames.clear();state.clientOrders.clear();state.clientRecords=[];state.clientFull=false;state.clientError=null;state.clientsPage=null;$('#clients-host')?.replaceChildren();}
+  }else{state.partnerError=null;state.fxRates=null;state.partnerConfigs.clear();state.partnerNames.clear();state.partnerAssignments.clear();state.clientNames.clear();state.clientOrders.clear();state.clientRecords=[];state.clientFull=false;state.clientError=null;state.clientsPage=null;$('#clients-host')?.replaceChildren();}
+  state.inventoryVersion=result.inventoryVersion;
+  state.lastSyncAt=Date.now();
+  state.syncError=state.partnerError||state.clientError||null;
   render();
+  }catch(error){state.syncError=error;throw error;}
+  finally{state.reloadActive--;state.updateSyncStatus?.();state.scheduleRevisionRefresh?.();}
 }
 function render() { renderDashboard(); renderInventory(); renderHistory(); if(state.view==='cash')renderCashSummary(); if(state.view==='suppliers')renderSupplierList(); if(state.view==='checks')refreshDeviceCheckHistory(); if(state.view==='purchasecheck')refreshPurchaseList(); syncSupplierOptions(); if(state.view==='clients'&&!state.clientsSaving)state.clientsPage?.render(); }
 function renderCurrencyTotals(id,values){
@@ -1133,6 +1141,7 @@ function setView(name,historyMode='push') {
   if(name==='settings')renderImeiSettings();
   if(name==='purchasecheck')renderPurchaseVerification();
   window.scrollTo({top:0,behavior:'instant'});
+  state.scheduleRevisionRefresh?.();
 }
 function formValue(id) { return $(`#form-${id}`).value.trim(); }
 function clearFormError() { $('#form-error').hidden=true; }
@@ -2974,6 +2983,7 @@ function loginScreen(){
     if(clear)notice('');
   }
   function errorText(error){
+    if(isQuotaError(error))return syncFailureText(error);
     const texts={
       'auth/email-already-in-use':tr('Ce courriel est déjà associé à un compte. Connecte-toi ou réinitialise ton mot de passe.','هذا البريد مرتبط بحساب بالفعل. سجل الدخول أو أعد تعيين كلمة المرور.'),
       'auth/weak-password':tr('Le mot de passe doit contenir au moins 6 caractères.','يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.'),
@@ -3018,6 +3028,57 @@ function loginScreen(){
   });
 }
 
+function syncFailureText(error){
+  return isQuotaError(error)
+    ?boxMessage('Quota Firebase atteint. Les données ne peuvent pas être actualisées avant la remise à zéro quotidienne.','تم بلوغ حصة Firebase. لا يمكن تحديث البيانات قبل إعادة التعيين اليومية.')
+    :boxMessage('Synchronisation indisponible. Actualise manuellement lorsque la connexion revient.','المزامنة غير متاحة. حدّث يدويًا عند استعادة الاتصال.');
+}
+function installInventorySync(){
+  const safeViews=new Set(['home','menu','operations','inventory','canada','algerie','transit','history']);
+  const bar=$('#inventory-sync-bar'),status=$('#inventory-sync-status'),manual=$('#inventory-sync-retry');
+  let unsubscribe=null,watchError=null;
+  const allowed=()=>!document.hidden&&!document.querySelector('dialog[open]')&&!state.reloadActive&&safeViews.has(state.view);
+  function update(){
+    const error=state.syncError||watchError;
+    bar.hidden=!safeViews.has(state.view)&&!error;
+    status.textContent=state.reloadActive
+      ?boxMessage('Actualisation du stock…','جارٍ تحديث المخزون…')
+      :error?syncFailureText(error)
+      :state.lastSyncAt?boxMessage('Actualisé à ','تم التحديث في ')+new Intl.DateTimeFormat(locale,{hour:'2-digit',minute:'2-digit'}).format(state.lastSyncAt)
+      :boxMessage('Stock en attente de synchronisation','المخزون بانتظار المزامنة');
+    bar.dataset.kind=error?'warning':'ok';
+    manual.disabled=!!state.reloadActive||!!document.querySelector('dialog[open]')||!safeViews.has(state.view);
+  }
+  const controller=createRevisionRefresh({
+    current:()=>state.inventoryVersion,allowed,
+    refresh:reload,onError:error=>{state.syncError=error;update();}
+  });
+  function startWatch(){
+    if(unsubscribe)return;
+    watchError=null;
+    try{
+      unsubscribe=watchInventoryRevision(v=>{controller.notify(v);update();},error=>{
+        unsubscribe=null;watchError=error;if(isQuotaError(error))controller.pause();update();
+      });
+    }catch(error){watchError=error;update();}
+  }
+  state.startInventoryWatch=startWatch;
+  state.updateSyncStatus=update;
+  state.scheduleRevisionRefresh=()=>{if(isQuotaError(state.syncError))controller.pause();update();controller.schedule();};
+  manual.textContent=boxMessage('Actualiser','تحديث');
+  manual.onclick=async()=>{
+    if(!allowed())return;
+    try{
+      await reload();
+      if(isQuotaError(state.syncError)){controller.pause();return;}
+      startWatch();controller.resume();
+    }catch(error){if(isQuotaError(error))controller.pause();update();}
+  };
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)state.scheduleRevisionRefresh?.();});
+  document.addEventListener('close',()=>state.scheduleRevisionRefresh?.(),true);
+  window.addEventListener('pagehide',event=>{if(!event.persisted){unsubscribe?.();controller.dispose();}});
+  update();
+}
 async function init() {
   localizePage();
   wireCameraControls();wireRapidScanner();
@@ -3083,10 +3144,12 @@ async function init() {
   }
   for (const button of $$('[data-create-label]')) button.onclick=()=>openLabel();
   wire();setView(new URLSearchParams(location.hash.slice(1)).get('page')||'home','replace');
-  let backgroundRefresh=false;
-  const refreshOverview=async()=>{if(backgroundRefresh||document.hidden||document.querySelector('dialog[open]')||!['home','menu','operations'].includes(state.view))return;backgroundRefresh=true;try{await reload();}catch(e){console.warn('Actualisation :',e.message);}finally{backgroundRefresh=false;}};
-  setInterval(refreshOverview,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshOverview();});
-  try{await reload();}catch(error){showToast(`${t("Stockage indisponible : ")}${error.message}`,true);console.error(error);}
+  installInventorySync();
+  try{await reload();if(!isQuotaError(state.syncError))state.startInventoryWatch?.();}catch(error){
+    showToast(syncFailureText(error),true);
+    // No automatic retry loop if the server's daily quota is exhausted.
+    if(!isQuotaError(error))state.startInventoryWatch?.();
+  }
 
 }
 init();

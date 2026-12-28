@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {isQuotaError} from './sync.mjs?v=83';
 import {readFileSync} from 'node:fs';
 import {normalizePartnerCode,partnerInvitationUrl} from './accounts.mjs?v=80';
 const portal=readFileSync(new URL('./portal.mjs',import.meta.url),'utf8');
@@ -17,7 +18,7 @@ function fixture({verified=false,provider='password',error=null,loginVerified=tr
  const access={email:'partner@gmail.com',uid:'partner',googleVerified:verified&&provider==='google.com',partnerVerified:verified,signInProvider:provider};
  const parent=new Element('div'),calls=[];
  const location={href:'https://example.test/app/',reload(){calls.push('reload');}};
- const ctx=vm.createContext({access,location,language:'fr',document:{createElement:tag=>new Element(tag)},normalizePartnerCode,partnerInvitationUrl,
+ const ctx=vm.createContext({isQuotaError,access,location,language:'fr',document:{createElement:tag=>new Element(tag)},normalizePartnerCode,partnerInvitationUrl,
   loginGoogle:async()=>{calls.push('google');if(error)throw Object.assign(Error('popup error'),{code:error});access.googleVerified=loginVerified;access.partnerVerified=loginVerified;},
   sendPartnerVerification:async()=>{calls.push('send-email');return {alreadyVerified};},refreshPartnerIdentity:async()=>{calls.push('check-email');access.partnerVerified=checkVerified;return checkVerified;},
   acceptPartnerInvitation:async code=>{calls.push(['accept',code]);if(acceptError)throw Error(acceptError);return {shop,partnerId};}});
@@ -98,4 +99,13 @@ test('verification is sent only to the current account and refreshes verified cl
  verified=true;assert.equal(await ctx.api.refreshPartnerIdentity(),true);assert.equal(access.partnerVerified,true);assert.equal(access.googleVerified,false);
  assert.equal((await ctx.api.sendPartnerVerification()).alreadyVerified,true);assert.equal(calls.filter(c=>c==='send').length,1);
  ctx.auth.currentUser={uid:'other',email:'other@example.com'};await assert.rejects(ctx.api.sendPartnerVerification(),/partner-access/);
+});
+
+test('quota error is clearly indicated and keeps the code for retry',async()=>{
+ const h=fixture({verified:true,provider:'password',acceptError:'partner-quota'});
+ h.code.value='abcd-efgh-jklm';await h.form.onsubmit({preventDefault(){}});
+ assert.match(h.status(),/Limite de lectures Firebase atteinte/);
+ assert.equal(h.card.querySelector('[role=status]').dataset.kind,'error');
+ assert.equal(h.code.value,'abcd-efgh-jklm');assert.equal(h.submit.disabled,false);
+ assert.equal(h.location.href,'https://example.test/app/');
 });

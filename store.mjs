@@ -4,6 +4,7 @@ import { validatePartner, validateEntry, partnerData, assignmentPlan, normalizeP
 import { t, language } from './language.mjs';
 import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices, planManualReceipt } from './core.mjs?v=80';
 import { firebaseConfig } from './config.mjs';
+import { isQuotaError } from './sync.mjs?v=83';
 
 export const shared = true;
 export let access;
@@ -349,10 +350,20 @@ export async function listData() {
         const sale=sold.get(p.id);
         if(sale && (!p.customerOrderId||(p.status==='sold'&&p.salePrice===sale.amount&&p.soldAt===sale.at)) && !history.some(e=>e.id===p.id+'-'+sale.at))history.push({id:p.id+'-'+sale.at,phoneId:p.id,imei:p.imei,brand:p.brand,model:p.model,type:'vente',at:sale.at,summary:'Vendu '+sale.amount+' '+sale.currency});
       }
-      return {phones:inventory,events:history};
+      return {phones:inventory,events:history,inventoryVersion:{dataset:current.dataset,revision:current.revision}};
     }
   }
   throw conflict();
+}
+// One small revision document replaces polling all inventory and ledgers.
+export function watchInventoryRevision(onRevision,onError){
+  if(access?.role!=='admin'||!access.shop)throw Error('partner-access');
+  const uid=access.uid,shop=access.shop;
+  return sdk.onSnapshot(meta(),{includeMetadataChanges:true},snap=>{
+    if(snap.metadata.fromCache||snap.metadata.hasPendingWrites||access?.uid!==uid||access?.shop!==shop)return;
+    const v=getVersion(snap);
+    onRevision({dataset:v.dataset,revision:v.revision});
+  },error=>{if(access?.uid===uid&&access?.shop===shop)onError?.(error);});
 }
 async function change(expected, dataset, write,lastSale=null) {
   if (!expected) throw Error(t('Rechargez le stock avant la modification.'));
@@ -726,8 +737,8 @@ export async function acceptPartnerInvitation(input){
       tx.set(link,{shop:i.shop,partnerId:i.partnerId});
       tx.set(viewer,{partnerIds:ids,acceptedCode:code});
       return {shop:i.shop,partnerId:i.partnerId};
-    });
-  }catch(e){if(e.code==='permission-denied')throw Error('partner-code-invalid');throw e;}finally{partnerAcceptanceInFlight=false;}
+    },{maxAttempts:2});
+  }catch(e){if(isQuotaError(e))throw Error('partner-quota');if(e.code==='permission-denied')throw Error('partner-code-invalid');throw e;}finally{partnerAcceptanceInFlight=false;}
 }
 
 // Super-administrator report: read-only, across existing Firebase stores.
@@ -831,7 +842,7 @@ export async function loadStockDisplay({full=false}={}){
   requirePartnerAdmin();
   const uid=access.uid,shop=access.shop;
   for(let attempt=0;attempt<3;attempt++){
-    const inventory=await listData(),expected=version;
+    const inventory=await listData(),expected=inventory.inventoryVersion;
     const [partners,clients]=await Promise.allSettled([loadStockPartners(),loadCustomerRecords({summary:!full})]);
     if(uid!==access.uid||shop!==access.shop)throw Error('partner-access');
     if(same(expected,getVersion(await sdk.getDocFromServer(meta()))))return {...inventory,partners,clients,full};

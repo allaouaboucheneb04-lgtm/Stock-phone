@@ -2,8 +2,9 @@ import {memberInvitationUrl,partnerInvitationUrl,partnerTarget,invitationState,p
 import { mountGlobalPartnershipReport, mountPartnerAccount } from './partnerships-ui.mjs?v=82';
 import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,loadGlobalPartnerships,listPartnerLinks,loadPartnerAccount,logout,listStores,loadStockPartners,acceptPartnerInvitation,loginGoogle,sendPartnerVerification,refreshPartnerIdentity} from './store.mjs?v=82';
+import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,loadGlobalPartnerships,listPartnerLinks,loadPartnerAccount,logout,listStores,loadStockPartners,acceptPartnerInvitation,loginGoogle,sendPartnerVerification,refreshPartnerIdentity} from './store.mjs?v=83';
 import {money,canAccess} from './core.mjs?v=80';
+import {isQuotaError} from './sync.mjs?v=83';
 
 const bilingual=(fr,ar)=>language==='ar'?ar:fr;
 function element(tag,text,parent) {
@@ -29,13 +30,13 @@ function countryPicker(parent,current=''){
 function button(parent,label,action){
   const b=element('button',label,parent);
   b.type='button';b.className='btn btn-outline';
-  b.onclick=async()=>{b.disabled=true;try{await action();}catch(e){message(parent,e.message);}finally{b.disabled=false;}};
+  b.onclick=async()=>{b.disabled=true;try{await action();}catch(e){message(parent,e.message,{error:true});}finally{b.disabled=false;}};
   return b;
 }
-function message(parent,text){
+function message(parent,text,{error=false}={}){
   let out=parent.querySelector('[role=status]');
   if(!out){out=element('p','',parent);out.setAttribute('role','status');}
-  out.textContent=text;
+  out.textContent=text;out.dataset.kind=error?'error':'success';
 }
 function countrySaveFeedback(parent,error){
   const out=element('div','',parent);out.className='country-save-error';out.setAttribute('role','alert');
@@ -58,7 +59,7 @@ function form(parent,submit,build){
   const f=element('form','',parent);f.className='portal-form';
   const action=build(f);
   const b=element('button',submit,f);b.className='btn btn-dark';b.type='submit';
-  f.onsubmit=async e=>{e.preventDefault();if(b.disabled)return;b.disabled=true;try{await action();}catch(err){message(parent,err.message);}finally{b.disabled=false;}};
+  f.onsubmit=async e=>{e.preventDefault();if(b.disabled)return;b.disabled=true;try{await action();}catch(err){message(parent,err.message,{error:true});}finally{b.disabled=false;}};
   return f;
 }
 // The same settings form is available to every authenticated account, including
@@ -121,12 +122,14 @@ function partnerInviteSettings(parent,{expanded=false}={}){
     return async()=>{
       try{
         if(!access.partnerVerified)throw Error('partner-email-required');
+        message(card,bilingual('Vérification du code en cours…','جارٍ التحقق من الرمز…'));
         const result=await acceptPartnerInvitation(normalizePartnerCode(code.value));
         message(card,bilingual('Invitation acceptée. Ouverture de ton espace partenaire…','تم قبول الدعوة. جارٍ فتح مساحة الشريك…'));
         location.href=partnerInvitationUrl(result.shop,result.partnerId,location.href);
       }catch(e){
-        const errors={'partner-code-invalid':bilingual('Code invalide, expiré ou associé à un une autre adresse courriel. Vérifie le code et ton adresse.','رمز غير صالح أو منتهي أو مرتبط بعنوان بريد إلكتروني آخر. تحقق من الرمز والعنوان.'),'partner-invite-unavailable':bilingual('Invitation expirée, annulée ou déjà utilisée sans accès actif. Demande un nouveau code.','الدعوة منتهية أو ملغاة أو مستعملة دون وصول فعال. اطلب رمزًا جديدًا.'),'partner-email-required':bilingual('Confirme ton adresse courriel.','أكد بريدك الإلكتروني.')};
-        throw Error(errors[e.message]||e.message);
+        const errors={'partner-code-invalid':bilingual('Code invalide, expiré ou associé à une autre adresse courriel. Vérifie le code et ton adresse.','رمز غير صالح أو منتهي أو مرتبط بعنوان بريد إلكتروني آخر. تحقق من الرمز والعنوان.'),'partner-invite-unavailable':bilingual('Invitation expirée, annulée ou déjà utilisée sans accès actif. Demande un nouveau code.','الدعوة منتهية أو ملغاة أو مستعملة دون وصول فعال. اطلب رمزًا جديدًا.'),'partner-email-required':bilingual('Confirme ton adresse courriel.','أكد بريدك الإلكتروني.')};
+        const quota=bilingual('Limite de lectures Firebase atteinte. Réessaie après la réinitialisation quotidienne (vers 3 h, heure de Montréal). Conserve ton code ; aucune acceptation n’a été confirmée.','تم بلوغ حد قراءات Firebase. حاول بعد إعادة تعيين الحصة اليومية. احتفظ بالرمز؛ لم يتم تأكيد قبول الدعوة.');
+        throw Error(e.message==='partner-quota'||isQuotaError(e)?quota:errors[e.message]||e.message);
       }
     };
   });
