@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {phonePayment} from './customers.mjs';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {trade,physicalCountry,routes,money,canAccess,bulkPriceEligible} from './core.mjs';
+import {trade,saleMargin,physicalCountry,routes,money,canAccess,bulkPriceEligible} from './core.mjs';
 const app=readFileSync(new URL('./app.mjs',import.meta.url),'utf8');
 const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
 const css=readFileSync(new URL('./styles.css',import.meta.url),'utf8');
@@ -34,11 +34,11 @@ function $(key){
 }
 const esc=x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const tr=(fr,ar)=>lang==='fr'?fr:ar;
-const context=vm.createContext({phonePayment,fullManager:()=>false,stockPartnerId:()=>'',stockPartnerName:()=>'',stockCustomerName:()=>'',paymentLabel:()=>'', $, $$:()=>[],state,access,trade,routes,money,canAccess,bulkPriceEligible,physicalCountry,workCountry:()=>country,
+const context=vm.createContext({phonePayment,fullManager:()=>false,stockPartnerId:()=>'',stockPartnerName:()=>'',stockCustomerName:()=>'',paymentLabel:()=>'', $, $$:()=>[],state,access,trade,saleMargin,routes,money,canAccess,bulkPriceEligible,physicalCountry,workCountry:()=>country,
   editablePhone:p=>access.role==='admin'&&(!(p.remittanceId||p.remittanceBatchId)||canAccess(access,'transfers')),boxMessage:tr,t:x=>x,esc,stockConditionText:x=>x,stockModel:p=>p.brand+' '+p.model,stockPrice:(v,c)=>Number(v)>0?money(v,c):'Non renseigné',
   countryLabel:p=>physicalCountry(p)==='DZ'?'Algérie':physicalCountry(p),statusText:p=>p,phoneAvatar:()=>'<span class="phone-avatar"></span>',phoneLabel:p=>p.brand+' '+p.model,costLabel:p=>money(trade(p).cost,trade(p).costCurrency),shipmentFeeLabel:()=> '25 CAD',dateText:x=>x||'—',eventSummary:x=>x,dialogOpen:id=>{opened.push(id);$('#'+id).open=true;},dialogClose:id=>{$('#'+id).open=false;},openEdit:(...a)=>calls.push(['edit',...a]),openLabel:(...a)=>calls.push(['label',...a]),setView:id=>calls.push(['view',id]),Event:class {constructor(type){this.type=type}},phoneSectionIds:{identity:'id',pricing:'price',location:'location',costs:'costs',notes:'notes',correction:'correction'},updateStatus:async(...a)=>moves.push(a),cancelRecordedSale:async p=>moves.push(['cancel-sale',p]),showToast:(...a)=>calls.push(['toast',...a]),language:'fr'});
 const slice=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b,app.indexOf(a)));
-vm.runInContext(slice('function phoneDetailPermissions','async function updateStatus')+slice('async function detailAction','async function saveSale'),context);
+vm.runInContext(slice('function marginReason','function marginStatus')+slice('function phoneDetailPermissions','async function updateStatus')+slice('async function detailAction','async function saveSale'),context);
 const render=p=>{state.phones=[p];context.record=p;vm.runInContext('openDetail(record)',context);return [$('#detail-content').innerHTML,$('#detail-actions').innerHTML]};
 let [body,footer]=render(sample);
 assert.match(body,/CAD/);assert.match(body,/DZD/);assert.match(footer,/Prix à afficher/);assert.match(body,/data-copy-imei="356938035643809"/);assert.match(body,/data-copy-imei="490154203237518"/);assert.match(body,/data-detail-action="label2"/);assert.match(body,/data-detail-action="verify2"/);assert.match(body,/&lt;script&gt;/);assert.doesNotMatch(body,/<script>/);
@@ -56,7 +56,7 @@ country='DZ';const transit={...sample,status:'transit',shipmentId:'lot-1',carrie
 await vm.runInContext("detailAction('reserve')",context);assert.equal(moves.length,count);
 const reserve={...sample,status:'reserve'};[body,footer]=render(reserve);assert.match(body,/Remettre en stock/);
 const sold={...sample,status:'sold',salePrice:125000,soldAt:'2026-12-21'};
-[body,footer]=render(sold);assert.match(body,/Vendu à/);assert.match(body,/Prix initialement prévu/);assert.match(body,/Annuler la vente/);
+[body,footer]=render(sold);assert.match(body,/Vendu à/);assert.match(body,/Prix initialement prévu/);assert.match(body,/Annuler la vente/);assert.match(body,/Transfert non confirmé/);
 await vm.runInContext("detailAction('return')",context);assert.equal(moves.at(-1)[0],'cancel-sale');
 const locked={...sold,remittanceId:'r-1',receivedCAD:650,remittanceRate:200};access.permissions=[];
 [body,footer]=render(locked);assert.doesNotMatch(footer,/data-detail-action="(edit|return|sell)"/);assert.doesNotMatch(body,/data-detail-action="delete"/);assert.match(footer,/annulation verrouillée/);

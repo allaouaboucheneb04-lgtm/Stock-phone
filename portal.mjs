@@ -1,8 +1,8 @@
-import { mountGlobalPartnershipReport, mountPartnerAccount } from './partnerships-ui.mjs?v=74';
+import { mountGlobalPartnershipReport, mountPartnerAccount } from './partnerships-ui.mjs?v=75';
 import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,loadGlobalPartnerships,listPartnerLinks,loadPartnerAccount,logout} from './store.mjs?v=74';
-import {money,canAccess} from './core.mjs?v=74';
+import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,loadGlobalPartnerships,listPartnerLinks,loadPartnerAccount,logout} from './store.mjs?v=75';
+import {money,canAccess} from './core.mjs?v=75';
 
 const bilingual=(fr,ar)=>language==='ar'?ar:fr;
 function element(tag,text,parent) {

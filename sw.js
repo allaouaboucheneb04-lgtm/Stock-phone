@@ -1,5 +1,5 @@
-const CACHE_NAME = 'stock-imei-app-v74-fiabilite-clients';
-const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=74','./app.mjs','./app.mjs?v=74','./partnerships.mjs','./partnerships.mjs?v=74','./customers.mjs?v=74','./customers-ui.mjs?v=74','./partnerships-ui.mjs','./partnerships-ui.mjs?v=74','./partnership-reports.mjs?v=74','./language.mjs','./labels.mjs','./vendor/code128.js','./box-code128.mjs?v=69','./vendor/qrcode.mjs','./tac.mjs','./tac.mjs?v=69','./db.mjs','./store.mjs','./store.mjs?v=74','./portal.mjs','./portal.mjs?v=74','./config.mjs','./core.mjs','./core.mjs?v=74','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
+const CACHE_NAME = 'stock-imei-app-v75-marges-explicites';
+const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=75','./app.mjs','./app.mjs?v=75','./partnerships.mjs','./partnerships.mjs?v=75','./customers.mjs?v=75','./customers-ui.mjs?v=75','./partnerships-ui.mjs','./partnerships-ui.mjs?v=75','./partnership-reports.mjs?v=75','./language.mjs','./labels.mjs','./vendor/code128.js','./box-code128.mjs?v=69','./vendor/qrcode.mjs','./tac.mjs','./tac.mjs?v=69','./db.mjs','./store.mjs','./store.mjs?v=75','./portal.mjs','./portal.mjs?v=75','./config.mjs','./core.mjs','./core.mjs?v=75','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRE_CACHE.map(url=>new Request(url,{cache:'reload'})))).then(() => self.skipWaiting()));
 });

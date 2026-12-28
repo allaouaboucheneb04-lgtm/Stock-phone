@@ -808,3 +808,6 @@ input[type=checkbox]{accent-color:var(--sp-accent);width:20px;height:20px;flex:n
 .client-edit .btn{margin-top:6px;width:100%}
 .client-edit p{font-size:13px;line-height:1.5;margin:4px 0}
 .stock-payment-label.confirmed{background:#d9f3e6;color:#12634e}
+
+/* v75 — separate unavailable margins from a real zero. */
+.stat-card .margin-pending-note{display:block;margin-top:6px;line-height:1.45;color:var(--sp-muted);font-weight:600;overflow-wrap:anywhere}.stat-card .margin-pending-note[hidden]{display:none}

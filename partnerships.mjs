@@ -1,4 +1,4 @@
-import {phonePayment,fullyCollected} from './customers.mjs?v=74';
+import {phonePayment,fullyCollected} from './customers.mjs?v=75';
 // Partnership accounting uses AUDITABLE cash movements, never duplicate phone sales.
 // All rates are DZD for 1 CAD (e.g. 178, not 17.8).
 const nonempty = v => typeof v==='string' && v.trim().length>0 && v.trim().length<=120;

@@ -118,3 +118,7 @@ Tests : `node --test *.test.mjs tests.mjs`.
 - Les rapports partenaires montrent les ventes facturées, l'encaissement **à ce jour** des ventes sélectionnées, la créance et les ventes à vérifier ; ce n'est pas un rapport des versements encaissés strictement pendant la période. Le portail partenaire ne reçoit pas le registre privé. Les anciennes fiches contenant un nom dans le champ historique `saleCustomer` peuvent encore contenir cette donnée ; la régularisation déplace le nom historique vers le registre privé. Les nouveaux dossiers clients ne l'inscrivent pas dans les documents partagés.
 - Les consultations de stock chargent seulement les affectations, coordonnées et dossiers nécessaires ; les reçus/archives sont chargés sur la page clients. Un paiement groupé lit uniquement les documents concernés par chaque étape.
 - Publier les **règles Firestore v74** en même temps que la nouvelle version : elles protègent la projection du dossier client, les écritures de caisse et les corrections de prix. Les tests locaux utilisent un simulateur transactionnel en mémoire, pas une base de production. Tester une opération fictive dans un magasin de test avant d’utiliser les clôtures réelles.
+
+### v75 — marges explicites
+- Le tableau de bord distingue une marge nulle calculée d’une marge encore indisponible. Les ventes en attente de transfert, prix ou frais sont signalées et détaillées par devise de vente. Aucun taux estimé n’est inventé.
+- Les rapports et détails suivent la même classification. Les règles Firebase v74 restent inchangées.

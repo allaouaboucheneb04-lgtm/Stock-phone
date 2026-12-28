@@ -82,19 +82,44 @@ export function tradeError(p) {
   if ([p.purchasePrice,p.salePrice,p.listPrice,p.transferPct,p.shipping,p.shipmentCostCAD,p.shipmentCostDZD,p.priorCostCAD,p.priorCostDZD,p.priorCostDZDRate].some(v => !Number.isFinite(Number(v ?? 0)) || Number(v)<0)) return t('Montant ou frais invalide.');
   return '';
 }
+// A missing margin is not a zero profit. Keep invoiced sales in their original currency.
+export function saleMargin(p){
+  if(p.status!=='sold')return null;
+  const t=trade(p),sale=Number(p.salePrice),purchase=Number(p.purchasePrice);
+  const saleKnown=Number.isFinite(sale)&&sale>0;
+  let reason='';
+  if(!saleKnown)reason='sale-price';
+  else if(!Number.isFinite(purchase)||purchase<=0)reason='purchase-price';
+  else if(t.feeReview)reason='fee-review';
+  else if(p.route==='CA_DZ'&&!t.settled)reason='remittance';
+  else if(t.profit===null)reason='conversion';
+  else if(!Number.isFinite(t.profit))reason='invalid';
+  return {currency:t.profitCurrency,saleCurrency:t.sell,sale:saleKnown?sale:null,profit:reason?null:t.profit,reason};
+}
+export function salesMarginOverview(phones){
+  const bucket=()=>({CAD:0,DZD:0});
+  const out={sold:0,calculated:0,pending:0,profit:bucket(),calculatedByCurrency:bucket(),pendingByCurrency:bucket(),pendingSales:bucket(),reasons:{},display:{CAD:null,DZD:null}};
+  for(const p of phones){
+    const m=saleMargin(p);if(!m)continue;out.sold++;
+    if(m.profit!==null){out.calculated++;out.calculatedByCurrency[m.currency]++;out.profit[m.currency]+=m.profit;}
+    else{out.pending++;out.pendingByCurrency[m.currency]++;out.reasons[m.reason]=(out.reasons[m.reason]||0)+1;if(m.sale!==null)out.pendingSales[m.saleCurrency]+=m.sale;}
+  }
+  for(const c of ['CAD','DZD'])if(out.calculatedByCurrency[c])out.display[c]=out.profit[c];
+  return out;
+}
 export function inventorySummary(phones) {
-  const costs = {CAD:0, DZD:0}, profits = {CAD:0, DZD:0}, asking = {CAD:0, DZD:0};
+  const margins=salesMarginOverview(phones);
+  const costs = {CAD:0, DZD:0}, profits = margins.profit, asking = {CAD:0, DZD:0};
   for (const p of phones) {
     const t = trade(p);
-    if (p.status === 'sold') { if(t.profit!==null) profits[t.profitCurrency] += t.profit; }
-    else { costs[t.costCurrency] += t.cost; if(t.pendingShipmentDZD)costs.DZD+=t.pendingShipmentDZD; asking[t.sell] += Number(p.listPrice || 0); }
+    if (p.status !== 'sold') { costs[t.costCurrency] += t.cost; if(t.pendingShipmentDZD)costs.DZD+=t.pendingShipmentDZD; asking[t.sell] += Number(p.listPrice || 0); }
   }
   return {
     stock: phones.filter(p => p.status === 'stock').length,
     reserved: phones.filter(p => p.status === 'reserve').length,
     sold: phones.filter(p => p.status === 'sold').length,
     all: phones.length,
-    costs, profits, asking,
+    costs, profits, asking, margins,
     costValue: costs.CAD, potentialValue: asking.CAD, realizedProfit: profits.CAD,
   };
 }
