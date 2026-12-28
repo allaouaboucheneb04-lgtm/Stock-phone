@@ -107,6 +107,35 @@ export function salesMarginOverview(phones){
   for(const c of ['CAD','DZD'])if(out.calculatedByCurrency[c])out.display[c]=out.profit[c];
   return out;
 }
+// Estimate a not-yet-remitted export using the current weighted FX.
+// This is a valuation ONLY: never create a receipt, transfer or payment.
+export function estimatedSaleMargin(p,quote){
+  const m=saleMargin(p);
+  if(m?.reason!=='remittance'||p.remittanceId||!quote||!Number.isFinite(quote.rate)||quote.rate<=0||quote.rate>10000)return null;
+  const t=trade(p),cost=t.cost+t.pendingShipmentDZD/quote.rate;
+  const estimate=m.sale/quote.rate-cost;
+  if(!Number.isFinite(estimate)||!Number.isFinite(cost)||cost<=0)return null;
+  return {profit:estimate,currency:'CAD',cost,rate:quote.rate,source:quote.source,partnerId:quote.partnerId||''};
+}
+export function estimatedSalesMarginOverview(phones,rateFor=()=>null){
+  const actual=salesMarginOverview(phones),projected={CAD:0,DZD:0},counts={CAD:0,DZD:0},rates=new Map();let estimated=0,initial=0,noRate=0;
+  for(const p of phones){
+    const m=saleMargin(p);if(!m||m.profit!==null)continue;
+    const quote=m.reason==='remittance'&&!p.remittanceId?rateFor(p):null;
+    if(m.reason==='remittance'&&!p.remittanceId&&!quote)noRate++;
+    const e=estimatedSaleMargin(p,quote);if(!e)continue;
+    estimated++;projected[e.currency]+=e.profit;counts[e.currency]++;
+    if(e.source==='partner-initial')initial++;
+    const key=e.source+':'+e.partnerId;
+    const group=rates.get(key)||{...e,count:0};group.count++;rates.set(key,group);
+  }
+  const totalDisplay={CAD:null,DZD:null},pendingDisplay={CAD:null,DZD:null};
+  for(const c of ['CAD','DZD']){
+    if(counts[c])pendingDisplay[c]=projected[c];
+    if(counts[c]||actual.calculatedByCurrency[c])totalDisplay[c]=actual.profit[c]+projected[c];
+  }
+  return {actual,estimated,initial,noRate,unavailable:actual.pending-estimated,totalDisplay,pendingDisplay,rates:[...rates.values()]};
+}
 export function inventorySummary(phones) {
   const margins=salesMarginOverview(phones);
   const costs = {CAD:0, DZD:0}, profits = margins.profit, asking = {CAD:0, DZD:0};

@@ -811,3 +811,6 @@ input[type=checkbox]{accent-color:var(--sp-accent);width:20px;height:20px;flex:n
 
 /* v75 — separate unavailable margins from a real zero. */
 .stat-card .margin-pending-note{display:block;margin-top:6px;line-height:1.45;color:var(--sp-muted);font-weight:600;overflow-wrap:anywhere}.stat-card .margin-pending-note[hidden]{display:none}
+
+/* v76 — estimated and actual margins shown separately. */
+.margin-projection{margin:10px 0 12px;padding:11px 0 13px;border-bottom:1px solid var(--sp-line)}.margin-section-title{display:block;color:var(--sp-muted);font-weight:750;font-size:12px}.margin-projection .currency-amount{color:var(--sp-accent)}

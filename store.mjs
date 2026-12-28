@@ -1,7 +1,7 @@
-import { CLIENT_BATCH_LIMIT,cents,customerProfile,validDueDate,validOrder,clientRecords,allocateInstallment,clientPhoneFields,currencyOf,fullyCollected,globalPaymentPlan,groupStepId,groupProgress,buildSchedule,orderBalance } from './customers.mjs?v=75';
-import { validatePartner, validateEntry, partnerData, assignmentPlan, normalizePartnerEmail, partnerLinkId, partnerViewerIds } from './partnerships.mjs?v=75';
+import { CLIENT_BATCH_LIMIT,cents,customerProfile,validDueDate,validOrder,clientRecords,allocateInstallment,clientPhoneFields,currencyOf,fullyCollected,globalPaymentPlan,groupStepId,groupProgress,buildSchedule,orderBalance } from './customers.mjs?v=76';
+import { validatePartner, validateEntry, partnerData, assignmentPlan, normalizePartnerEmail, partnerLinkId, partnerViewerIds } from './partnerships.mjs?v=76';
 import { t } from './language.mjs';
-import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices, planManualReceipt } from './core.mjs?v=75';
+import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices, planManualReceipt } from './core.mjs?v=76';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -658,12 +658,17 @@ export async function loadPartnerAccount(link){
 }
 
 
-// Read-only assignment names in stock, scoped to the full manager's shop.
+// Assignment names and actual FX sources, scoped to the full manager's shop.
+// Two simple indexed queries avoid reading unrelated contributions and expenses.
 export async function loadStockPartners(){
   if(access?.role!=='admin'||Object.hasOwn(access,'permissions'))return [];
-  const uid=access.uid,shop=access.shop,docs=await rows(partnerCollection(),sdk.where('type','in',['partner','assignment']));
+  const uid=access.uid,shop=access.shop,collection=partnerCollection();
+  const [docs,transfers]=await Promise.all([
+    rows(collection,sdk.where('type','in',['partner','assignment','reversal'])),
+    rows(collection,sdk.where('kind','==','transfer'))
+  ]);
   if(uid!==access.uid||shop!==access.shop)throw Error('partner-access');
-  return docs.filter(r=>r.type==='partner'||r.type==='assignment');
+  return [...docs.filter(r=>['partner','assignment','reversal'].includes(r.type)),...transfers.filter(r=>r.type==='entry'&&r.kind==='transfer')];
 }
 const clientCollection=()=>sdk.collection(db,'stores',access.shop,'customerLedger');
 export async function loadCustomerRecords({summary=false}={}){

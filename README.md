@@ -122,3 +122,6 @@ Tests : `node --test *.test.mjs tests.mjs`.
 ### v75 — marges explicites
 - Le tableau de bord distingue une marge nulle calculée d’une marge encore indisponible. Les ventes en attente de transfert, prix ou frais sont signalées et détaillées par devise de vente. Aucun taux estimé n’est inventé.
 - Les rapports et détails suivent la même classification. Les règles Firebase v74 restent inchangées.
+
+### v76 — marge projetée au taux moyen pondéré actuel
+- Sur l’accueil, les ventes et les fiches, la marge réelle reste séparée de la marge totale estimée (marge calculée + estimation des exports non confirmés). Le taux est calculé en divisant la somme des DZD réellement transférés par la somme des CAD reçus. Les transferts annulés, les apports et les doubles sources manuel/IMEI ne sont pas comptés. Chaque partenariat utilise son propre taux ; avant son premier transfert, son taux initial est identifié comme provisoire. Pour les téléphones non affectés, le taux réel global du magasin est utilisé lorsqu’il existe. Sans taux ni données autorisées, aucune estimation n’est inventée. Une estimation inclut les frais saisis et ne constitue pas un encaissement. Les règles v74 restent inchangées.

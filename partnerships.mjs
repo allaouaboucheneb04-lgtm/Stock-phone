@@ -1,4 +1,4 @@
-import {phonePayment,fullyCollected} from './customers.mjs?v=75';
+import {phonePayment,fullyCollected} from './customers.mjs?v=76';
 // Partnership accounting uses AUDITABLE cash movements, never duplicate phone sales.
 // All rates are DZD for 1 CAD (e.g. 178, not 17.8).
 const nonempty = v => typeof v==='string' && v.trim().length>0 && v.trim().length<=120;
@@ -63,6 +63,44 @@ export function partnerData(records){
   const assignments=new Map(records.filter(r=>r.type==='assignment'&&r.partnerId).map(r=>[r.phoneId,r.partnerId]));
   return {partners,entries,reversed,assignments};
 }
+// The same confirmed per-phone source used by the partnership ledger.
+function confirmedPhoneTransfer(p){
+  const cad=Number(p.receivedCAD),dzd=Number(p.salePrice);
+  return p.route==='CA_DZ'&&p.status==='sold'&&fullyCollected(p)&&p.remittanceId&&
+    positive(cad)&&positive(dzd)&&rate(dzd/cad)?{cad,dzd}:null;
+}
+// Current weighted FX, scoped to this shop. Manual and per-phone sources
+// are mutually exclusive for each partner. Reversals and capital never enter FX.
+export function exchangeRates(phones,records){
+  const {partners,entries,reversed,assignments}=partnerData(records);
+  const configurations=new Map(partners.map(p=>[p.id,p]));
+  const amounts=new Map(partners.map(p=>[p.id,{cad:0,dzd:0}]));
+  const unassigned={cad:0,dzd:0},seenEntries=new Set(),seenPhones=new Set();
+  const addTransfer=(a,b)=>{a.cad+=b.cad;a.dzd+=b.dzd;};
+  for(const e of entries){
+    if(e.kind!=='transfer'||reversed.has(e.id)||seenEntries.has(e.id))continue;
+    const partner=configurations.get(e.partnerId);
+    if(!partner||partner.transferMode!=='manual')continue;
+    try{const valid=validateEntry(e,partner);addTransfer(amounts.get(partner.id),valid);seenEntries.add(e.id);}catch{}
+  }
+  for(const p of phones){
+    if(seenPhones.has(p.id))continue;seenPhones.add(p.id);
+    const transfer=confirmedPhoneTransfer(p);if(!transfer)continue;
+    const pid=assignments.get(p.id);
+    if(!pid)addTransfer(unassigned,transfer);
+    else if(configurations.get(pid)?.transferMode==='phone')addTransfer(amounts.get(pid),transfer);
+  }
+  const actual={...unassigned},byPartner=new Map();
+  for(const partner of partners){
+    const a=amounts.get(partner.id);addTransfer(actual,a);
+    const actualRate=a.cad>0?a.dzd/a.cad:null;
+    if(rate(actualRate))byPartner.set(partner.id,{rate:actualRate,source:'partner-actual',partnerId:partner.id,cad:a.cad,dzd:a.dzd});
+    else if(rate(partner.initialRate))byPartner.set(partner.id,{rate:partner.initialRate,source:'partner-initial',partnerId:partner.id,cad:0,dzd:0});
+  }
+  const shopRate=actual.cad>0?actual.dzd/actual.cad:null;
+  const shop=rate(shopRate)?{rate:shopRate,source:'shop-actual',partnerId:'',...actual}:null;
+  return {byPartner,shop,assignments,forPhone:p=>{const id=assignments.get(p.id);return id?(byPartner.get(id)||null):shop;}};
+}
 export function summarizePartner(partner,records,phones){
   const {entries,reversed,assignments}=partnerData(records);
   const active=entries.filter(e=>e.partnerId===partner.id&&!reversed.has(e.id));
@@ -103,8 +141,9 @@ export function summarizePartner(partner,records,phones){
       if(verified)add(receivables,inCurrency(currency,sale-paid));
       else {add(unverifiedSales,inCurrency(currency,sale));review.push(p.imei||p.id);}
       if(p.route==='CA_DZ'){
-        if(fullyCollected(p)&&p.remittanceId&&positive(Number(p.receivedCAD))&&rate(sale/Number(p.receivedCAD))){
-          if(partner.transferMode==='phone'){transferredCAD+=Number(p.receivedCAD);transferredDZD+=sale;}
+        const transfer=confirmedPhoneTransfer(p);
+        if(transfer){
+          if(partner.transferMode==='phone'){transferredCAD+=transfer.cad;transferredDZD+=transfer.dzd;}
         }else unsettled++;
       }
     }else{
