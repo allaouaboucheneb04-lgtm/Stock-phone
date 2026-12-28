@@ -832,3 +832,12 @@ input[type=checkbox]{accent-color:var(--sp-accent);width:20px;height:20px;flex:n
 .invitation-status.rejected,.invitation-status.cancelled,.invitation-status.expired{background:#f6e7e7;color:#943a3a}
 .invitation-card .btn{min-height:40px;white-space:normal}
 .privacy-chip[role=button]{cursor:pointer}.privacy-chip[role=button]:focus-visible{outline:2px solid #12634e;outline-offset:2px}
+
+/* v80 partner invitation codes */
+.partner-code-settings{margin:10px 0;min-width:0}
+.partner-code-settings summary{font-weight:750;color:var(--sp-text);cursor:pointer;padding:4px 0;line-height:1.5}
+.partner-code-settings p{margin:12px 0;color:var(--sp-muted);line-height:1.5}
+.partner-code-settings input{font-size:16px;letter-spacing:1px;text-transform:uppercase}
+.partner-invite-code{background:#eaf8f1;border:1px solid #c7e9d7;border-radius:12px;padding:14px;margin:12px 0;display:grid;gap:6px;text-align:center;color:#12634e}
+.partner-invite-code strong{font-size:clamp(18px,4.6vw,26px);letter-spacing:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.partner-invite-code small{line-height:1.4}

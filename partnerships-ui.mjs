@@ -1,9 +1,9 @@
-import {partnerInvitationUrl} from './accounts.mjs?v=79';
+import {partnerInvitationUrl,displayPartnerCode,partnerInvitationStatus} from './accounts.mjs?v=80';
 import {language,locale} from './language.mjs';
-import {partnerData,summarizePartner} from './partnerships.mjs?v=79';
-import {activityReport,periodBounds,summarizeGroups,reportCsv,summaryNeedsReview} from './partnership-reports.mjs?v=79';
-import {physicalCountry} from './core.mjs?v=79';
-import {phonePayment} from './customers.mjs?v=79';
+import {partnerData,summarizePartner} from './partnerships.mjs?v=80';
+import {activityReport,periodBounds,summarizeGroups,reportCsv,summaryNeedsReview} from './partnership-reports.mjs?v=80';
+import {physicalCountry} from './core.mjs?v=80';
+import {phonePayment} from './customers.mjs?v=80';
 const tr=(fr,ar)=>language==='ar'?ar:fr;
 const el=(parent,tag,text='',className='')=>{const n=document.createElement(tag);if(className)n.className=className;if(text)n.textContent=text;parent.append(n);return n;};
 const fmt=(n,c='CAD')=>Number.isFinite(n)?new Intl.NumberFormat(locale,{style:'currency',currency:c,currencyDisplay:'code',maximumFractionDigits:2}).format(n):'—';
@@ -14,6 +14,8 @@ const stockStatuses=()=>[['all',tr('Tous','الكل')],['stock',tr('En stock','�
 const stockCountries=()=>[['all',tr('Tous','الكل')],['CA',tr('Canada','كندا')],['DZ',tr('Algérie','الجزائر')],['transit',tr('En transit','قيد الشحن')],['unknown',tr('À préciser','غير محدد')]];
 const countryLabel=p=>stockCountries().find(x=>x[0]===physicalCountry(p))?.[1]||tr('À préciser','غير محدد');
 const errors={
+ 'partner-code-required':()=>tr('Crée un code d’invitation au lieu d’autoriser directement le compte.','أنشئ رمز دعوة بدلاً من السماح بالحساب مباشرة.'),
+ 'partner-invite-unavailable':()=>tr('Cette invitation n’est plus disponible. Actualise la page.','هذه الدعوة لم تعد متاحة. حدّث الصفحة.'),
  'partner-email-invalid':()=>tr('Adresse Google invalide. Vérifie le courriel.','عنوان Google غير صالح. تحقق من البريد الإلكتروني.'),
  'partner-link-limit':()=>tr('Limite de partenariats pour ce compte atteinte.','تم بلوغ الحد الأقصى للشراكات لهذا الحساب.'),
  'partner-invalid':()=>tr('Vérifie le nom, le taux et le pourcentage.','تحقق من الاسم والسعر والنسبة.'),
@@ -208,7 +210,7 @@ export function createPartnershipPage(host,{load,save,storeName='',shopId=''}){
    const tools=el(host,'div','','partnership-actions');
    button(tools,tr('Actualiser','تحديث'),refresh);
    button(tools,tr('Exporter le registre JSON','تصدير سجل JSON'),()=>{
-     const blob=new Blob([JSON.stringify({schemaVersion:1,shop:storeName,exportedAt:new Date().toISOString(),records},null,2)],{type:'application/json'});
+     const blob=new Blob([JSON.stringify({schemaVersion:1,shop:storeName,exportedAt:new Date().toISOString(),records:records.map(({partnerInviteCode,...r})=>r)},null,2)],{type:'application/json'});
      const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download='stock-phone-partenariats-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
    });
    const total=card(host,tr('Vue globale du magasin','نظرة عامة على المتجر'));
@@ -237,34 +239,36 @@ export function createPartnershipPage(host,{load,save,storeName='',shopId=''}){
    const select=choose(selection,tr('Partenaire / magasin','الشريك / المتجر'),partners.map(p=>[p.id,p.name+' · '+p.storeName]),selected);
    select.onchange=()=>{selected=select.value;checked.clear();message='';render();};
    const partner=partners.find(p=>p.id===selected),s=summaries.find(x=>x.partner.id===selected);
-   const account=card(host,tr('Accès Google du partenaire','دخول الشريك عبر Google'));
-   const linked=partner.partnerEmail||'';
-   el(account,'p',linked?tr('Accès autorisé · ','الوصول مصرح به · ')+linked:tr('Aucun compte Google autorisé pour ce partenariat.','لا يوجد حساب Google مصرح له بهذه الشراكة.'),linked?'partnership-linked':'partnership-hint');
-   el(account,'p',tr('Le partenaire se connecte avec cette adresse Google et consulte uniquement ce partenariat. La même adresse peut être autorisée dans plusieurs magasins.','يسجل الشريك الدخول بهذا العنوان ويطلع فقط على هذه الشراكة. يمكن اعتماد نفس العنوان في عدة متاجر.'),'partnership-hint');
-   const inviteForm=el(account,'form','','partnership-form');
-   const email=field(inviteForm,tr('Adresse du compte Google','عنوان حساب Google'),'email',linked);
-   email.maxLength=254;email.autocomplete='email';email.dir='ltr';
-   submit(inviteForm,linked?tr('Modifier le compte autorisé','تغيير الحساب المصرح به'):tr('Autoriser le compte et préparer l’invitation','السماح بالحساب وإعداد الدعوة'),()=>{
-     const next=email.value.trim().toLowerCase();
-     if(next===linked)return;
-     if(!confirm(linked?tr('Remplacer l’adresse ? L’ancien compte perdra son accès à ce partenariat.','هل تريد تغيير العنوان؟ سيفقد الحساب القديم الوصول إلى هذه الشراكة.'):tr('Autoriser cette adresse Google à lire les données de ce partenariat ?','السماح لهذا العنوان بقراءة بيانات هذه الشراكة؟')))return;
-     return act('link',{partnerId:selected,email:next,before:linked});
-   });
-   if(linked){
-     const inviteActions=el(account,'div','','partnership-actions');
+   const account=card(host,tr('Invitation Google du partenaire','دعوة الشريك عبر Google'));
+   const linked=partner.partnerEmail||'',code=partner.partnerInviteCode||'',pendingEmail=partner.partnerInviteEmail||'',inviteState=partnerInvitationStatus(partner);
+   const labels={active:tr('Accès actif','وصول نشط'),pending:tr('En attente d’acceptation','بانتظار القبول'),expired:tr('Invitation expirée','انتهت صلاحية الدعوة'),cancelled:tr('Invitation annulée / accès retiré','ألغيت الدعوة / الوصول'),none:tr('Aucun accès autorisé','لا يوجد وصول مصرح به')};
+   el(account,'p',labels[inviteState]+((linked||pendingEmail)?' · '+(linked||pendingEmail):''),linked?'partnership-linked':'partnership-hint');
+   el(account,'p',tr('Crée un code, partage-le au partenaire. Il se connecte avec son compte Google puis saisit le code dans Réglages. Aucune donnée du partenariat n’est accessible avant son acceptation.','أنشئ رمزًا وشاركه مع الشريك. يسجل الدخول باستخدام Google ثم يدخل الرمز في الإعدادات. لا يمكن الاطلاع على بيانات الشراكة قبل القبول.'),'partnership-hint');
+   if(inviteState==='pending'){
+     const codeBox=el(account,'div','','partner-invite-code');el(codeBox,'small',tr('Code d’invitation (usage unique)','رمز الدعوة (استخدام واحد)'));
+     const visible=el(codeBox,'strong',displayPartnerCode(code));visible.dir='ltr';
+     el(codeBox,'small',tr('Expire le ','تنتهي في ')+when(partner.partnerInviteExpires));
+     const actions=el(account,'div','','partnership-actions');
      const generic=new URL(location.href);generic.search='';generic.hash='';
      const url=shopId?partnerInvitationUrl(shopId,partner.id,location.href):generic.href;
-     const invitationText=tr('Ton accès Stock Phone est autorisé pour ','تم السماح لك بدخول Stock Phone لشراكة ')+partner.storeName+'. '+tr('Ouvre ce lien et choisis Se connecter avec Google, avec ton compte ','افتح هذا الرابط وسجل الدخول بحساب Google ')+linked+' : '+url;
-     if(navigator.share)button(inviteActions,tr('Partager l’invitation','مشاركة الدعوة'),async()=>{try{await navigator.share({title:'Stock Phone',text:invitationText});}catch(e){if(e.name!=='AbortError')throw e;}});
-     const mail=el(inviteActions,'a',tr('Préparer le courriel d’invitation','إعداد رسالة الدعوة'),'btn btn-outline');
-     mail.href='mailto:'+encodeURIComponent(linked)+'?subject='+encodeURIComponent('Stock Phone – '+tr('Invitation partenaire','دعوة شريك'))+'&body='+encodeURIComponent(invitationText);
-     button(inviteActions,tr('Copier l’invitation','نسخ الدعوة'),async()=>{
-       try{await navigator.clipboard.writeText(invitationText);status.textContent=tr('Invitation copiée. Envoie-la au partenaire.','تم نسخ الدعوة. أرسلها للشريك.');}catch{prompt(tr('Copie cette invitation :','انسخ هذه الدعوة:'),invitationText);}
-     });
-     button(inviteActions,tr('Retirer l’accès','إلغاء الوصول'),()=>{
-       if(confirm(tr('Retirer cet accès Google ? Les données financières seront conservées.','إلغاء وصول Google؟ ستبقى البيانات المالية محفوظة.')))void act('link',{partnerId:selected,email:'',before:linked});
-     });
-     el(account,'small',tr('L’autorisation est enregistrée dans Firebase. L’envoi du courriel reste à faire.','تم تسجيل التصريح في Firebase. يجب إرسال الدعوة.'),'partnership-hint');
+     const instruction=tr('Invitation Stock Phone pour ','دعوة Stock Phone لـ ')+partner.storeName+' · '+tr('Code : ','الرمز: ')+displayPartnerCode(code)+' · '+tr('Connecte-toi avec Google (','سجل الدخول باستخدام Google (')+pendingEmail+tr('), puis Réglages → Accepter une invitation : ',') ثم الإعدادات ← قبول الدعوة: ')+url;
+     button(actions,tr('Copier le code','نسخ الرمز'),async()=>{try{await navigator.clipboard.writeText(displayPartnerCode(code));status.textContent=tr('Code copié.','تم نسخ الرمز.');}catch{prompt(tr('Copie ce code :','انسخ هذا الرمز:'),displayPartnerCode(code));}});
+     if(navigator.share)button(actions,tr('Partager l’invitation','مشاركة الدعوة'),async()=>{try{await navigator.share({title:'Stock Phone',text:instruction});}catch(e){if(e.name!=='AbortError')throw e;}});
+     const mail=el(actions,'a',tr('Préparer le courriel d’invitation','إعداد رسالة الدعوة'),'btn btn-outline');mail.href='mailto:'+encodeURIComponent(pendingEmail)+'?subject='+encodeURIComponent('Stock Phone – Invitation partenaire')+'&body='+encodeURIComponent(instruction);
+     button(actions,tr('Copier l’invitation','نسخ الدعوة'),async()=>{try{await navigator.clipboard.writeText(instruction);status.textContent=tr('Invitation copiée.','تم نسخ الدعوة.');}catch{prompt(tr('Copie cette invitation :','انسخ هذه الدعوة:'),instruction);}});
+   }
+   const inviteForm=el(account,'form','','partnership-form');
+   const email=field(inviteForm,tr('Adresse du compte Google','عنوان حساب Google'),'email',linked||pendingEmail);
+   email.maxLength=254;email.autocomplete='email';email.dir='ltr';
+   submit(inviteForm,inviteState==='pending'?tr('Générer un nouveau code','إنشاء رمز جديد'):linked?tr('Exiger une nouvelle acceptation','طلب قبول جديد'):tr('Créer un code d’invitation','إنشاء رمز دعوة'),()=>{
+     const next=email.value.trim().toLowerCase();
+     const promptText=linked?tr('L’accès en cours sera retiré, puis le partenaire devra accepter le nouveau code. Continuer ?','سيتم إلغاء الوصول الحالي حتى يقبل الشريك الرمز الجديد. متابعة؟'):inviteState==='pending'?tr('L’ancien code sera annulé. Créer le nouveau ?','سيتم إلغاء الرمز القديم. إنشاء رمز جديد؟'):tr('Créer une invitation pour cette adresse Google ?','إنشاء دعوة لحساب Google هذا؟');
+     if(!confirm(promptText))return;
+     return act('partner-invite',{partnerId:selected,email:next,before:linked,beforeCode:code});
+   });
+   if(inviteState==='pending'||inviteState==='expired')button(account,tr('Annuler l’invitation','إلغاء الدعوة'),()=>{if(confirm(tr('Annuler ce code ?','إلغاء هذا الرمز؟')))void act('partner-invite-cancel',{partnerId:selected,before:linked,beforeCode:code});});
+   if(linked){
+     button(account,tr('Retirer l’accès','إلغاء الوصول'),()=>{if(confirm(tr('Retirer cet accès Google ? Les données financières seront conservées.','إلغاء وصول Google؟ ستبقى البيانات المالية محفوظة.')))void act('link',{partnerId:selected,email:'',before:linked,beforeCode:code});});
    }
    const overview=card(host,partner.name+' · '+partner.storeName);
    const grid=metrics(overview);
@@ -493,7 +497,7 @@ export function mountPartnerAccount(parent,{list,load,initialLinks=[],target=''}
   const reload=button(panel,tr('Actualiser mes partenariats','تحديث شراكاتي'),refresh);
   function display(){
     body.replaceChildren();
-    if(target&&!items.some(i=>i.id===target))el(body,'p',tr('Ce compte Google n’est pas autorisé pour le partenariat de ce lien. Change de compte ou contacte le magasin.','هذا الحساب غير مصرح له بالشراكة الموجودة في الرابط. غيّر الحساب أو اتصل بالمتجر.'),'partnership-warning');
+    if(target&&!items.some(i=>i.id===target))el(body,'p',tr('Ce partenariat n’est pas encore accessible. Accepte le code dans Réglages avec le compte Google invité.','لا يمكن الوصول إلى الشراكة بعد. اقبل الرمز في الإعدادات بحساب Google المدعو.'),'partnership-warning');
     if(!items.length){el(body,'p',tr('Aucun partenariat accessible. Vérifie le compte Google avec le magasin.','لا توجد شراكات متاحة. تحقق من حساب Google مع المتجر.'));return;}
     const complete=items.filter(i=>!i.error);
     if(complete.length===items.length){

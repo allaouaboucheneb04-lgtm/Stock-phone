@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
+import {createPartnerCode,normalizePartnerCode,displayPartnerCode,validPartnerCode,partnerInvitationStatus} from './accounts.mjs?v=80';
 import {normalizePartnerEmail,partnerLinkId,partnerViewerIds,partnerData,validatePartner,validateEntry,assignmentPlan} from './partnerships.mjs';
 const store=readFileSync(new URL('./store.mjs',import.meta.url),'utf8');
 const ui=readFileSync(new URL('./partnerships-ui.mjs',import.meta.url),'utf8');
@@ -33,7 +34,8 @@ function harness(){
   doc:(...parts)=>full(...(parts[0]==='db'?parts.slice(1):parts)),
   collection:(...parts)=>full(...(parts[0]==='db'?parts.slice(1):parts)),
   where:(key,op,val)=>({key,op,val}),
-  getDocFromServer:async path=>{reads.push(path);return snap(path);}
+  getDocFromServer:async path=>{reads.push(path);return snap(path);},
+  runTransaction:async (_db,apply)=>{let result;await change(null,null,async tx=>{result=await apply(tx)});return result;}
  };
  async function rows(path,...constraints){
   queries.push({path,constraints});
@@ -49,29 +51,69 @@ function harness(){
   docs.clear();for(const [key,value] of draft)docs.set(key,value);
  }
  const source=store.slice(store.indexOf('const partnerCollection=')).replace(/export async function/g,'async function');
- const context=vm.createContext({access,db:'db',sdk,rows,change,partnerData,normalizePartnerEmail,partnerLinkId,partnerViewerIds,validatePartner,validateEntry,assignmentPlan,
+ const context=vm.createContext({access,db:'db',sdk,rows,change,partnerData,normalizePartnerEmail,partnerLinkId,partnerViewerIds,validatePartner,validateEntry,assignmentPlan,createPartnerCode,normalizePartnerCode,validPartnerCode,
   listData:async()=>({phones:[]}),version:{dataset:'initial',revision:0},meta:()=>inventory(shop),getVersion:s=>s.exists()?s.data():{dataset:'initial',revision:0},same:(a,b)=>a.revision===b.revision&&a.dataset===b.dataset,
   value:async path=>(await sdk.getDocFromServer(path)).data(),conflict:()=>Error('conflict')});
- vm.runInContext(source+'\nthis.api={savePartnership,listPartnerLinks,loadPartnerAccount};',context);
+ vm.runInContext(source+'\nthis.api={savePartnership,listPartnerLinks,loadPartnerAccount,acceptPartnerInvitation};',context);
  add(finance(p1),config(p1));add(finance(p2),config(p2));add(finance(p3),config(p3));
  return {docs,writes,queries,reads,access,add,finance,viewer,link,inventory,api:context.api};
 }
-test('linking two partnerships to the same Google account and revoking one is atomic',async()=>{
+test('both partnerships require code acceptance and one Google identity can accept multiple',async()=>{
  const h=harness();
- const save=(p,addr,before='')=>h.api.savePartnership('link',{partnerId:p,email:addr,before});
- await save(p1,email);await save(p2,email);
+ const admin=()=>Object.assign(h.access,{uid:'admin',role:'admin',email:'admin@gmail.com',googleVerified:true});
+ const recipient=(addr)=>{Object.assign(h.access,{email:addr,uid:addr,googleVerified:true});delete h.access.role;};
+ const issue=async(p,addr,before='',beforeCode='')=>{admin();return h.api.savePartnership('partner-invite',{partnerId:p,email:addr,before,beforeCode});};
+ const cancel=async(p,before='',beforeCode='')=>{admin();return h.api.savePartnership('link',{partnerId:p,email:'',before,beforeCode});};
+ await assert.rejects(h.api.savePartnership('link',{partnerId:p1,email,before:''}),/partner-code-required/);
+ const one=await issue(p1,email),two=await issue(p2,email);
+ assert.ok(validPartnerCode(one.code));assert.notEqual(one.code,two.code);
+ assert.equal(h.docs.get(h.finance(p1)).partnerEmail,'');assert.equal(h.docs.get(h.finance(p1)).partnerInviteStatus,'pending');
+ assert.equal(h.docs.has(h.link(email,shop,p1)),false);assert.equal(h.docs.has(h.viewer(shop,email)),false);
+ recipient(email2);await assert.rejects(h.api.acceptPartnerInvitation(one.code),/partner-code-invalid/);
+ recipient(email);h.access.googleVerified=false;await assert.rejects(h.api.acceptPartnerInvitation(one.code),/partner-google-required/);
+ recipient(email);assert.equal((await h.api.listPartnerLinks()).length,0);
+ await h.api.acceptPartnerInvitation(displayPartnerCode(one.code).toLowerCase());
+ await h.api.acceptPartnerInvitation(two.code);await h.api.acceptPartnerInvitation(two.code);
  assert.deepEqual(h.docs.get(h.viewer(shop,email)).partnerIds,[p1,p2]);
  assert.equal(h.docs.get(h.link(email,shop,p1)).partnerId,p1);
- await save(p1,email2,email);
+ assert.equal(h.docs.get('partnerInvitations/'+one.code).status,'accepted');
+ assert.equal(h.docs.get(h.finance(p1)).partnerInviteStatus,'accepted');
+ const replace=await issue(p1,email2,email,one.code);
  assert.equal(h.docs.has(h.link(email,shop,p1)),false);
  assert.deepEqual(h.docs.get(h.viewer(shop,email)).partnerIds,[p2]);
+ recipient(email);await assert.rejects(h.api.acceptPartnerInvitation(one.code),/partner-invite-unavailable/);
+ recipient(email2);await h.api.acceptPartnerInvitation(replace.code);
  assert.equal(h.docs.get(h.finance(p1)).partnerEmail,email2);
- await assert.rejects(()=>save(p1,'',email),/conflict/);
- await save(p1,'',email2);
+ await assert.rejects(()=>cancel(p1,email,replace.code),/conflict/);
+ await cancel(p1,email2,replace.code);
  assert.equal(h.docs.has(h.viewer(shop,email2)),false);
  assert.equal(h.docs.get(h.finance(p1)).partnerEmail,'');
  assert.equal(h.docs.get(h.finance(p2)).partnerEmail,email);
  assert.ok(h.docs.has(h.finance(p1)),'revocation preserves financial config');
+});
+test('new code cancels the old pending code; expiry and cancellation prevent acceptance',async()=>{
+ const h=harness(),admin=()=>Object.assign(h.access,{uid:'admin',role:'admin',email:'admin@gmail.com',googleVerified:true});
+ const issue=async(beforeCode='')=>{admin();return h.api.savePartnership('partner-invite',{partnerId:p1,email,before:'',beforeCode});};
+ const a=await issue(),b=await issue(a.code);
+ assert.equal(h.docs.get('partnerInvitations/'+a.code).status,'cancelled');
+ assert.ok(!h.docs.has(h.link(email,shop,p1)));
+ h.access.email=email;h.access.uid='recipient';delete h.access.role;
+ await assert.rejects(h.api.acceptPartnerInvitation(a.code),/partner-invite-unavailable/);
+ const i=h.docs.get('partnerInvitations/'+b.code);h.docs.set('partnerInvitations/'+b.code,{...i,expires:1});
+ await assert.rejects(h.api.acceptPartnerInvitation(b.code),/partner-invite-unavailable/);
+ h.docs.set('partnerInvitations/'+b.code,i);
+ admin();await h.api.savePartnership('partner-invite-cancel',{partnerId:p1,before:'',beforeCode:b.code});
+ assert.equal(h.docs.get('partnerInvitations/'+b.code).status,'cancelled');
+ assert.equal(h.docs.get(h.finance(p1)).partnerInviteStatus,'cancelled');
+ h.access.email=email;h.access.uid='recipient';delete h.access.role;
+ await assert.rejects(h.api.acceptPartnerInvitation(b.code),/partner-invite-unavailable/);
+ assert.equal((await h.api.listPartnerLinks()).length,0);
+});
+test('legacy active links remain active without code; revocation is still possible',async()=>{
+ const h=harness();h.add(h.finance(p1),config(p1,email));h.add(h.viewer(shop,email),{partnerIds:[p1]});h.add(h.link(email,shop,p1),{shop,partnerId:p1});
+ assert.equal(partnerInvitationStatus(h.docs.get(h.finance(p1))),'active');
+ await h.api.savePartnership('link',{partnerId:p1,email:'',before:email,beforeCode:''});
+ assert.equal(h.docs.get(h.finance(p1)).partnerEmail,'');assert.equal(h.docs.has(h.link(email,shop,p1)),false);
 });
 test('invitee discovers two shops, reads only explicitly assigned phones and own financial rows',async()=>{
  const h=harness();
@@ -109,6 +151,12 @@ test('rules and UI implement server-enforced Google-only and read-only behavior 
  assert.doesNotMatch(rules,/allow (?:read|list): if .*partnerPhoneReader/);
  assert.match(rules,/allow update: if manager\(shop\) && linkChange\(\)/);
  assert.match(rules,/!existsAfter\(oldLink\)/);
+ assert.match(rules,/match \/partnerInvitations\/\{code\}/);
+ assert.match(rules,/allow list: if false/);
+ assert.match(rules,/acceptedPartnerCode\(code,shop,id,email\)/);
+ assert.match(rules,/d\.partnerIds\.toSet\(\)==previous\.toSet\(\)\.union/);
+ assert.match(portal,/partnerInviteSettings\(document\.querySelector\('#view-settings/);
+ assert.match(portal,/acceptPartnerInvitation\(normalizePartnerCode/);
  assert.match(store,/token\.signInProvider==='google.com'&&token\.claims\.email_verified===true/);
  assert.match(portal,/mountPartnerAccount\(panel/);
  assert.match(ui,/mailto:/);

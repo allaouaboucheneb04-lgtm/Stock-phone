@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {isDocumentId,validCountry,normalizeEmail,memberInvitationUrl,partnerInvitationUrl,partnerTarget,invitationState,invitationMatchesApplication,invitationRecipient} from './accounts.mjs?v=79';
+import {isDocumentId,validCountry,normalizeEmail,memberInvitationUrl,partnerInvitationUrl,partnerTarget,invitationState,invitationMatchesApplication,invitationRecipient} from './accounts.mjs?v=80';
 const shop='S'.repeat(20),other='T'.repeat(20),pid='P'.repeat(20),adminUid='admin',guestUid='guest',guestEmail='guest@example.com';
 const source=readFileSync(new URL('./store.mjs',import.meta.url),'utf8');
 function fixture(){

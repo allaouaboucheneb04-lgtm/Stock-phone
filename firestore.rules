@@ -32,6 +32,62 @@ service cloud.firestore {
     let a=get(/databases/$(database)/documents/stores/$(shop)/partnershipFinance/$(key)).data;
     return a.type=='assignment' && a.phoneId==id && linkedPartner(shop,a.partnerId);
   }
+  // Partner invitations are exact, one-use codes. The recipient cannot enumerate codes.
+  function partnerCode(code){return code is string && code.matches('^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{12}$');}
+  function partnerConfigPath(shop,p){return /databases/$(database)/documents/stores/$(shop)/partnershipFinance/$(p);}
+  function invitePath(code){return /databases/$(database)/documents/partnerInvitations/$(code);}
+  function acceptedPartnerCode(code,shop,p,email){
+    let i=get(invitePath(code)).data;
+    let a=getAfter(invitePath(code)).data;
+    return partnerCode(code) && googleEmail(email) && i.shop==shop && i.partnerId==p && i.email==email &&
+      i.status=='pending' && i.expires>request.time.toMillis() && a.status=='accepted' && a.acceptedBy==uid();
+  }
+  function pendingPartnerConfig(c,code,email,expiry){
+    return c.type=='partner' && c.get('partnerEmail','')=='' && c.partnerInviteCode==code &&
+      c.partnerInviteEmail==email && c.partnerInviteExpires==expiry && c.partnerInviteStatus=='pending';
+  }
+  function activePartnerConfig(c,code,email){
+    return c.type=='partner' && c.partnerEmail==email && c.partnerInviteCode==code &&
+      c.partnerInviteStatus=='accepted' && c.linkedBy==uid();
+  }
+  match /partnerInvitations/{code}{
+    function d(){return request.resource.data;}
+    function creates(){
+      let i=d();
+      return partnerCode(code) && i.keys().hasOnly(['shop','partnerId','email','status','expires','createdAt','createdBy']) &&
+        i.shop.matches('^[A-Za-z0-9]{20}$') && i.partnerId.matches('^[A-Za-z0-9]{20}$') &&
+        manager(i.shop) && partnerAddress(i.email) && i.status=='pending' && i.createdBy==uid() &&
+        i.createdAt is string && i.expires is int && i.expires>request.time.toMillis() &&
+        i.expires<=request.time.toMillis()+691200000 &&
+        pendingPartnerConfig(getAfter(partnerConfigPath(i.shop,i.partnerId)).data,code,i.email,i.expires);
+    }
+    function accepts(){
+      let i=resource.data;
+      let key=i.shop+'_'+i.partnerId;
+      let config=partnerConfigPath(i.shop,i.partnerId);
+      let link=/databases/$(database)/documents/partnerAccounts/$(i.email)/links/$(key);
+      let viewer=/databases/$(database)/documents/stores/$(i.shop)/partnerViewers/$(i.email);
+      return googleEmail(i.email) && i.status=='pending' && i.expires>request.time.toMillis() &&
+        d().diff(i).affectedKeys().hasOnly(['status','acceptedBy','acceptedAt']) &&
+        d().status=='accepted' && d().acceptedBy==uid() && d().acceptedAt is string &&
+        pendingPartnerConfig(get(config).data,code,i.email,i.expires) &&
+        activePartnerConfig(getAfter(config).data,code,i.email) &&
+        getAfter(link).data.shop==i.shop && getAfter(link).data.partnerId==i.partnerId &&
+        i.partnerId in getAfter(viewer).data.partnerIds;
+    }
+    function cancels(){
+      let i=resource.data;
+      let c=getAfter(partnerConfigPath(i.shop,i.partnerId)).data;
+      return manager(i.shop) && i.status=='pending' && d().status=='cancelled' &&
+        d().diff(i).affectedKeys().hasOnly(['status']) &&
+        (c.partnerInviteCode!=code || c.partnerInviteStatus=='cancelled');
+    }
+    allow get: if googleEmail(resource.data.email) || manager(resource.data.shop);
+    allow list: if false;
+    allow create: if creates();
+    allow update: if accepts() || cancels();
+    allow delete: if false;
+  }
   // This index lets the invited account discover each authorized shop/partnership.
   match /partnerAccounts/{email}/links/{key}{
     function validLink(){
@@ -41,8 +97,15 @@ service cloud.firestore {
         key==d.shop+'_'+d.partnerId && manager(d.shop) &&
         getAfter(/databases/$(database)/documents/stores/$(d.shop)/partnershipFinance/$(d.partnerId)).data.partnerEmail==email;
     }
+    function acceptingLink(){
+      let d=request.resource.data;
+      let c=getAfter(partnerConfigPath(d.shop,d.partnerId)).data;
+      return d.keys().hasOnly(['shop','partnerId']) && key==d.shop+'_'+d.partnerId &&
+        activePartnerConfig(c,c.partnerInviteCode,email) &&
+        acceptedPartnerCode(c.partnerInviteCode,d.shop,d.partnerId,email);
+    }
     allow get,list: if googleEmail(email);
-    allow create,update: if validLink();
+    allow create,update: if validLink() || acceptingLink();
     allow delete: if manager(resource.data.shop);
   }
   function reviews(a){return (a.role=='admin' && superUser()) || manager(a.shop);}
@@ -157,11 +220,22 @@ service cloud.firestore {
     allow list,create: if superUser();
     // A shop-level index grants access to its inventory revision only, not to all phones.
     match /partnerViewers/{email}{
+      function acceptedViewer(){
+        let d=request.resource.data;
+        let code=d.acceptedCode;
+        let i=get(invitePath(code)).data;
+        let previous=resource==null?[]:resource.data.partnerIds;
+        return d.keys().hasOnly(['partnerIds','acceptedCode']) && d.partnerIds is list &&
+          d.partnerIds.size()>0 && d.partnerIds.size()<=1000 && d.partnerIds.size()==d.partnerIds.toSet().size() &&
+          d.partnerIds.toSet()==previous.toSet().union([i.partnerId].toSet()) &&
+          activePartnerConfig(getAfter(partnerConfigPath(shop,i.partnerId)).data,code,email) &&
+          acceptedPartnerCode(code,shop,i.partnerId,email);
+      }
       allow get: if manager(shop) || googleEmail(email);
-      allow create,update: if manager(shop) && partnerAddress(email) &&
+      allow create,update: if (manager(shop) && partnerAddress(email) &&
         request.resource.data.keys().hasOnly(['partnerIds']) &&
         request.resource.data.partnerIds is list &&
-        request.resource.data.partnerIds.size()>0 && request.resource.data.partnerIds.size()<=1000;
+        request.resource.data.partnerIds.size()>0 && request.resource.data.partnerIds.size()<=1000) || acceptedViewer();
       allow delete: if manager(shop);
     }
     // Client identities, orders and installment receipts are private to full managers.
@@ -301,24 +375,50 @@ service cloud.firestore {
         let path=/databases/$(database)/documents/stores/$(shop)/partnershipFinance/$(e);
         return f().type=='reversal' && base(['partnerId','entryId','note']) && str(e) && id=='rev-'+e && str(f().note) && exists(path) && get(path).data.type=='entry' && get(path).data.partnerId==f().partnerId;
       }
-      function linkChange(){
+      function oldLinkRemoved(){
         let oldEmail=resource.data.get('partnerEmail','');
-        let email=f().partnerEmail;
-        let key=shop+'_'+id;
-        let newKey=email==''?'_none':email;
         let oldKey=oldEmail==''?'_none':oldEmail;
-        let newLink=/databases/$(database)/documents/partnerAccounts/$(newKey)/links/$(key);
+        let key=shop+'_'+id;
         let oldLink=/databases/$(database)/documents/partnerAccounts/$(oldKey)/links/$(key);
-        let viewer=/databases/$(database)/documents/stores/$(shop)/partnerViewers/$(newKey);
-        return resource.data.type=='partner' && f().diff(resource.data).affectedKeys().hasOnly(['partnerEmail','linkedAt','linkedBy']) &&
-          email is string && email!=oldEmail && f().linkedBy==uid() && f().linkedAt is string &&
-          (email=='' || (partnerAddress(email) && getAfter(newLink).data.shop==shop && getAfter(newLink).data.partnerId==id && id in getAfter(viewer).data.partnerIds)) &&
-          (oldEmail=='' || !existsAfter(oldLink));
+        return oldEmail=='' || !existsAfter(oldLink);
+      }
+      function oldInviteCancelled(){
+        let oldCode=resource.data.get('partnerInviteCode','');
+        return resource.data.get('partnerInviteStatus','')!='pending' ||
+          (partnerCode(oldCode) && getAfter(invitePath(oldCode)).data.status=='cancelled');
+      }
+      function linkChange(){
+        // Managers may revoke an existing access or cancel a pending invite, never grant it directly.
+        return resource.data.type=='partner' && f().partnerEmail=='' &&
+          f().diff(resource.data).affectedKeys().hasOnly(['partnerEmail','linkedAt','linkedBy','partnerInviteStatus']) &&
+          f().linkedBy==uid() && f().linkedAt is string &&
+          (resource.data.get('partnerEmail','')!='' || resource.data.get('partnerInviteStatus','')=='pending') &&
+          (resource.data.get('partnerInviteCode','')=='' || f().partnerInviteStatus=='cancelled') &&
+          oldLinkRemoved() && oldInviteCancelled();
+      }
+      function issuesCode(){
+        let code=f().partnerInviteCode;
+        let i=getAfter(invitePath(code)).data;
+        return resource.data.type=='partner' && f().diff(resource.data).affectedKeys().hasOnly(['partnerEmail','linkedAt','linkedBy','partnerInviteCode','partnerInviteEmail','partnerInviteExpires','partnerInviteStatus']) &&
+          partnerCode(code) && code!=resource.data.get('partnerInviteCode','') &&
+          pendingPartnerConfig(f(),code,i.email,i.expires) && i.shop==shop && i.partnerId==id &&
+          i.status=='pending' && i.createdBy==uid() && f().linkedBy==uid() && f().linkedAt is string &&
+          oldLinkRemoved() && oldInviteCancelled();
+      }
+      function acceptsCode(){
+        let code=resource.data.partnerInviteCode;
+        let email=resource.data.partnerInviteEmail;
+        return pendingPartnerConfig(resource.data,code,email,resource.data.partnerInviteExpires) &&
+          f().diff(resource.data).affectedKeys().hasOnly(['partnerEmail','linkedAt','linkedBy','partnerInviteStatus']) &&
+          f().linkedAt is string && activePartnerConfig(f(),code,email) &&
+          acceptedPartnerCode(code,shop,id,email);
       }
       allow read: if manager(shop) || superUser();
       allow get: if resource.data.type=='partner' && googleEmail(resource.data.get('partnerEmail',''));
       allow read: if resource.data.type in ['entry','reversal','assignment'] && linkedPartner(shop,resource.data.partnerId);
       allow update: if manager(shop) && linkChange();
+      allow update: if manager(shop) && issuesCode();
+      allow update: if acceptsCode();
       allow create: if manager(shop) && (f().type=='partner' && config() || f().type=='entry' && entry() || f().type=='assignment' && assigned() && f().previous=='' || f().type=='assignmentAudit' && assignmentAudit() || f().type=='reversal' && reversal());
       allow update: if manager(shop) && resource.data.type=='assignment' && assigned() && f().phoneId==resource.data.phoneId && f().previous==resource.data.partnerId;
       allow delete: if false;

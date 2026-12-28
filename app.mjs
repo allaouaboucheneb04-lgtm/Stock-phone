@@ -1,14 +1,14 @@
-import {partnerTarget} from './accounts.mjs?v=79';
-import { exchangeRates, partnerData, partnerStockValuation, mayAssignPhone } from './partnerships.mjs?v=79';
-import { mountCustomers } from './customers-ui.mjs?v=79';
-import { clientRecords,phonePayment,fullyCollected,matchesPayment } from './customers.mjs?v=79';
-import { createPartnershipPage } from './partnerships-ui.mjs?v=79';
+import {partnerTarget} from './accounts.mjs?v=80';
+import { exchangeRates, partnerData, partnerStockValuation, mayAssignPhone } from './partnerships.mjs?v=80';
+import { mountCustomers } from './customers-ui.mjs?v=80';
+import { clientRecords,phonePayment,fullyCollected,matchesPayment } from './customers.mjs?v=80';
+import { createPartnershipPage } from './partnerships-ui.mjs?v=80';
 import { readCode128Image, boxScanPlan } from './box-code128.mjs?v=69';
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, saleMargin, salesMarginOverview, estimatedSaleMargin, estimatedSalesMarginOverview, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails, BULK_PRICE_LIMIT, bulkPriceEligible, bulkPriceCurrency, bulkPriceSnapshot, bulkPriceAmount, planBulkPrices, manualReceiptSnapshot, stockOverview, stockModel, filterStock } from './core.mjs?v=79';
-import { openPortal } from './portal.mjs?v=79';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, dismissInvitation, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, commitManualReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, loadPartnerships, savePartnership, loadStockPartners, loadCustomerRecords, commitCustomerAction, commitCustomerOrders, commitGlobalPayment, completeStoreBackup, loadStockDisplay, login, logout as endSession, shared } from './store.mjs?v=79';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, saleMargin, salesMarginOverview, estimatedSaleMargin, estimatedSalesMarginOverview, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails, BULK_PRICE_LIMIT, bulkPriceEligible, bulkPriceCurrency, bulkPriceSnapshot, bulkPriceAmount, planBulkPrices, manualReceiptSnapshot, stockOverview, stockModel, filterStock } from './core.mjs?v=80';
+import { openPortal } from './portal.mjs?v=80';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, dismissInvitation, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, commitManualReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, loadPartnerships, savePartnership, loadStockPartners, loadCustomerRecords, commitCustomerAction, commitCustomerOrders, commitGlobalPayment, completeStoreBackup, loadStockDisplay, login, logout as endSession, shared } from './store.mjs?v=80';
 import { lookupDeviceByImei } from './tac.mjs?v=69';
 
 const $ = selector => document.querySelector(selector);
@@ -2963,7 +2963,7 @@ function loginScreen(){
   function setMode(next,clear=true){
     mode=next;const creating=mode==='register';
     $('#login-title').textContent=target?tr('Invitation partenaire','دعوة شريك'):invited?tr('Accepter mon invitation','قبول الدعوة'):creating?tr('Créer un compte','إنشاء حساب'):tr('Bienvenue','مرحبًا');
-    $('#login-description').textContent=target?tr('Connecte-toi avec le compte Google autorisé par le magasin.','سجل الدخول بحساب Google الذي وافق عليه المتجر.'):creating?tr('Inscrivez-vous puis confirmez votre adresse courriel.','أنشئ حسابًا ثم أكد بريدك الإلكتروني.'):tr('Connectez-vous pour gérer votre magasin.','سجل الدخول لإدارة متجرك.');
+    $('#login-description').textContent=target?tr('Connecte-toi avec le compte Google invité. Tu pourras saisir ton code dans Réglages.','سجل الدخول بحساب Google الذي وافق عليه المتجر.'):creating?tr('Inscrivez-vous puis confirmez votre adresse courriel.','أنشئ حسابًا ثم أكد بريدك الإلكتروني.'):tr('Connectez-vous pour gérer votre magasin.','سجل الدخول لإدارة متجرك.');
     $('#login-invitation').hidden=!invited&&!target;$('#login-dismiss-invite').hidden=!invited;$('#login-dismiss-invite').textContent=tr('Continuer sans cette invitation','المتابعة بدون هذه الدعوة');
     submit.textContent=creating?tr('Créer mon compte','إنشاء حسابي'):tr('Se connecter','تسجيل الدخول');
     $('#login-switch-label').textContent=creating?tr('Déjà un compte ?','لديك حساب بالفعل؟'):tr('Pas encore de compte ?','ليس لديك حساب؟');

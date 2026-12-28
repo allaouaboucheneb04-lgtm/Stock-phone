@@ -28,3 +28,19 @@ export function invitationRecipient(i,email,uid,now=Date.now()){
   if(i.uid===uid&&['submitted','accepted'].includes(i.status))return i.status;
   return invitationState(i,now)==='pending'?'pending':'unavailable';
 }
+
+// A 12-character random code contains 60 bits of entropy. The code is never listed
+// to the recipient before they enter it, and is usable only with their verified email.
+const codeAlphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const validPartnerCode=code=>typeof code==='string'&&/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{12}$/.test(code);
+export const normalizePartnerCode=value=>String(value??'').trim().toUpperCase().replace(/[\s-]+/g,'');
+export const displayPartnerCode=code=>validPartnerCode(code)?code.match(/.{4}/g).join('-'):'';
+export function createPartnerCode(random=globalThis.crypto){
+  const bytes=random.getRandomValues(new Uint8Array(12));
+  return Array.from(bytes,b=>codeAlphabet[b&31]).join('');
+}
+export function partnerInvitationStatus(partner,now=Date.now()){
+  if(partner.partnerEmail)return 'active';
+  if(partner.partnerInviteStatus==='pending')return Number(partner.partnerInviteExpires)>now?'pending':'expired';
+  return partner.partnerInviteStatus==='cancelled'?'cancelled':'none';
+}

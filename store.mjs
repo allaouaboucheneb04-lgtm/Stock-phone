@@ -1,8 +1,8 @@
-import {isDocumentId,normalizeEmail,validCountry,memberInvitationUrl,invitationState,invitationMatchesApplication,invitationRecipient} from './accounts.mjs?v=79';
-import { CLIENT_BATCH_LIMIT,cents,customerProfile,validDueDate,validOrder,clientRecords,allocateInstallment,clientPhoneFields,currencyOf,fullyCollected,globalPaymentPlan,groupStepId,groupProgress,buildSchedule,orderBalance } from './customers.mjs?v=79';
-import { validatePartner, validateEntry, partnerData, assignmentPlan, normalizePartnerEmail, partnerLinkId, partnerViewerIds } from './partnerships.mjs?v=79';
+import {isDocumentId,normalizeEmail,validCountry,memberInvitationUrl,invitationState,invitationMatchesApplication,invitationRecipient,createPartnerCode,validPartnerCode,normalizePartnerCode} from './accounts.mjs?v=80';
+import { CLIENT_BATCH_LIMIT,cents,customerProfile,validDueDate,validOrder,clientRecords,allocateInstallment,clientPhoneFields,currencyOf,fullyCollected,globalPaymentPlan,groupStepId,groupProgress,buildSchedule,orderBalance } from './customers.mjs?v=80';
+import { validatePartner, validateEntry, partnerData, assignmentPlan, normalizePartnerEmail, partnerLinkId, partnerViewerIds } from './partnerships.mjs?v=80';
 import { t } from './language.mjs';
-import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices, planManualReceipt } from './core.mjs?v=79';
+import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices, planManualReceipt } from './core.mjs?v=80';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -86,7 +86,7 @@ export function watchAccess(){
       sdk.onSnapshot(sdk.collection(db,'partnerAccounts',email,'links'),snap=>{
         if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
         const current=snap.docs.map(d=>d.id).sort().join('|');
-        if(before!==null&&before!==current)refresh();
+        if(before!==null&&before!==current&&!partnerAcceptanceInFlight)refresh();
         before=current;
       },()=>{/* Older rules deny the optional index; existing role access still works. */});
     }catch{}
@@ -603,33 +603,43 @@ export async function savePartnership(action,data){
   }
   const partner=current.partners.find(p=>p.id===data.partnerId);
   if(!partner)throw Error('partner-invalid');
-  if(action==='link'){
-    const email=data.email===''?'':normalizePartnerEmail(data.email);
-    const previous=partner.partnerEmail||'';
-    if(email===previous)return;
-    // Compare the original email selected in the UI to prevent overwriting a concurrent invitation.
-    if((data.before||'')!==previous)throw conflict();
+  if(['partner-invite','partner-invite-cancel','link'].includes(action)){
+    // New access requires a one-time code. The legacy link action is revoke-only.
+    const issuing=action==='partner-invite',cancelling=action==='partner-invite-cancel';
+    if(action==='link'&&data.email!=='')throw Error('partner-code-required');
+    const previous=partner.partnerEmail||'',previousCode=partner.partnerInviteCode||'',previousStatus=partner.partnerInviteStatus||'';
+    if((data.before||'')!==previous||(data.beforeCode||'')!==previousCode)throw conflict();
+    if(cancelling&&previousStatus!=='pending')throw Error('partner-invite-unavailable');
+    if(action==='link'&&!previous)return;
+    const email=issuing?normalizePartnerEmail(data.email):'';
+    const code=issuing?createPartnerCode():'',expires=issuing?Date.now()+7*86400000:0;
     const key=partnerLinkId(shop,partner.id);
     const link=e=>sdk.doc(db,'partnerAccounts',e,'links',key);
     const viewer=e=>sdk.doc(db,'stores',shop,'partnerViewers',e);
+    const invitation=c=>sdk.doc(db,'partnerInvitations',c);
     await change(expected,expected.dataset,async tx=>{
       const latest=(await tx.get(record(partner.id))).data();
-      if(latest?.type!=='partner'||(latest.partnerEmail||'')!==previous)throw conflict();
+      if(latest?.type!=='partner'||(latest.partnerEmail||'')!==previous||(latest.partnerInviteCode||'')!==previousCode||(latest.partnerInviteStatus||'')!==previousStatus)throw conflict();
       const oldView=previous?(await tx.get(viewer(previous))).data():null;
-      const newView=email?(await tx.get(viewer(email))).data():null;
+      const oldInvite=previousStatus==='pending'&&validPartnerCode(previousCode)?(await tx.get(invitation(previousCode))).data():null;
+      if(previousStatus==='pending'&&(!oldInvite||oldInvite.status!=='pending'||oldInvite.shop!==shop||oldInvite.partnerId!==partner.id))throw conflict();
       if(previous){
         const ids=partnerViewerIds(oldView?.partnerIds,partner.id,false);
         tx.delete(link(previous));
         if(ids.length)tx.set(viewer(previous),{partnerIds:ids});else tx.delete(viewer(previous));
       }
-      if(email){
-        const ids=partnerViewerIds(newView?.partnerIds,partner.id,true);
-        tx.set(viewer(email),{partnerIds:ids});
-        tx.set(link(email),{shop,partnerId:partner.id});
+      if(oldInvite)tx.update(invitation(previousCode),{status:'cancelled'});
+      if(issuing){
+        tx.set(invitation(code),{shop,partnerId:partner.id,email,status:'pending',expires,createdAt:stamp.at,createdBy:actor});
+        tx.update(record(partner.id),{partnerEmail:'',partnerInviteCode:code,partnerInviteEmail:email,partnerInviteExpires:expires,partnerInviteStatus:'pending',linkedAt:stamp.at,linkedBy:actor});
+      }else{
+        // Preserve the ledger and the invitation audit. Removing access never deletes the partner.
+        const update={partnerEmail:'',linkedAt:stamp.at,linkedBy:actor};
+        if(previousCode)update.partnerInviteStatus='cancelled';
+        tx.update(record(partner.id),update);
       }
-      tx.update(record(partner.id),{partnerEmail:email,linkedAt:stamp.at,linkedBy:actor});
     });
-    return;
+    return issuing?{code,expires}:undefined;
   }
   if(action==='entry'){
     const clean=validateEntry(data,partner);
@@ -648,6 +658,42 @@ export async function savePartnership(action,data){
     return;
   }
   throw Error('partner-invalid');
+}
+
+// Acceptance is scoped to the authenticated recipient. No ledger or stock reads/writes are needed.
+let partnerAcceptanceInFlight=false;
+export async function acceptPartnerInvitation(input){
+  if(!access?.googleVerified||!access.email)throw Error('partner-google-required');
+  const code=normalizePartnerCode(input);if(!validPartnerCode(code))throw Error('partner-code-invalid');
+  const email=normalizePartnerEmail(access.email),actor=access.uid;
+  const invite=sdk.doc(db,'partnerInvitations',code);
+  if(partnerAcceptanceInFlight)throw Error('partner-invite-busy');
+  partnerAcceptanceInFlight=true;
+  try{
+    return await sdk.runTransaction(db,async tx=>{
+      const i=(await tx.get(invite)).data();
+      if(!i||i.email!==email)throw Error('partner-code-invalid');
+      const key=partnerLinkId(i.shop,i.partnerId);
+      const link=sdk.doc(db,'partnerAccounts',email,'links',key);
+      if(i.status==='accepted'&&i.acceptedBy===actor){
+        const current=(await tx.get(link)).data();
+        if(current?.shop===i.shop&&current.partnerId===i.partnerId)return {shop:i.shop,partnerId:i.partnerId};
+        throw Error('partner-invite-unavailable');
+      }
+      if(i.status!=='pending'||!Number.isFinite(i.expires)||i.expires<=Date.now())throw Error('partner-invite-unavailable');
+      const viewer=sdk.doc(db,'stores',i.shop,'partnerViewers',email);
+      const p=sdk.doc(db,'stores',i.shop,'partnershipFinance',i.partnerId);
+      const existing=(await tx.get(viewer)).data();
+      if(access?.uid!==actor||!access.googleVerified||normalizePartnerEmail(access.email)!==email)throw Error('partner-access');
+      const ids=partnerViewerIds(existing?.partnerIds,i.partnerId,true);
+      const now=new Date().toISOString();
+      tx.update(invite,{status:'accepted',acceptedBy:actor,acceptedAt:now});
+      tx.update(p,{partnerEmail:email,partnerInviteStatus:'accepted',linkedBy:actor,linkedAt:now});
+      tx.set(link,{shop:i.shop,partnerId:i.partnerId});
+      tx.set(viewer,{partnerIds:ids,acceptedCode:code});
+      return {shop:i.shop,partnerId:i.partnerId};
+    });
+  }catch(e){if(e.code==='permission-denied')throw Error('partner-code-invalid');throw e;}finally{partnerAcceptanceInFlight=false;}
 }
 
 // Super-administrator report: read-only, across existing Firebase stores.

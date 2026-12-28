@@ -1,9 +1,9 @@
-import {memberInvitationUrl,partnerInvitationUrl,partnerTarget,invitationState} from './accounts.mjs?v=79';
-import { mountGlobalPartnershipReport, mountPartnerAccount } from './partnerships-ui.mjs?v=79';
+import {memberInvitationUrl,partnerInvitationUrl,partnerTarget,invitationState,partnerInvitationStatus,displayPartnerCode,normalizePartnerCode} from './accounts.mjs?v=80';
+import { mountGlobalPartnershipReport, mountPartnerAccount } from './partnerships-ui.mjs?v=80';
 import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,loadGlobalPartnerships,listPartnerLinks,loadPartnerAccount,logout,listStores,loadStockPartners} from './store.mjs?v=79';
-import {money,canAccess} from './core.mjs?v=79';
+import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,loadGlobalPartnerships,listPartnerLinks,loadPartnerAccount,logout,listStores,loadStockPartners,acceptPartnerInvitation} from './store.mjs?v=80';
+import {money,canAccess} from './core.mjs?v=80';
 
 const bilingual=(fr,ar)=>language==='ar'?ar:fr;
 function element(tag,text,parent) {
@@ -59,6 +59,31 @@ function form(parent,submit,build){
   const action=build(f);
   const b=element('button',submit,f);b.className='btn btn-dark';b.type='submit';
   f.onsubmit=async e=>{e.preventDefault();b.disabled=true;try{await action();}catch(err){message(parent,err.message);}finally{b.disabled=false;}};
+}
+// The same settings form is available to every authenticated account, including
+// a partner with no store membership and an existing administrator or employee.
+function partnerInviteSettings(parent,{expanded=false}={}){
+  const card=element('details','',parent);card.className='panel settings-panel partner-code-settings';card.open=expanded;
+  element('summary',bilingual('Réglages · Accepter une invitation partenaire','الإعدادات · قبول دعوة شريك'),card);
+  element('p',bilingual('Entre le code que le responsable du magasin t’a transmis. Le code ne fonctionne qu’avec le compte Google invité.','أدخل الرمز الذي أرسله مسؤول المتجر. الرمز يعمل فقط مع حساب Google المدعو.'),card);
+  if(!access.googleVerified){
+    element('p',bilingual('Pour accepter, reconnecte-toi avec Google.','للقبول، سجّل الدخول باستخدام Google.'),card);return;
+  }
+  element('p',access.email,card);
+  form(card,bilingual('Accepter l’invitation','قبول الدعوة'),f=>{
+    const code=field(f,bilingual('Code d’invitation (12 caractères)','رمز الدعوة (12 حرفًا)'));
+    code.placeholder='XXXX-XXXX-XXXX';code.maxLength=20;code.autocomplete='off';code.autocapitalize='characters';code.spellcheck=false;code.dir='ltr';
+    return async()=>{
+      try{
+        const result=await acceptPartnerInvitation(normalizePartnerCode(code.value));
+        message(card,bilingual('Invitation acceptée. Ouverture de ton espace partenaire…','تم قبول الدعوة. جارٍ فتح مساحة الشريك…'));
+        location.href=partnerInvitationUrl(result.shop,result.partnerId,location.href);
+      }catch(e){
+        const errors={'partner-code-invalid':bilingual('Code invalide, expiré ou associé à un autre compte Google. Vérifie le code et ton adresse.','رمز غير صالح أو منتهي أو مرتبط بحساب Google آخر. تحقق من الرمز والعنوان.'),'partner-invite-unavailable':bilingual('Invitation expirée, annulée ou déjà utilisée sans accès actif. Demande un nouveau code.','الدعوة منتهية أو ملغاة أو مستعملة دون وصول فعال. اطلب رمزًا جديدًا.'),'partner-google-required':bilingual('Connecte-toi avec Google.','سجل الدخول باستخدام Google.')};
+        throw Error(errors[e.message]||e.message);
+      }
+    };
+  });
 }
 function shareLink(panel,title,url){
   const output=field(panel,title);
@@ -317,11 +342,16 @@ async function team(panel){
       for(const p of records.filter(x=>x.type==='partner')){
         const row=element('article','',pl);row.className='approval-card invitation-card';
         element('strong',p.name+' · '+p.storeName,row);
-        element('p',p.partnerEmail?bilingual('Accès autorisé : ','الوصول مصرح به: ')+p.partnerEmail:bilingual('Aucun compte Google autorisé','لم يتم ترخيص حساب Google'),row);
-        if(p.partnerEmail){
-          const url=partnerInvitationUrl(access.shop,p.id,location.href);
-          button(row,bilingual('Copier le lien partenaire','نسخ رابط الشريك'),async()=>{try{await navigator.clipboard.writeText(url);message(row,t('Lien copié.'));}catch{prompt(bilingual('Copie le lien :','انسخ الرابط:'),url);}});
-          if(navigator.share)button(row,t('Partager'),async()=>{try{await navigator.share({title:'Stock Phone',url});}catch(e){if(e.name!=='AbortError')throw e;}});
+        const state=partnerInvitationStatus(p);
+        const labels={active:bilingual('Accès actif','وصول نشط'),pending:bilingual('En attente d’acceptation','بانتظار القبول'),expired:bilingual('Invitation expirée','دعوة منتهية'),cancelled:bilingual('Accès retiré / invitation annulée','وصول ملغى / دعوة ملغاة'),none:bilingual('Aucun compte autorisé','لا يوجد حساب مصرح به')};
+        element('p',labels[state]+((p.partnerEmail||p.partnerInviteEmail)?' · '+(p.partnerEmail||p.partnerInviteEmail):''),row);
+        if(state==='pending'){
+          const visible=displayPartnerCode(p.partnerInviteCode);const url=partnerInvitationUrl(access.shop,p.id,location.href);
+          element('strong',visible,row).dir='ltr';
+          const instruction=bilingual('Code d’invitation Stock Phone : ','رمز دعوة Stock Phone: ')+visible+' · '+bilingual('Google → Réglages → Accepter une invitation : ','Google ← الإعدادات ← قبول الدعوة: ')+url;
+          button(row,bilingual('Copier le code','نسخ الرمز'),async()=>{try{await navigator.clipboard.writeText(visible);message(row,t('Lien copié.'));}catch{prompt(bilingual('Copie le code :','انسخ الرمز:'),visible);}});
+          button(row,bilingual('Copier l’invitation','نسخ الدعوة'),async()=>{try{await navigator.clipboard.writeText(instruction);message(row,bilingual('Invitation copiée.','تم نسخ الدعوة.'));}catch{prompt(bilingual('Copie l’invitation :','انسخ الدعوة:'),instruction);}});
+          if(navigator.share)button(row,t('Partager'),async()=>{try{await navigator.share({title:'Stock Phone',text:instruction});}catch(e){if(e.name!=='AbortError')throw e;}});
         }
       }
       if(!records.some(x=>x.type==='partner'))element('p',bilingual('Aucun partenaire créé.','لم يتم إنشاء شركاء.'),pl);
@@ -387,6 +417,8 @@ export async function openPortal(scan){
 
   }
   try{
+    if(admin)partnerInviteSettings(document.querySelector('#view-settings .settings-grid'),{expanded:true});
+    else partnerInviteSettings(panel,{expanded:!!target||!partnerLinks.length});
     if(target){
       if(!access.googleVerified)element('p',bilingual('Déconnecte-toi et choisis le compte Google autorisé pour ce partenariat.','سجل الخروج واختر حساب Google المصرح به لهذه الشراكة.'),panel);
       const direct=mountPartnerAccount(panel,{initialLinks:partnerLinks,list:listPartnerLinks,load:loadPartnerAccount,target});
@@ -408,7 +440,7 @@ export async function openPortal(scan){
         try{const {application}=await callShop('myApplication',{});if(application?.status==='pending')await applicationForm(panel);}catch(e){message(panel,e.message);}
       }
     }else if(!access.role && !access.superAdmin){
-      if(access.googleVerified)button(panel,bilingual('Vérifier mon invitation partenaire','التحقق من دعوة الشريك'),()=>location.reload());
+      if(access.googleVerified)element('p',bilingual('Pour rejoindre un partenariat, utilise le code dans Réglages ci-dessus.','للانضمام إلى شراكة، استخدم الرمز في الإعدادات أعلاه.'),panel);
       await applicationForm(panel);
     }
   }catch(e){message(panel,e.message);}
