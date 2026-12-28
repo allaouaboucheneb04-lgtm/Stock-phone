@@ -799,3 +799,12 @@ input[type=checkbox]{accent-color:var(--sp-accent);width:20px;height:20px;flex:n
 .stock-partner-label{font-weight:700;color:#12634e}
 .stock-client-name{flex-basis:100%}
 @media(max-width:360px){.client-panel .partnership-metrics{grid-template-columns:1fr}.client-panel{padding:12px}}
+
+/* v74 — customer corrections, clear schedules and recoverable payments */
+.client-edit{border:1px solid #d6e5df;border-radius:10px;background:#fff;padding:10px;min-width:0}
+.client-edit[open]{display:grid;gap:10px}
+.client-edit>summary{min-height:40px;display:list-item;padding:9px 2px;cursor:pointer;font-weight:700;color:#12634e}
+.client-edit .form-field{margin:8px 0}
+.client-edit .btn{margin-top:6px;width:100%}
+.client-edit p{font-size:13px;line-height:1.5;margin:4px 0}
+.stock-payment-label.confirmed{background:#d9f3e6;color:#12634e}

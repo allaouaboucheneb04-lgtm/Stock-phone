@@ -107,7 +107,7 @@ export function stockOverview(scoped, transitOnly=false){
     const [,buy,sell]=routes[p.route||'CA_CA'];
     for(const [key,cur,field,missing] of [['buy',buy,'purchasePrice','missingBuy'],['sell',sell,'listPrice','missingSell']]){
       const currencies=result[key+'Currencies'];if(!currencies.includes(cur))currencies.push(cur);
-      const value=Number(p[field]);if(Number.isFinite(value)&&value>0)result[key][cur]+=value;else result[missing]++;
+      const value=Number(key==='sell'&&p.status==='reserve'&&p.customerOrderId&&Number.isSafeInteger(p.customerTotalCents)?p.customerTotalCents/100:p[field]);if(Number.isFinite(value)&&value>0)result[key][cur]+=value;else result[missing]++;
     }
   }
   return result;
@@ -262,7 +262,7 @@ export function bulkTransitPlan(phones,selection,lotId,target,actorCountry,now,n
 }
 
 export function cashReversal(original,country,at,note,actorUid,actorEmail){
-  if(!original||original.type!=='cash'||original.cashCountry!==country||!['in','out'].includes(original.cashDirection)||!Number.isFinite(original.cashAmount)||original.cashAmount<=0||original.reversesCashId||!String(note||'').trim())throw Error('invalid-cash-reversal');
+  if(!original||original.source==='customer'||original.type!=='cash'||original.cashCountry!==country||!['in','out'].includes(original.cashDirection)||!Number.isFinite(original.cashAmount)||original.cashAmount<=0||original.reversesCashId||!String(note||'').trim())throw Error('invalid-cash-reversal');
   return {id:'cash-reverse-'+original.id,type:'cash',at,cashCountry:country,cashDay:cashDay(at,country),cashDirection:original.cashDirection==='in'?'out':'in',cashAmount:original.cashAmount,summary:String(note).trim(),reversesCashId:original.id,originalCashSummary:original.summary||'',actorUid,actorEmail,brand:'',model:'',imei:''};
 }
 export function reverseTransfer(phone,stage,now){

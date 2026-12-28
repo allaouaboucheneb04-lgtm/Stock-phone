@@ -1,6 +1,7 @@
 // Read-only reporting. Financial balances remain in partnerships.mjs;
 // a period report describes currently recorded activity, not a historical balance sheet.
-import {normalizePartnerEmail,partnerData,summarizePartner,validateEntry} from './partnerships.mjs?v=73';
+import {phonePayment,fullyCollected} from './customers.mjs?v=74';
+import {normalizePartnerEmail,partnerData,summarizePartner,validateEntry} from './partnerships.mjs?v=74';
 
 const money = n => Math.round((n+Math.sign(n)*Number.EPSILON)*100)/100;
 const positive = n => typeof n==='number' && Number.isFinite(n) && n>0 && n<=1e10 && Math.abs(n*100-Math.round(n*100))<0.001;
@@ -47,7 +48,7 @@ export function activityReport(partner,records,phones,bounds={}){
   const {entries,reversed,assignments}=partnerData(records);
   const found=new Set(phones.map(p=>p.id));
   const missing=[...assignments].filter(([id,owner])=>owner===partner.id&&!found.has(id)).length;
-  const result={range,rows:[],missing,sales:blankCash(),capital:{partner:blankCash(),store:blankCash()},expenses:blankCash(),transfer:blankCash(),saleCount:0,transferRate:null,undated:0,invalid:0};
+  const result={range,rows:[],missing,sales:blankCash(),collectedToDate:blankCash(),receivables:blankCash(),unverifiedSales:blankCash(),capital:{partner:blankCash(),store:blankCash()},expenses:blankCash(),transfer:blankCash(),saleCount:0,transferRate:null,undated:0,invalid:0};
   const unique=new Set();
   const scopedEntries=entries.filter(e=>e.partnerId===partner.id);
   const scopedById=new Map(scopedEntries.map(e=>[e.id,e]));
@@ -59,7 +60,7 @@ export function activityReport(partner,records,phones,bounds={}){
     if(!inRange(row.day,range))return;
     result.rows.push(row);
     if(row.state!=='active')return;
-    if(row.kind==='sale'){nativeAdd(result.sales,row);result.saleCount++;}
+    if(row.kind==='sale'){nativeAdd(result.sales,row);result.saleCount++;const currency=row.CAD!==null?'CAD':'DZD';if(row.known){result.collectedToDate[currency]+=row.paid;result.receivables[currency]+=row.due;}else result.unverifiedSales[currency]+=row[currency];}
     else if(row.kind==='capital')nativeAdd(result.capital[row.side],row);
     else if(row.kind==='expense')nativeAdd(result.expenses,row);
     else if(row.kind==='transfer')nativeAdd(result.transfer,row);
@@ -85,15 +86,16 @@ export function activityReport(partner,records,phones,bounds={}){
     const currency=['CA_DZ','DZ_DZ'].includes(p.route)?'DZD':'CAD';
     const reference=text(p.imei);
     const description=[p.brand,p.model,p.capacity||p.storage].filter(x=>typeof x==='string'&&x).join(' ');
-    add({key:'sale:'+p.id,kind:'sale',at:p.soldAt,state:'active',side:'',...amountFields(currency,sale),rate:null,reference,note:description});
+    const payment=phonePayment(p);
+    add({known:!!payment.known&&!payment.invalid&&payment.total===sale,paid:payment.paid,due:payment.due,key:'sale:'+p.id,kind:'sale',at:p.soldAt,state:'active',side:'',...amountFields(currency,sale),rate:null,reference,note:description});
     // Manual and per-phone remittances must never be combined for a partnership.
-    if(partner.transferMode==='phone'&&p.route==='CA_DZ'&&p.remittanceId){
+    if(partner.transferMode==='phone'&&p.route==='CA_DZ'&&p.remittanceId&&fullyCollected(p)){
       const cad=Number(p.receivedCAD),rate=sale/cad;
       if(!positive(cad)||!Number.isFinite(rate)||rate<=0||rate>10000){result.invalid++;continue;}
       add({key:'transfer:'+p.id,kind:'transfer',at:p.remittanceAt,state:'active',side:'',CAD:cad,DZD:sale,rate,reference,note:description});
     }
   }
-  for(const group of [result.sales,result.capital.partner,result.capital.store,result.expenses,result.transfer])for(const c of ['CAD','DZD'])group[c]=money(group[c]);
+  for(const group of [result.sales,result.collectedToDate,result.receivables,result.unverifiedSales,result.capital.partner,result.capital.store,result.expenses,result.transfer])for(const c of ['CAD','DZD'])group[c]=money(group[c]);
   if(result.transfer.CAD>0)result.transferRate=result.transfer.DZD/result.transfer.CAD;
   result.rows.sort((a,b)=>b.day.localeCompare(a.day)||text(b.at).localeCompare(text(a.at))||a.key.localeCompare(b.key));
   return result;
@@ -126,7 +128,7 @@ export function summarizeGroups(stores){
       initial:sumObject('initial','partner'),contributions:sumObject('capital','partner'),
       profit:sum('partnerProfit'),current:sum('partnerCurrent'),stockCAD:sum('stockCAD'),
       sold:sum('sold'),stockCount:sum('stockCount'),sales:{CAD:sumObject('sales','CAD'),DZD:sumObject('sales','DZD')},
-      transfer:{CAD:sum('transferredCAD'),DZD:sum('transferredDZD')},review:all.some(summaryNeedsReview)});
+      collected:{CAD:sumObject('collected','CAD'),DZD:sumObject('collected','DZD')},receivables:{CAD:sumObject('receivables','CAD'),DZD:sumObject('receivables','DZD')},unverifiedSales:{CAD:sumObject('unverifiedSales','CAD'),DZD:sumObject('unverifiedSales','DZD')},transfer:{CAD:sum('transferredCAD'),DZD:sum('transferredDZD')},review:all.some(summaryNeedsReview)});
   }
   return result.sort((a,b)=>a.name.localeCompare(b.name)||a.key.localeCompare(b.key));
 }

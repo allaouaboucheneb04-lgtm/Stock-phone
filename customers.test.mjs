@@ -37,7 +37,7 @@ test('reservation deposits separate from debts; delivery retains deposit; refund
  const sold=clientPhoneFields({...a,status:'delivered'},reserved,'2026-12-28');assert.equal(sold.status,'sold');assert.equal(sold.salePrice,90000);assert.equal(sold.soldAt,'2026-12-28');assert.equal(phonePayment(sold).status,'partial');assert.equal(fullyCollected(sold),false);
  const refund=allocateInstallment([a],500000,{refund:true});assert.equal(refund[0].cents,-500000);assert.throws(()=>allocateInstallment([a],3000001,{refund:true}),/overpayment/);
  const clean=clientPhoneFields({...a,status:'cancelled',paidCents:0},sold,'2026-12-29');assert.equal(clean.status,'stock');assert.equal(clean.customerOrderId,undefined);
- assert.equal(phonePayment({...p,status:'sold'}).status,'legacy');assert.equal(fullyCollected({...p,status:'sold'}),true);
+ assert.equal(phonePayment({...p,status:'sold'}).status,'legacy');assert.equal(fullyCollected({...p,status:'sold'}),false);
 });
 test('partner cash excludes outstanding installments and reserved deposits are liabilities',()=>{
  const partner={id:'partner',type:'partner',name:'X',storeName:'Magasin',initialRate:180,partnerShare:50,transferMode:'manual'};
@@ -59,5 +59,5 @@ test('stock search includes partner and customer name; private rules and cache w
  assert.match(rules,/!get\(device\(\)\).data.get\('customerLocked',false\)/);
  assert.match(store,/await change\(expected,expected.dataset,async tx=>\{/);assert.match(store,/tx.set\(ref\('order-'\+p.id\),order\)/);
  assert.match(app,/stock-partner-filter/);assert.match(app,/stock-payment-filter/);
- assert.match(sw,/customers-ui.mjs\?v=73/);assert.match(sw,/customers.mjs\?v=73/);
+ assert.match(sw,/customers-ui.mjs\?v=74/);assert.match(sw,/customers.mjs\?v=74/);
 });

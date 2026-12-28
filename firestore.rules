@@ -118,12 +118,16 @@ service cloud.firestore {
       function phonePath(){let dataset=getAfter(inventory()).data.dataset;let phone=d().phoneId;return /databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(dataset)/phones/$(phone);}
       function money(v){return v is int && v>=0 && v<=1000000000000;}
       function stateValid(){
-        return d().type=='order' && d().keys().hasOnly(['type','orderId','phoneId','customerId','currency','status','totalCents','paidCents','dueDate','lastPaymentId','at','updatedAt','actorUid']) &&
+        return d().type=='order' && d().keys().hasOnly(['type','orderId','phoneId','customerId','currency','status','totalCents','paidCents','dueDate','lastPaymentId','at','updatedAt','actorUid','legacyCustomer','schedule','scheduleBasePaidCents','lastPriceChangeId']) &&
           str(d().orderId,80) && str(d().phoneId,120) && str(d().customerId,120) && id==orderId() &&
           d().currency in ['CAD','DZD'] && d().status in ['reserved','delivered','cancelled'] &&
           money(d().totalCents) && d().totalCents>0 && money(d().paidCents) && d().paidCents<=d().totalCents &&
           d().dueDate is string && (d().dueDate=='' || d().dueDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) &&
           d().lastPaymentId is string && d().updatedAt is string && stamp() &&
+          d().get('legacyCustomer','') is string && d().get('legacyCustomer','').size()<=120 &&
+          d().get('schedule',[]) is list && d().get('schedule',[]).size()<=60 &&
+          money(d().get('scheduleBasePaidCents',0)) && d().get('scheduleBasePaidCents',0)<=d().totalCents &&
+          d().get('lastPriceChangeId','') is string &&
           get(customerPath()).data.type=='customer';
       }
       function projection(){
@@ -143,22 +147,47 @@ service cloud.firestore {
           getAfter(path).data.phoneId==d().phoneId && getAfter(path).data.currency==d().currency && getAfter(path).data.cents==delta;
       }
       function startOrder(){return existsAfter(/databases/$(database)/documents/stores/$(shop)/customerLedger/lock) && stateValid() && d().status in ['reserved','delivered'] && projection() && paymentDelta(0,'');}
+      function priceDelta(old){
+        let key=d().get('lastPriceChangeId','');
+        let keyPath=key==''?'_none':key;
+        let path=/databases/$(database)/documents/stores/$(shop)/customerLedger/$(keyPath);
+        return d().totalCents==old.totalCents ? key==old.get('lastPriceChangeId','') :
+          str(key,100) && key!=old.get('lastPriceChangeId','') && !exists(path) &&
+          getAfter(path).data.type=='priceAudit' && getAfter(path).data.orderId==old.orderId &&
+          getAfter(path).data.before==old.totalCents && getAfter(path).data.after==d().totalCents &&
+          d().paidCents==old.paidCents && d().status==old.status &&
+          getAfter(phonePath()).data.get('remittanceId',null) in [null,''] &&
+          getAfter(phonePath()).data.get('remittanceBatchId',null) in [null,''];
+      }
+      function archiveExists(old){let key='archive-'+old.orderId;return existsAfter(/databases/$(database)/documents/stores/$(shop)/customerLedger/$(key));}
       function changeOrder(){
         let old=resource.data;
         return stateValid() && projection() && old.type=='order' &&
-          (old.status=='cancelled' && old.paidCents==0 && d().orderId!=old.orderId && startOrder() ||
+          (old.status=='cancelled' && old.paidCents==0 && d().orderId!=old.orderId && archiveExists(old) && startOrder() ||
            old.status!='cancelled' && d().orderId==old.orderId && d().phoneId==old.phoneId &&
-           d().customerId==old.customerId && d().currency==old.currency && d().totalCents==old.totalCents && d().at==old.at &&
+           d().customerId==old.customerId && d().currency==old.currency && d().at==old.at && priceDelta(old) &&
            (d().status==old.status || old.status=='reserved' && d().status=='delivered' || d().status=='cancelled' && d().paidCents==0) &&
            paymentDelta(old.paidCents,old.lastPaymentId));
       }
+      function receiptCash(){
+        let dataset=getAfter(inventory()).data.dataset;
+        let eventId='cash-client-'+id;
+        let cash=/databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(dataset)/events/$(eventId);
+        return d().method!='cash' ? d().get('cashIntegrated',false)==false :
+          d().get('historical',false)==true ? d().get('cashIntegrated',false)==false :
+          d().get('cashIntegrated',false)==true && getAfter(cash).data.source=='customer' &&
+          getAfter(cash).data.receiptId==id && getAfter(cash).data.cashAmount*100>=absAmount()-0.001 &&
+          getAfter(cash).data.cashAmount*100<=absAmount()+0.001;
+      }
+      function absAmount(){return d().cents>0?d().cents:-d().cents;}
+      function validStop(){let key='batch-'+d().requestId;let b=get(/databases/$(database)/documents/stores/$(shop)/customerLedger/$(key)).data;return b.type=='batch' && b.customerId==d().customerId;}
       function validReceipt(){
         let order=getAfter(orderPath()).data;
-        return d().keys().hasOnly(['type','orderId','phoneId','customerId','currency','cents','method','reason','batchId','at','actorUid']) &&
+        return d().keys().hasOnly(['type','orderId','phoneId','customerId','currency','cents','method','reason','batchId','at','actorUid','cashIntegrated','historical','groupId']) &&
           stamp() && str(d().batchId,80) && id=='pay-'+d().batchId+'-'+d().phoneId && d().cents is int &&
           d().cents!=0 && d().cents>=-1000000000000 && d().cents<=1000000000000 &&
           d().method in ['cash','card','transfer','other'] && d().reason is string && d().reason.size()<=120 && (d().cents>0 || d().reason.size()>0) &&
-          order.type=='order' && order.orderId==d().orderId && order.phoneId==d().phoneId && order.customerId==d().customerId && order.currency==d().currency && order.lastPaymentId==id;
+          receiptCash() && order.type=='order' && order.orderId==d().orderId && order.phoneId==d().phoneId && order.customerId==d().customerId && order.currency==d().currency && order.lastPaymentId==id;
       }
       allow read: if manager(shop);
       allow create: if manager(shop) && (
@@ -166,8 +195,25 @@ service cloud.firestore {
         d().type=='order' && startOrder() ||
         d().type=='payment' && validReceipt() ||
         d().type=='lock' && id=='lock' && d().keys().hasOnly(['type','at','actorUid']) && stamp() ||
+        d().type=='batch' && d().keys().hasOnly(['type','requestId','customerId','currency','amountCents','method','reason','plan','at','actorUid']) && stamp() &&
+          str(d().requestId,64) && id=='batch-'+d().requestId && str(d().customerId,120) && get(customerPath()).data.type=='customer' &&
+          d().currency in ['CAD','DZD'] && d().amountCents is int && d().amountCents!=0 && d().amountCents>=-1000000000000 && d().amountCents<=1000000000000 &&
+          d().method in ['cash','card','transfer','other'] && d().reason is string && d().reason.size()<=120 &&
+          d().plan is list && d().plan.size()>0 && d().plan.size()<=100 ||
+        d().type=='batchStop' && d().keys().hasOnly(['type','requestId','customerId','at','actorUid']) && stamp() && str(d().requestId,64) && id=='stop-'+d().requestId && validStop() ||
+        d().type=='profileAudit' && d().keys().hasOnly(['type','customerId','before','after','at','actorUid']) && stamp() && str(d().customerId,120) && d().before is map && d().after is map ||
+        d().type=='priceAudit' && d().keys().hasOnly(['type','customerId','phoneId','orderId','before','after','reason','at','actorUid']) && stamp() &&
+          money(d().before) && money(d().after) && d().after>0 && str(d().reason,120) &&
+          get(orderPath()).data.orderId==d().orderId && get(orderPath()).data.totalCents==d().before && getAfter(orderPath()).data.totalCents==d().after && getAfter(orderPath()).data.lastPriceChangeId==id ||
+        d().type=='orderArchive' && id=='archive-'+d().orderId && d().status=='cancelled' && d().paidCents==0 &&
+          get(orderPath()).data.orderId==d().orderId && get(orderPath()).data.status=='cancelled' &&
+          get(orderPath()).data.customerId==d().customerId && get(orderPath()).data.totalCents==d().totalCents && d().actorUid==uid() ||
         d().type=='operation' && id.matches('^op-[a-zA-Z0-9-]{16,80}$') && d().keys().hasOnly(['type','resultId','at','actorUid']) && stamp() && str(d().resultId,120));
-      allow update: if manager(shop) && resource.data.type=='order' && changeOrder();
+      allow update: if manager(shop) && (
+        resource.data.type=='order' && changeOrder() ||
+        resource.data.type=='customer' && d().diff(resource.data).affectedKeys().hasOnly(['name','contact','updatedAt','actorUid']) &&
+          str(d().name,120) && d().contact is string && d().contact.size()<=80 && d().updatedAt is string && d().actorUid==uid()
+      );
       allow delete: if false;
     }
     // The partnership ledger is deliberately separated from stock restoration.
@@ -230,7 +276,15 @@ service cloud.firestore {
         function sale(){return /databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(dataset)/sales/$(id);}
         function employeeCountry(){return get(/databases/$(database)/documents/members/$(uid())).data.get('workCountry','');}
         function inWorkCountry(){return employeeCountry() in ['CA','DZ'] && get(device()).data.get('physicalCountry','unknown')==employeeCountry();}
-        function selling(){return employee() && (!('permissions' in memberData()) || 'sales' in memberData().permissions) && inWorkCountry() && active() && get(device()).data.status in ['stock','reserve'] && !get(device()).data.get('customerLocked',false) && getAfter(device()).data.status=='sold' && !exists(sale()) && getAfter(sale()).data.sellerUid==uid() && getAfter(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.revision==get(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.revision+1;}
+        function phoneDoc(){return /databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(dataset)/phones/$(id);}
+        function customerLock(){return exists(/databases/$(database)/documents/stores/$(shop)/customerLedger/lock);}
+        function trackedBefore(){return exists(phoneDoc()) && clientMarked(get(phoneDoc()).data);}
+        function trackedAfter(){return existsAfter(phoneDoc()) && clientMarked(getAfter(phoneDoc()).data);}
+        function saleWrite(){return !existsAfter(/databases/$(database)/documents/stores/$(shop)/customerLedger/lock) || !trackedBefore() && !trackedAfter();}
+        function saleDelete(){return !customerLock() || !trackedAfter() && (!trackedBefore() || manager(shop));}
+        function catalogCreate(){return !request.resource.data.get('customerLocked',false) || manager(shop) && trackedAfter() && request.resource.data.status==getAfter(phoneDoc()).data.status;}
+        function catalogDelete(){return !resource.data.get('customerLocked',false) || manager(shop) && !trackedAfter();}
+        function selling(){return employee() && (!('permissions' in memberData()) || 'sales' in memberData().permissions) && inWorkCountry() && active() && get(device()).data.status in ['stock','reserve'] && !get(device()).data.get('customerLocked',false) && (!customerLock() || !trackedBefore()) && getAfter(device()).data.status=='sold' && !exists(sale()) && getAfter(sale()).data.sellerUid==uid() && getAfter(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.revision==get(/databases/$(database)/documents/stores/$(shop)/shop/inventory).data.revision+1;}
         function transferKeys(){return ['remittanceBatchId','remittanceSentAt','remittanceSentBy','remittanceReference','remittanceId','remittanceAt','remittanceReceivedBy','receivedCAD','remittanceRate'];}
         function hasTransfer(p){return p.get('remittanceId','')!='' && p.get('remittanceId','')!=null || p.get('remittanceBatchId','')!='' && p.get('remittanceBatchId','')!=null;}
         function adminActive(){let inventory=/databases/$(database)/documents/stores/$(shop)/shop/inventory;return (!exists(inventory) && dataset=='initial') || (exists(inventory) && get(inventory).data.dataset==dataset);}
@@ -248,17 +302,28 @@ service cloud.firestore {
           let b=request.resource.data;
           return !clientMarked(a) && !clientMarked(b) ||
             clientMarked(a) && clientMarked(b) && !b.diff(a).affectedKeys().hasAny(['customerOrderId','customerTotalCents','customerPaidCents','status','salePrice','soldAt','route','physicalCountry']) ||
-            validClientProjection(b);
+            (validClientProjection(b) && (!clientMarked(a) || !clientMarked(b) || (a.get('route','CA_CA')==b.get('route','CA_CA') && a.get('physicalCountry','')==b.get('physicalCountry','') && (a.status!='sold'||a.get('soldAt','')==b.get('soldAt','')))));
         }
         function clientTransfer(p){return !clientMarked(p) || !hasTransfer(p) || p.customerPaidCents==p.customerTotalCents;}
         function catalogClientUpdate(){
-          return resource.data.get('customerLocked',false)==request.resource.data.get('customerLocked',false) ||
-            (manager(shop) && request.resource.data.get('customerLocked',false)==(getAfter(/databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(dataset)/phones/$(id)).data.get('customerOrderId','')!=''));
+          let before=resource.data.get('customerLocked',false);
+          let after=request.resource.data.get('customerLocked',false);
+          return !before && !after || (before==after || manager(shop)) && after==trackedAfter() && (!after || request.resource.data.status==getAfter(phoneDoc()).data.status);
         }
         function dayIsOpen(e){let closeId='cash-close-'+e.cashCountry+'-'+e.cashDay;return !exists(/databases/$(database)/documents/stores/$(shop)/shop/inventory/datasets/$(dataset)/events/$(closeId));}
+        function clientCash(e){
+          let rid=e.get('receiptId','_none');
+          let path=/databases/$(database)/documents/stores/$(shop)/customerLedger/$(rid);
+          let p=getAfter(path).data;
+          return manager(shop) && id=='cash-client-'+rid && p.type=='payment' && p.cashIntegrated==true &&
+            p.method=='cash' && p.actorUid==uid() && p.at==e.at &&
+            p.currency==(e.cashCountry=='CA'?'CAD':'DZD') &&
+            e.cashDirection==(p.cents>0?'in':'out') &&
+            e.cashAmount*100>=(p.cents>0?p.cents:-p.cents)-0.001 && e.cashAmount*100<=(p.cents>0?p.cents:-p.cents)+0.001;
+        }
         function eventWrite(e){
           return e.get('type','')=='supplier' ? permitted(shop,'suppliers') && e.actorUid==uid() :
-            e.get('type','')=='cash' ? permitted(shop,'cash') && e.actorUid==uid() && e.cashCountry==memberData().workCountry && e.cashCountry in ['CA','DZ'] && e.cashDay is string && e.cashDay.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && e.cashDirection in ['in','out'] && e.cashAmount is number && e.cashAmount>0 && dayIsOpen(e) :
+            e.get('type','')=='cash' ? permitted(shop,'cash') && e.actorUid==uid() && e.cashCountry==memberData().workCountry && e.cashCountry in ['CA','DZ'] && e.cashDay is string && e.cashDay.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && e.cashDirection in ['in','out'] && e.cashAmount is number && e.cashAmount>0 && dayIsOpen(e) && (e.get('source','')=='customer'?clientCash(e):!id.matches('^cash-client-.*$')) :
             e.get('type','')=='cash_close' ? permitted(shop,'closing') && e.actorUid==uid() && e.cashCountry==memberData().workCountry && e.cashCountry in ['CA','DZ'] && e.cashDay is string && e.cashDay.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && id=='cash-close-'+e.cashCountry+'-'+e.cashDay && e.counted is number && e.counted>=0 :
             role(shop,'admin');
         }
@@ -267,17 +332,17 @@ service cloud.firestore {
         allow get: if signed() && kind in ['phones','sales'] && adminActive() && partnerPhoneReader(shop,id);
         allow create: if role(shop,'admin') && (adminActive() || manager(shop)) && (
           kind=='phones' && (!hasTransfer(request.resource.data) || permitted(shop,'transfers')) && (!clientMarked(request.resource.data) || validClientProjection(request.resource.data)) && clientTransfer(request.resource.data) ||
-          kind in ['catalog','sales'] ||
+          kind=='catalog' && catalogCreate() || kind=='sales' && saleWrite() ||
           kind=='events' && (adminActive()?eventWrite(request.resource.data):manager(shop))
         );
         allow update: if role(shop,'admin') && (adminActive() || manager(shop)) && (
           kind=='phones' && ((!hasTransfer(resource.data) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(transferKeys())) || permitted(shop,'transfers')) && clientUpdate() && clientTransfer(request.resource.data) ||
-          kind=='catalog' && catalogClientUpdate() || kind=='sales' ||
+          kind=='catalog' && catalogClientUpdate() || kind=='sales' && saleWrite() ||
           kind=='events' && !(resource.data.get('type','') in ['supplier','cash','cash_close']) && !(request.resource.data.get('type','') in ['supplier','cash','cash_close'])
         );
         allow delete: if role(shop,'admin') && (adminActive() || manager(shop)) && (
           kind=='phones' && (!hasTransfer(resource.data)||permitted(shop,'transfers')) && !clientMarked(resource.data) ||
-          kind in ['catalog','sales'] ||
+          kind=='catalog' && catalogDelete() || kind=='sales' && saleDelete() ||
           kind=='events' && !(resource.data.get('type','') in ['supplier','cash','cash_close'])
         );
         allow read: if employee() && active() && (kind=='catalog' || (kind=='sales' && resource.data.sellerUid==uid()));

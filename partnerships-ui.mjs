@@ -1,8 +1,8 @@
 import {language,locale} from './language.mjs';
-import {partnerData,summarizePartner} from './partnerships.mjs?v=73';
-import {activityReport,periodBounds,summarizeGroups,reportCsv,summaryNeedsReview} from './partnership-reports.mjs?v=73';
-import {physicalCountry} from './core.mjs?v=73';
-import {phonePayment} from './customers.mjs?v=73';
+import {partnerData,summarizePartner} from './partnerships.mjs?v=74';
+import {activityReport,periodBounds,summarizeGroups,reportCsv,summaryNeedsReview} from './partnership-reports.mjs?v=74';
+import {physicalCountry} from './core.mjs?v=74';
+import {phonePayment} from './customers.mjs?v=74';
 const tr=(fr,ar)=>language==='ar'?ar:fr;
 const el=(parent,tag,text='',className='')=>{const n=document.createElement(tag);if(className)n.className=className;if(text)n.textContent=text;parent.append(n);return n;};
 const fmt=(n,c='CAD')=>Number.isFinite(n)?new Intl.NumberFormat(locale,{style:'currency',currency:c,currencyDisplay:'code',maximumFractionDigits:2}).format(n):'—';
@@ -70,7 +70,10 @@ function reportPeriodText(range){
 }
 function reportTotals(report){
   return [
-    [tr('Ventes','المبيعات'),cashText(report.sales),report.saleCount+' '+tr('vendus','مباع')],
+    [tr('Ventes facturées','المبيعات المسجلة'),cashText(report.sales),report.saleCount+' '+tr('vendus','مباع')],
+    [tr('Encaissé à ce jour sur ces ventes','المقبوض حتى اليوم'),cashText(report.collectedToDate)],
+    [tr('Créances à ce jour sur ces ventes','المستحقات حتى اليوم'),cashText(report.receivables)],
+    [tr('Paiements à vérifier','المدفوعات للمراجعة'),cashText(report.unverifiedSales)],
     [tr('Apports du partenaire','مساهمات الشريك'),cashText(report.capital.partner)],
     [tr('Apports du magasin','مساهمات المتجر'),cashText(report.capital.store)],
     [tr('Dépenses','المصروفات'),cashText(report.expenses)],
@@ -267,7 +270,8 @@ export function createPartnershipPage(host,{load,save,storeName=''}){
    metric(grid,tr('Stock au coût','المخزون بالتكلفة'),fmt(s.stockCAD),fmt(s.stockDZD,'DZD')+' · '+s.stockCount+' '+tr('téléphones','هاتف'));
    metric(grid,tr('Ventes','المبيعات'),fmt(s.sales.DZD,'DZD'),fmt(s.sales.CAD)+' · '+s.sold+' '+tr('vendus','مباع'));
    metric(grid,tr('Créances clients','مستحقات العملاء'),cashText(s.receivables));
-   metric(grid,tr('Encaissements clients (estimés)','مقبوضات العملاء (تقديرية)'),cashText(s.collected));
+   metric(grid,tr('Encaissements confirmés','مقبوضات مؤكدة'),cashText(s.collected));
+   metric(grid,tr('Ventes à régulariser','مبيعات للتسوية'),cashText(s.unverifiedSales));
    metric(grid,tr('Acomptes sur réservations','دفعات الحجوزات'),cashText(s.deposits));
    metric(grid,tr('Cash Canada (théorique)','نقد كندا (نظري)'),fmt(s.cash.CAD));
    metric(grid,tr('Cash Algérie (théorique)','نقد الجزائر (نظري)'),fmt(s.cash.DZD,'DZD'));
@@ -276,7 +280,7 @@ export function createPartnershipPage(host,{load,save,storeName=''}){
    metric(grid,tr('Marge sur ventes estimée','هامش المبيعات التقديري'),fmt(s.commercialProfit));
    metric(grid,tr('Capital actuel estimé','رأس المال الحالي التقديري'),fmt(s.equity));
    metric(grid,tr('Bénéfice conservé (ou perte)','الأرباح المحتجزة (أو الخسارة)'),fmt(s.retainedProfit));
-   el(overview,'p',tr('Capital actuel = caisse convertie + stock au coût + créances clients − acomptes sur réservations. Les anciennes ventes sans suivi restent présumées encaissées ; les créances ne sont pas de l’argent reçu.','رأس المال الحالي = النقد المحول + المخزون بالتكلفة + مستحقات العملاء − دفعات الحجوزات. تفترض المبيعات القديمة دون متابعة أنها مقبوضة؛ المستحقات ليست نقدًا مستلمًا.'),'partnership-hint');
+   el(overview,'p',tr('Capital actuel = caisse convertie + stock au coût + créances clients − acomptes sur réservations. Les ventes sans preuve de paiement sont exclues de la caisse et des créances confirmées ; régularise-les avant de conclure sur le capital. Les créances ne sont pas de l’argent reçu.','رأس المال الحالي = النقد المحول + المخزون بالتكلفة + مستحقات العملاء − دفعات الحجوزات. تستبعد المبيعات دون إثبات دفع من الصندوق والمستحقات المؤكدة؛ سوّها قبل اعتماد رأس المال. المستحقات ليست نقدًا مستلمًا.'),'partnership-hint');
    if(s.cash.CAD<-.005||s.cash.DZD<-.005)el(overview,'p',tr('Caisse théorique négative : vérifie les apports, achats et transferts manquants.','رصيد نقدي نظري سلبي: راجع المساهمات والمشتريات والتحويلات الناقصة.'),'partnership-warning');
    if(s.missing.length||s.review.length)el(overview,'p',tr('Attention : données incomplètes ou à vérifier. Les totaux sont provisoires.','تنبيه: بيانات ناقصة أو تحتاج مراجعة. الإجماليات مؤقتة.')+' '+(s.missing.length+s.review.length),'partnership-warning');
    const split=card(host,tr('Répartition et capital de chacun','توزيع الأرباح ورأس مال كل طرف'));
@@ -404,6 +408,10 @@ export function mountGlobalPartnershipReport(parent,load){
        metric(g,tr('Capital investi','رأس المال المستثمر'),fmt(sum('invested')));
        metric(g,tr('Capital actuel estimé','رأس المال الحالي التقديري'),fmt(sum('equity')));
        metric(g,tr('Résultat conservé estimé','النتيجة المحتجزة التقديرية'),fmt(sum('retainedProfit')));
+       const combined=key=>({CAD:all.reduce((n,s)=>n+s[key].CAD,0),DZD:all.reduce((n,s)=>n+s[key].DZD,0)});
+       metric(g,tr('Encaissements confirmés','مقبوضات مؤكدة'),cashText(combined('collected')));
+       metric(g,tr('Créances clients','مستحقات العملاء'),cashText(combined('receivables')));
+       metric(g,tr('Ventes à régulariser','مبيعات للتسوية'),cashText(combined('unverifiedSales')));
        const warning=all.some(summaryNeedsReview);
        if(warning)el(body,'p',tr('Certains partenariats sont à vérifier. Les montants restent provisoires.','بعض الشراكات تحتاج إلى مراجعة. تبقى المبالغ تقديرية.'),'partnership-warning');
        button(body,tr('Exporter le détail consolidé CSV','تصدير التفاصيل المجمعة CSV'),()=>{
@@ -445,6 +453,9 @@ export function mountGlobalPartnershipReport(parent,load){
            metric(g,tr('Capital personnel (estimé)','رأس المال الشخصي (تقديري)'),fmt(group.current));
            metric(g,tr('Stock affecté au coût','المخزون المخصص بالتكلفة'),fmt(group.stockCAD),group.stockCount+' '+tr('téléphones','هاتف'));
            metric(g,tr('Ventes','المبيعات'),cashText(group.sales),group.sold+' '+tr('vendus','مباع'));
+           metric(g,tr('Encaissements confirmés','مقبوضات مؤكدة'),cashText(group.collected));
+           metric(g,tr('Créances clients','مستحقات العملاء'),cashText(group.receivables));
+           metric(g,tr('Ventes à régulariser','مبيعات للتسوية'),cashText(group.unverifiedSales));
            metric(g,tr('Transferts','التحويلات'),cashText(group.transfer));
            if(group.review)el(section,'p',tr('Données à vérifier ; estimation provisoire.','بيانات للمراجعة؛ تقدير مؤقت.'),'partnership-warning');
            const expand=details(section,tr('Détail des magasins','تفاصيل المتاجر'));
@@ -508,7 +519,7 @@ export function mountPartnerAccount(parent,{list,load,initialLinks=[]}){
     metric(g,tr('Taux moyen DZD / CAD','متوسط سعر الصرف DZD / CAD'),number(s.averageRate),s.hasActualRate?tr('Pondéré','مرجح'):tr('Taux initial','السعر الأولي'));
     metric(g,tr('Stock au coût','المخزون بالتكلفة'),fmt(s.stockCAD),fmt(s.stockDZD,'DZD')+' · '+s.stockCount+' '+tr('téléphones','هاتف'));
     metric(g,tr('Ventes','المبيعات'),cashText(s.sales),s.sold+' '+tr('vendus','مباع'));
-    metric(g,tr('Créances clients','مستحقات العملاء'),cashText(s.receivables));metric(g,tr('Encaissements estimés','المقبوضات التقديرية'),cashText(s.collected));metric(g,tr('Acomptes réservations','دفعات الحجوزات'),cashText(s.deposits));
+    metric(g,tr('Créances clients','مستحقات العملاء'),cashText(s.receivables));metric(g,tr('Encaissements confirmés','المقبوضات المؤكدة'),cashText(s.collected));metric(g,tr('Ventes à régulariser','مبيعات للتسوية'),cashText(s.unverifiedSales));metric(g,tr('Acomptes réservations','دفعات الحجوزات'),cashText(s.deposits));
     metric(g,tr('Transferts reçus','التحويلات المستلمة'),fmt(s.transferredCAD),fmt(s.transferredDZD,'DZD'));
     metric(g,tr('Dépenses','المصروفات'),cashText(s.expenses));
     if(s.missing.length||s.review.length||s.cash.CAD<-.005||s.cash.DZD<-.005)el(detail,'p',tr('Données à vérifier ; estimations provisoires.','بيانات للمراجعة؛ التقديرات مؤقتة.'),'partnership-warning');
@@ -532,7 +543,7 @@ export function mountPartnerAccount(parent,{list,load,initialLinks=[]}){
         el(info,'small',[p.imei,p.imei2,labels[p.status]||tr('En stock','في المخزون'),countryLabel(p)].filter(Boolean).join(' · '));
         const buy=p.route==='DZ_DZ'?'DZD':'CAD',sell=['CA_DZ','DZ_DZ'].includes(p.route)?'DZD':'CAD';
         el(row,'small',tr('Achat','الشراء')+' : '+fmt(Number(p.purchasePrice||0),buy)+(p.status==='sold'?' · '+tr('Vente','البيع')+' : '+fmt(Number(p.salePrice||0),sell):''));
-        const payment=phonePayment(p);if(payment.tracked&&!payment.invalid)el(row,'small',tr('Payé : ','المدفوع: ')+fmt(payment.paid,sell)+' · '+tr('Reste : ','المتبقي: ')+fmt(payment.due,sell));
+        const payment=phonePayment(p);if(payment.known&&!payment.invalid)el(row,'small',tr('Payé : ','المدفوع: ')+fmt(payment.paid,sell)+' · '+tr('Reste : ','المتبقي: ')+fmt(payment.due,sell));else if(payment.status==='legacy')el(row,'small',tr('Paiement à vérifier','الدفع للمراجعة'),'partnership-warning');
       }
     }
     q.oninput=stockStatus.onchange=stockCountry.onchange=renderPhones;renderPhones();

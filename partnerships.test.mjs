@@ -7,7 +7,7 @@ const records=[partner,
  {id:'c2',type:'entry',partnerId:'p',kind:'capital',note:'Initial',side:'store',initial:true,currency:'DZD',amount:2595000,rate:173},
  {id:'t1',type:'entry',partnerId:'p',kind:'transfer',note:'T1',cad:5000,dzd:890000},
  {id:'t2',type:'entry',partnerId:'p',kind:'transfer',note:'T2',cad:2000,dzd:340000}];
-const phones=Array.from({length:50},(_,i)=>({id:'phone'+i,imei:String(i),status:i<20?'sold':'stock',route:'CA_DZ',purchasePrice:520,salePrice:i<20?60000:0}));
+const phones=Array.from({length:50},(_,i)=>({id:'phone'+i,imei:String(i),status:i<20?'sold':'stock',cashPaymentConfirmed:i<20,route:'CA_DZ',purchasePrice:520,salePrice:i<20?60000:0}));
 const all=[...records,...phones.map(p=>({type:'assignment',phoneId:p.id,partnerId:'p'}))];
 test('weighted rate uses actual cash in both currencies, independent of initial rate',()=>{
  const s=summarizePartner(partner,all,phones);

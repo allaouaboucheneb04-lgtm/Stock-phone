@@ -1,7 +1,7 @@
-import { CLIENT_BATCH_LIMIT,cents,customerProfile,validDueDate,validOrder,clientRecords,allocateInstallment,clientPhoneFields,currencyOf,fullyCollected } from './customers.mjs?v=73';
-import { validatePartner, validateEntry, partnerData, assignmentPlan, normalizePartnerEmail, partnerLinkId, partnerViewerIds } from './partnerships.mjs?v=73';
+import { CLIENT_BATCH_LIMIT,cents,customerProfile,validDueDate,validOrder,clientRecords,allocateInstallment,clientPhoneFields,currencyOf,fullyCollected,globalPaymentPlan,groupStepId,groupProgress,buildSchedule,orderBalance } from './customers.mjs?v=74';
+import { validatePartner, validateEntry, partnerData, assignmentPlan, normalizePartnerEmail, partnerLinkId, partnerViewerIds } from './partnerships.mjs?v=74';
 import { t } from './language.mjs';
-import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices, planManualReceipt } from './core.mjs?v=73';
+import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices, planManualReceipt } from './core.mjs?v=74';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
@@ -248,12 +248,12 @@ export async function listData() {
       const sold=new Map(sales.docs.map(d=>[d.id,d.data()]));
       const inventory=phones.docs.map(d=>{
         const p=d.data(),sale=sold.get(d.id);
-        return sale?{...p,status:'sold',salePrice:sale.amount,soldAt:sale.at,sellerUid:sale.sellerUid}:p;
+        return sale&&!p.customerOrderId?{...p,status:'sold',salePrice:sale.amount,soldAt:sale.at,sellerUid:sale.sellerUid,employeeCashReceipt:true}:p;
       });
       const history=events.docs.map(d=>d.data());
       for(const p of inventory){
         const sale=sold.get(p.id);
-        if(sale && !history.some(e=>e.id===p.id+'-'+sale.at))history.push({id:p.id+'-'+sale.at,phoneId:p.id,imei:p.imei,brand:p.brand,model:p.model,type:'vente',at:sale.at,summary:'Vendu '+sale.amount+' '+sale.currency});
+        if(sale && (!p.customerOrderId||(p.status==='sold'&&p.salePrice===sale.amount&&p.soldAt===sale.at)) && !history.some(e=>e.id===p.id+'-'+sale.at))history.push({id:p.id+'-'+sale.at,phoneId:p.id,imei:p.imei,brand:p.brand,model:p.model,type:'vente',at:sale.at,summary:'Vendu '+sale.amount+' '+sale.currency});
       }
       return {phones:inventory,events:history};
     }
@@ -592,7 +592,7 @@ export async function loadGlobalPartnerships(){
         const read=name=>rows(sdk.collection(inventory,'datasets',first.dataset,name));
         const [stock,sales]=await Promise.all([read('phones'),read('sales')]);
         const receipts=new Map(sales.map(s=>[s.id,s]));
-        phones=stock.map(p=>{const sale=receipts.get(p.id);return sale?{...p,status:'sold',salePrice:sale.amount,soldAt:sale.at}:p;});
+        phones=stock.map(p=>{const sale=receipts.get(p.id);return sale&&!p.customerOrderId?{...p,status:'sold',salePrice:sale.amount,soldAt:sale.at,employeeCashReceipt:true}:p;});
       }
       if(!same(first,getVersion(await sdk.getDocFromServer(inventory))))throw conflict();
       out.push({id:shop.id,name:shop.name||shop.id,records,phones});
@@ -646,7 +646,7 @@ export async function loadPartnerAccount(link){
         const get=name=>value(sdk.doc(inventory,'datasets',first.dataset,name,id));
         const [p,sale]=await Promise.all([get('phones'),get('sales')]);
         if(!p)return null;
-        return sale?{...p,id,status:'sold',salePrice:sale.amount,soldAt:sale.at}: {...p,id};
+        return sale&&!p.customerOrderId?{...p,id,status:'sold',salePrice:sale.amount,soldAt:sale.at,employeeCashReceipt:true}: {...p,id};
       }));
       phones.push(...subset.filter(Boolean));
     }
@@ -661,17 +661,92 @@ export async function loadPartnerAccount(link){
 // Read-only assignment names in stock, scoped to the full manager's shop.
 export async function loadStockPartners(){
   if(access?.role!=='admin'||Object.hasOwn(access,'permissions'))return [];
-  const uid=access.uid,shop=access.shop,docs=await rows(partnerCollection());
+  const uid=access.uid,shop=access.shop,docs=await rows(partnerCollection(),sdk.where('type','in',['partner','assignment']));
   if(uid!==access.uid||shop!==access.shop)throw Error('partner-access');
   return docs.filter(r=>r.type==='partner'||r.type==='assignment');
 }
 const clientCollection=()=>sdk.collection(db,'stores',access.shop,'customerLedger');
-export async function loadCustomerRecords(){
+export async function loadCustomerRecords({summary=false}={}){
   requirePartnerAdmin();
-  const uid=access.uid,shop=access.shop,result=await rows(clientCollection());
+  const uid=access.uid,shop=access.shop,result=await rows(clientCollection(),...(summary?[sdk.where('type','in',['customer','order'])]:[]));
   if(uid!==access.uid||shop!==access.shop)throw Error('partner-access');
   return result;
 }
+export async function loadStockDisplay({full=false}={}){
+  requirePartnerAdmin();
+  const uid=access.uid,shop=access.shop;
+  for(let attempt=0;attempt<3;attempt++){
+    const inventory=await listData(),expected=version;
+    const [partners,clients]=await Promise.allSettled([loadStockPartners(),loadCustomerRecords({summary:!full})]);
+    if(uid!==access.uid||shop!==access.shop)throw Error('partner-access');
+    if(same(expected,getVersion(await sdk.getDocFromServer(meta()))))return {...inventory,partners,clients,full};
+  }
+  throw conflict();
+}
+export async function completeStoreBackup(){
+  requirePartnerAdmin();
+  const actor=access.uid,shop=access.shop;
+  const inventory=await listData(),expected=version;
+  const [customerLedger,partnershipFinance]=await Promise.all([loadCustomerRecords(),rows(partnerCollection())]);
+  if(actor!==access.uid||shop!==access.shop||!same(expected,getVersion(await sdk.getDocFromServer(meta()))))throw conflict();
+  return {schemaVersion:2,app:'Stock Phone',shopId:shop,exportedAt:new Date().toISOString(),revision:expected.revision,...inventory,customerLedger,partnershipFinance};
+}
+
+export async function commitGlobalPayment(action,data){
+  requirePartnerAdmin();
+  const actor=access.uid,shop=access.shop,collection=clientCollection(),ref=id=>sdk.doc(collection,id);
+  const request=String(data.batchRequestId||data.requestId||'');
+  if(!/^[a-zA-Z0-9-]{16,64}$/.test(request))throw Error('client-selection');
+  const key='batch-'+request,batchRef=ref(key);
+  let batch=await value(batchRef);
+  if(action==='stop'){
+    if(!batch||batch.type!=='batch')throw Error('client-selection');
+    const stop=ref('stop-'+request),state=await value(stop);if(state)return {id:batch.customerId};
+    const inventory=await listData(),expected=version;
+    await change(expected,expected.dataset,async tx=>{if((await tx.get(stop)).exists())throw conflict();tx.set(stop,{type:'batchStop',requestId:request,customerId:batch.customerId,at:new Date().toISOString(),actorUid:actor});});
+    return {id:batch.customerId};
+  }
+  if(!batch){
+    if(!['pay','refund'].includes(action))throw Error('client-selection');
+    const {phones}=await listData(),expected=version,records=await loadCustomerRecords(),{active}=clientRecords(records);
+    if(actor!==access.uid||shop!==access.shop)throw Error('partner-access');
+    const ids=data.ids,orders=Array.isArray(ids)?ids.map(id=>active.find(o=>o.phoneId===id)):[];
+    if(!orders.length||orders.some(o=>!o||o.customerId!==data.customerId||!phones.some(p=>p.id===o.phoneId&&p.customerOrderId===o.orderId&&p.customerPaidCents===o.paidCents&&p.customerTotalCents===o.totalCents&&(action!=='refund'||!p.remittanceId&&!p.remittanceBatchId))))throw Error('client-phone');
+    const amount=cents(data.amount),plan=globalPaymentPlan(orders,amount,{refund:action==='refund'}),reason=String(data.reason||'').trim().slice(0,120),method=['cash','card','transfer','other'].includes(data.method)?data.method:'other';
+    if(action==='refund'&&!reason)throw Error('client-reason');
+    if(method==='cash'&&access.workCountry!==(orders[0].currency==='CAD'?'CA':'DZ'))throw Error('client-cash-country');
+    // A pending group must be resumed/stopped before another movement on the same account.
+    if(records.some(r=>r.type==='batch'&&r.customerId===data.customerId&&r.currency===orders[0].currency&&!records.some(x=>x.type==='batchStop'&&x.requestId===r.requestId)&&!groupProgress(r,records).complete))throw Error('client-group-pending');
+    batch={type:'batch',requestId:request,customerId:data.customerId,currency:orders[0].currency,amountCents:action==='refund'?-amount:amount,method,reason,plan,at:new Date().toISOString(),actorUid:actor};
+    await change(expected,expected.dataset,async tx=>{if((await tx.get(batchRef)).exists())throw conflict();tx.set(batchRef,batch);});
+  }
+  if(batch.type!=='batch'||batch.requestId!==request||!Array.isArray(batch.plan)||!batch.plan.length||batch.plan.length>100)throw Error('client-selection');
+  if(await value(ref('stop-'+request)))throw Error('client-group-stopped');
+  for(let i=0;i<batch.plan.length;i++){
+    if(actor!==access.uid||shop!==access.shop)throw Error('partner-access');
+    const line=batch.plan[i],step=groupStepId(request,i);
+    if(await value(ref('op-'+step)))continue;
+    if(await value(ref('stop-'+request)))throw Error('client-group-stopped');
+    try{await commitCustomerAction(line.cents<0?'refund':'pay',{customerId:batch.customerId,ids:[line.phoneId],amount:Math.abs(line.cents)/100,method:batch.method,reason:batch.reason,requestId:step,expectedLine:line,groupId:request});}
+    catch(e){const err=Error('client-group-incomplete');err.detail=e.message;throw err;}
+  }
+  return {id:batch.customerId,batchId:request};
+}
+
+export async function commitCustomerOrders(data){
+  const amount=cents(data.amount??0,{zero:true});
+  if(data.mode!=='existing'&&amount>0&&Array.isArray(data.items)&&data.items.length>1){
+    const request=String(data.requestId||crypto.randomUUID());
+    if(!/^[a-zA-Z0-9-]{16,55}$/.test(request))throw Error('client-selection');
+    const result=await commitCustomerAction('orders',{...data,requestId:request,deferGroup:true});
+    // The plan is created atomically with the phones. It remains resumable even
+    // if the browser closes before the first individual payment is committed.
+    await commitGlobalPayment('resume',{batchRequestId:request+'-initial'});
+    return result;
+  }
+  return commitCustomerAction('orders',data);
+}
+
 export async function commitCustomerAction(action,data){
   requirePartnerAdmin();
   const actor=access.uid,shop=access.shop,collection=clientCollection(),ref=id=>sdk.doc(collection,id);
@@ -679,8 +754,15 @@ export async function commitCustomerAction(action,data){
   const request=String(data.requestId||crypto.randomUUID());if(!/^[a-zA-Z0-9-]{16,80}$/.test(request))throw Error('client-selection');
   const op=ref('op-'+request);
   const existing=await value(op);if(existing)return {id:existing.resultId||'',alreadySaved:true};
-  const {phones}=await listData(),expected=version;
-  const records=await loadCustomerRecords(),{clients,orders}=clientRecords(records);
+  let phones,expected,records;
+  if(data.groupId&&data.expectedLine&&['pay','refund'].includes(action)){
+    // Group continuation reads only the affected phone and its account.
+    expected=getVersion(await sdk.getDocFromServer(meta()));
+    const id=data.expectedLine.phoneId;
+    const [phone,order,customer]=await Promise.all([value(sdk.doc(group(expected.dataset,'phones'),id)),value(ref('order-'+id)),value(ref(data.customerId))]);
+    phones=phone?[{...phone,id}]:[];records=[...(order?[{...order,id:'order-'+id}]:[]),...(customer?[{...customer,id:data.customerId}]:[])];
+  }else{const snapshot=await listData();phones=snapshot.phones;expected=version;records=await loadCustomerRecords();}
+  const {clients,orders}=clientRecords(records);
   if(actor!==access.uid||shop!==access.shop)throw Error('partner-access');
   const clientId=data.customerId,client=clients.find(c=>c.id===clientId);
   if(action==='create'){
@@ -692,15 +774,26 @@ export async function commitCustomerAction(action,data){
     });return {id};
   }
   if(!client)throw Error('client-name');
+  if(action==='editClient'){
+    const clean=customerProfile(data),previous={name:client.name,contact:client.contact||''};
+    await change(expected,expected.dataset,async tx=>{
+      const [opSnap,doc]=await Promise.all([tx.get(op),tx.get(ref(clientId))]);if(opSnap.exists()||doc.data()?.name!==previous.name||doc.data()?.contact!==previous.contact)throw conflict();
+      tx.update(ref(clientId),{...clean,updatedAt:stamp.at,actorUid:actor});
+      tx.set(ref('profile-'+request),{type:'profileAudit',customerId:clientId,before:previous,after:clean,...stamp});
+      tx.set(op,{type:'operation',resultId:clientId,...stamp});
+    });return {id:clientId};
+  }
   const method=['cash','card','transfer','other'].includes(data.method)?data.method:'other';
-  const next=[],payments=[];
+  const next=[],payments=[],audits=[];let deferredBatch=null;
   const phoneFor=id=>phones.find(p=>p.id===id);
   const oldFor=id=>orders.find(o=>o.phoneId===id);
   const requireReady=p=>p&&['CA','DZ'].includes(physicalCountry(p))&&physicalCountry(p)===(currencyOf(p)==='DZD'?'DZ':'CA')&&physicalCountry(p)===access.workCountry&&!p.remittanceId&&!p.remittanceBatchId;
   const addPayment=(o,amount)=>{
     if(!amount)return;
     const id='pay-'+request+'-'+o.phoneId;
-    payments.push({id,type:'payment',orderId:o.orderId,phoneId:o.phoneId,customerId:o.customerId,currency:o.currency,cents:amount,method,reason:String(data.reason||'').trim().slice(0,120),batchId:request,...stamp});
+    const historical=data.mode==='existing',cashIntegrated=method==='cash'&&!historical;
+    if(cashIntegrated&&access.workCountry!==(o.currency==='CAD'?'CA':'DZ'))throw Error('client-cash-country');
+    payments.push({id,type:'payment',orderId:o.orderId,phoneId:o.phoneId,customerId:o.customerId,currency:o.currency,cents:amount,method,reason:String(data.reason||'').trim().slice(0,120),batchId:request,...(data.groupId?{groupId:data.groupId}:{}),...(cashIntegrated?{cashIntegrated:true}:{}),...(historical?{historical:true}:{}),...stamp});
     o.lastPaymentId=id;
   };
   if(action==='orders'){
@@ -710,12 +803,19 @@ export async function commitCustomerAction(action,data){
       const p=phoneFor(item.id),old=oldFor(item.id);
       if(!requireReady(p)||p.customerOrderId||old&&old.status!=='cancelled'||item.status!==p.status||!(data.mode==='existing'?p.status==='sold'&&p.soldAt===item.soldAt:['stock','reserve'].includes(p.status)))throw Error('client-phone');
       const total=cents(data.mode==='existing'?p.salePrice:item.price);
-      const order={type:'order',orderId:crypto.randomUUID(),phoneId:p.id,customerId:clientId,currency:currencyOf(p),status:data.mode==='reserve'?'reserved':'delivered',totalCents:total,paidCents:0,dueDate:validDueDate(data.dueDate),lastPaymentId:'',...stamp,updatedAt:stamp.at};
+      const order={type:'order',orderId:crypto.randomUUID(),phoneId:p.id,customerId:clientId,currency:currencyOf(p),status:data.mode==='reserve'?'reserved':'delivered',totalCents:total,paidCents:0,dueDate:validDueDate(data.dueDate),lastPaymentId:'',...(p.saleCustomer?{legacyCustomer:String(p.saleCustomer).slice(0,120)}:{}),...stamp,updatedAt:stamp.at};
       next.push({p,old,order});
+      if(old?.status==='cancelled'&&!records.some(r=>r.type==='orderArchive'&&r.orderId===old.orderId)){const {id,...prev}=old;audits.push({id:'archive-'+old.orderId,...prev,type:'orderArchive',archivedAt:stamp.at,actorUid:actor});}
     }
     if(new Set(next.map(x=>x.order.currency)).size!==1)throw Error('client-currency');
     const amount=cents(data.amount??0,{zero:true});
-    if(amount)for(const p of allocateInstallment(next.map(x=>x.order),amount)){const o=p.order;o.paidCents=p.cents;addPayment(o,p.cents);}
+    if(amount&&data.deferGroup){
+      if(data.mode==='existing'||request.length>55)throw Error('client-selection');
+      const currency=next[0].order.currency,batchRequest=request+'-initial';
+      if(method==='cash'&&access.workCountry!==(currency==='CAD'?'CA':'DZ'))throw Error('client-cash-country');
+      if(records.some(r=>r.type==='batch'&&r.customerId===clientId&&r.currency===currency&&!records.some(x=>x.type==='batchStop'&&x.requestId===r.requestId)&&!groupProgress(r,records).complete))throw Error('client-group-pending');
+      deferredBatch={type:'batch',requestId:batchRequest,customerId:clientId,currency,amountCents:amount,method,reason:'',plan:globalPaymentPlan(next.map(x=>x.order),amount),...stamp};
+    }else if(amount)for(const p of allocateInstallment(next.map(x=>x.order),amount)){const o=p.order;o.paidCents=p.cents;addPayment(o,p.cents);}
   }else{
     const ids=data.ids;
     if(!Array.isArray(ids)||!ids.length||ids.length>CLIENT_BATCH_LIMIT||new Set(ids).size!==ids.length)throw Error('client-selection');
@@ -726,6 +826,8 @@ export async function commitCustomerAction(action,data){
     }
     if(next.some(x=>x.p.remittanceId||x.p.remittanceBatchId)&&['refund','cancel'].includes(action))throw Error('client-transfer');
     if(action==='pay'||action==='refund'){
+      if(data.expectedLine&&(next.length!==1||next[0].old.orderId!==data.expectedLine.orderId||next[0].old.paidCents!==data.expectedLine.paidBefore||next[0].old.totalCents!==data.expectedLine.totalBefore))throw conflict();
+      if(!data.groupId&&records.some(r=>r.type==='batch'&&r.customerId===clientId&&next.some(x=>x.order.currency===r.currency)&&!records.some(x=>x.type==='batchStop'&&x.requestId===r.requestId)&&!groupProgress(r,records).complete))throw Error('client-group-pending');
       if(action==='refund'&&!String(data.reason||'').trim())throw Error('client-reason');
       const plan=allocateInstallment(next.map(x=>x.order),cents(data.amount),{refund:action==='refund'});
       const applied=new Map(plan.map(x=>[x.order.phoneId,x.cents]));
@@ -737,7 +839,17 @@ export async function commitCustomerAction(action,data){
       if(next.some(x=>x.order.paidCents!==0||x.p.remittanceId||x.p.remittanceBatchId))throw Error('client-refund-first');
       for(const x of next)x.order.status='cancelled';
     }else if(action==='due'){
-      for(const x of next)x.order.dueDate=validDueDate(data.dueDate);
+      for(const x of next){x.order.dueDate=validDueDate(data.dueDate);x.order.schedule=[];x.order.scheduleBasePaidCents=x.order.paidCents;}
+    }else if(action==='schedule'){
+      if(next.length!==1||!orderBalance(next[0].order))throw Error('client-selection');
+      const o=next[0].order;o.schedule=buildSchedule(orderBalance(o),Number(data.count),data.start,data.interval);o.scheduleBasePaidCents=o.paidCents;o.dueDate=o.schedule.at(-1).date;
+    }else if(action==='price'){
+      if(next.length!==1||next.some(x=>x.p.remittanceId||x.p.remittanceBatchId)||!String(data.reason||'').trim())throw Error('client-reason');
+      const o=next[0].order,total=cents(data.price);
+      if(total<o.paidCents||total===o.totalCents)throw Error('client-amount');
+      const auditId='price-'+request;
+      audits.push({id:auditId,type:'priceAudit',customerId:o.customerId,phoneId:o.phoneId,orderId:o.orderId,before:o.totalCents,after:total,reason:String(data.reason).trim().slice(0,120),...stamp});
+      o.totalCents=total;o.lastPriceChangeId=auditId;o.schedule=[];o.scheduleBasePaidCents=o.paidCents;
     }else throw Error('client-selection');
   }
   // Each order and payment has a private identity; only numeric order totals
@@ -745,9 +857,18 @@ export async function commitCustomerAction(action,data){
   await change(expected,expected.dataset,async tx=>{
     const lock=ref('lock'),[opSnap,lockSnap,clientSnap,...orderSnaps]=await Promise.all([tx.get(op),tx.get(lock),tx.get(ref(clientId)),...next.map(x=>tx.get(ref('order-'+x.p.id)))]);
     if(opSnap.exists()||clientSnap.data()?.type!=='customer')throw conflict();
+    if(data.groupId&&(await tx.get(ref('stop-'+data.groupId))).exists())throw Error('client-group-stopped');
+    if(deferredBatch?.method==='cash'){
+      const country=deferredBatch.currency==='CAD'?'CA':'DZ',day=cashDay(stamp.at,country);
+      if((await tx.get(sdk.doc(group(expected.dataset,'events'),'cash-close-'+country+'-'+day))).exists())throw Error('closed-cash-day');
+    }
+    for(const p of payments.filter(p=>p.cashIntegrated)){
+      const country=p.currency==='CAD'?'CA':'DZ',day=cashDay(p.at,country);
+      if((await tx.get(sdk.doc(group(expected.dataset,'events'),'cash-close-'+country+'-'+day))).exists())throw Error('closed-cash-day');
+    }
     for(let i=0;i<next.length;i++){
       const old=orderSnaps[i].data(),before=next[i].old;
-      if((old?.orderId||'')!==(before?.orderId||'')||(old?.paidCents||0)!==(before?.paidCents||0)||(old?.status||'')!==(before?.status||''))throw conflict();
+      if((old?.orderId||'')!==(before?.orderId||'')||(old?.paidCents||0)!==(before?.paidCents||0)||(old?.status||'')!==(before?.status||'')||(old?.totalCents||0)!==(before?.totalCents||0)||(old?.updatedAt||'')!==(before?.updatedAt||''))throw conflict();
     }
     if(!lockSnap.exists())tx.set(lock,{type:'lock',...stamp});
     for(const {p,order} of next){
@@ -759,7 +880,15 @@ export async function commitCustomerAction(action,data){
       const eventId='customer-'+request+'-'+p.id;
       tx.set(sdk.doc(group(expected.dataset,'events'),eventId),{id:eventId,phoneId:p.id,type:order.status==='cancelled'?'retour':p.status!=='sold'&&order.status==='delivered'?'vente':action==='orders'&&order.status==='reserved'?'reservation':'customer_activity',at:stamp.at,brand:p.brand,model:p.model,imei:p.imei,summary:'Client : '+action,actorUid:actor});
     }
-    for(const {id,...payment} of payments)tx.set(ref(id),payment);
+    for(const {id,...payment} of payments){
+      tx.set(ref(id),payment);
+      if(payment.cashIntegrated){
+        const country=payment.currency==='CAD'?'CA':'DZ',eventId='cash-client-'+id;
+        tx.set(sdk.doc(group(expected.dataset,'events'),eventId),{id:eventId,type:'cash',at:payment.at,cashDay:cashDay(payment.at,country),cashCountry:country,cashDirection:payment.cents>0?'in':'out',cashAmount:Math.abs(payment.cents)/100,source:'customer',receiptId:id,summary:payment.cents>0?'Paiement client':'Remboursement client',actorUid:actor,brand:'',model:'',imei:''});
+      }
+    }
+    for(const {id,...audit} of audits)tx.set(ref(id),audit);
+    if(deferredBatch)tx.set(ref('batch-'+deferredBatch.requestId),deferredBatch);
     tx.set(op,{type:'operation',resultId:clientId,...stamp});
   });
   return {id:clientId};
