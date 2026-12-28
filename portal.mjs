@@ -2,9 +2,9 @@ import {memberInvitationUrl,partnerInvitationUrl,partnerTarget,invitationState,p
 import { mountGlobalPartnershipReport, mountPartnerAccount } from './partnerships-ui.mjs?v=82';
 import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,loadGlobalPartnerships,listPartnerLinks,loadPartnerAccount,logout,listStores,loadStockPartners,acceptPartnerInvitation,loginGoogle,sendPartnerVerification,refreshPartnerIdentity} from './store.mjs?v=83';
+import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,loadGlobalPartnerships,listPartnerLinks,loadPartnerAccount,logout,listStores,loadStockPartners,acceptPartnerInvitation,loginGoogle,sendPartnerVerification,refreshPartnerIdentity} from './store.mjs?v=84';
 import {money,canAccess} from './core.mjs?v=80';
-import {isQuotaError} from './sync.mjs?v=83';
+import {isQuotaError} from './sync.mjs?v=84';
 
 const bilingual=(fr,ar)=>language==='ar'?ar:fr;
 function element(tag,text,parent) {
@@ -495,4 +495,5 @@ export async function openPortal(scan){
   }catch(e){message(panel,e.message);}
   return admin;
 }
+
 

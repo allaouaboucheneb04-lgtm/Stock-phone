@@ -1,5 +1,5 @@
-const CACHE_NAME = 'stock-imei-app-v83-synchronisation-econome';
-const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=83','./app.mjs','./app.mjs?v=83','./accounts.mjs?v=80','./partnerships.mjs','./partnerships.mjs?v=80','./customers.mjs?v=80','./customers-ui.mjs?v=80','./partnerships-ui.mjs','./partnerships-ui.mjs?v=82','./partnership-reports.mjs?v=80','./language.mjs','./labels.mjs','./vendor/code128.js','./box-code128.mjs?v=69','./vendor/qrcode.mjs','./tac.mjs','./tac.mjs?v=69','./db.mjs','./store.mjs','./store.mjs?v=83','./portal.mjs','./portal.mjs?v=83','./config.mjs','./sync.mjs?v=83','./core.mjs','./core.mjs?v=80','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
+const CACHE_NAME = 'stock-imei-app-v84-cache-incremental';
+const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=83','./app.mjs','./app.mjs?v=84','./accounts.mjs?v=80','./partnerships.mjs','./partnerships.mjs?v=80','./customers.mjs?v=80','./customers-ui.mjs?v=80','./partnerships-ui.mjs','./partnerships-ui.mjs?v=82','./partnership-reports.mjs?v=80','./language.mjs','./labels.mjs','./vendor/code128.js','./box-code128.mjs?v=69','./vendor/qrcode.mjs','./tac.mjs','./tac.mjs?v=69','./db.mjs','./store.mjs','./store.mjs?v=84','./portal.mjs','./portal.mjs?v=84','./config.mjs','./sync.mjs?v=84','./revision-cache.mjs?v=84','./core.mjs','./core.mjs?v=80','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRE_CACHE.map(url=>new Request(url,{cache:'reload'})))).then(() => self.skipWaiting()));
 });
@@ -43,3 +43,4 @@ self.addEventListener('fetch', event => {
     })));
   }
 });
+

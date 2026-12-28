@@ -1,5 +1,5 @@
 import {partnerTarget} from './accounts.mjs?v=80';
-import {createRevisionRefresh,isQuotaError} from './sync.mjs?v=83';
+import {createRevisionRefresh,isQuotaError} from './sync.mjs?v=84';
 import { exchangeRates, partnerData, partnerStockValuation, mayAssignPhone } from './partnerships.mjs?v=80';
 import { mountCustomers } from './customers-ui.mjs?v=80';
 import { clientRecords,phonePayment,fullyCollected,matchesPayment } from './customers.mjs?v=80';
@@ -8,8 +8,8 @@ import { readCode128Image, boxScanPlan } from './box-code128.mjs?v=69';
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
 import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, saleMargin, salesMarginOverview, estimatedSaleMargin, estimatedSalesMarginOverview, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails, BULK_PRICE_LIMIT, bulkPriceEligible, bulkPriceCurrency, bulkPriceSnapshot, bulkPriceAmount, planBulkPrices, manualReceiptSnapshot, stockOverview, stockModel, filterStock } from './core.mjs?v=80';
-import { openPortal } from './portal.mjs?v=83';
-import { access, resumeSession, watchAccess, watchInventoryRevision, loginGoogle, register, verifyAccount, resetPassword, invited, dismissInvitation, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, commitManualReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, loadPartnerships, savePartnership, loadStockPartners, loadCustomerRecords, commitCustomerAction, commitCustomerOrders, commitGlobalPayment, completeStoreBackup, loadStockDisplay, login, logout as endSession, shared } from './store.mjs?v=83';
+import { openPortal } from './portal.mjs?v=84';
+import { access, resumeSession, watchAccess, watchInventoryRevision, loginGoogle, register, verifyAccount, resetPassword, invited, dismissInvitation, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, commitManualReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, loadPartnerships, savePartnership, loadStockPartners, loadCustomerRecords, commitCustomerAction, commitCustomerOrders, commitGlobalPayment, completeStoreBackup, loadStockDisplay, login, logout as endSession, shared } from './store.mjs?v=84';
 import { lookupDeviceByImei } from './tac.mjs?v=69';
 
 const $ = selector => document.querySelector(selector);
@@ -69,12 +69,12 @@ function customerPagePhone(id,intent=''){
   if(!fullManager())return;
   dialogClose('detail-dialog');setView('clients');state.clientsPage?.focusPhone(id,intent);
 }
-async function reload() {
+async function reload({force=false}={}) {
   state.reloadActive=(state.reloadActive||0)+1;state.updateSyncStatus?.();
   try{
   const seq=(state.reloadSeq||0)+1;state.reloadSeq=seq;const actor=access?.uid,shop=access?.shop;
   const manager=fullManager(),full=state.view==='clients';
-  const result = manager?await loadStockDisplay({full}):await listData();
+  const result = manager?await loadStockDisplay({full,force}):await listData({force});
   if(seq!==state.reloadSeq||actor!==access?.uid||shop!==access?.shop)return;
   state.phones=result.phones.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
   state.events=result.events.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
@@ -94,10 +94,11 @@ async function reload() {
     const clients=clientRecords(state.clientRecords);state.clientNames=new Map(clients.clients.map(c=>[c.id,c.name]));state.clientOrders=new Map(clients.active.map(o=>[o.phoneId,o]));
   }else{state.partnerError=null;state.fxRates=null;state.partnerConfigs.clear();state.partnerNames.clear();state.partnerAssignments.clear();state.clientNames.clear();state.clientOrders.clear();state.clientRecords=[];state.clientFull=false;state.clientError=null;state.clientsPage=null;$('#clients-host')?.replaceChildren();}
   state.inventoryVersion=result.inventoryVersion;
+  state.syncInfo=result.syncInfo;
   state.lastSyncAt=Date.now();
   state.syncError=state.partnerError||state.clientError||null;
   render();
-  }catch(error){state.syncError=error;throw error;}
+  }catch(error){state.syncError=error;if(error.code==='stock-access-changed')location.reload();throw error;}
   finally{state.reloadActive--;state.updateSyncStatus?.();state.scheduleRevisionRefresh?.();}
 }
 function render() { renderDashboard(); renderInventory(); renderHistory(); if(state.view==='cash')renderCashSummary(); if(state.view==='suppliers')renderSupplierList(); if(state.view==='checks')refreshDeviceCheckHistory(); if(state.view==='purchasecheck')refreshPurchaseList(); syncSupplierOptions(); if(state.view==='clients'&&!state.clientsSaving)state.clientsPage?.render(); }
@@ -3046,6 +3047,11 @@ function installInventorySync(){
       :error?syncFailureText(error)
       :state.lastSyncAt?boxMessage('Actualisé à ','تم التحديث في ')+new Intl.DateTimeFormat(locale,{hour:'2-digit',minute:'2-digit'}).format(state.lastSyncAt)
       :boxMessage('Stock en attente de synchronisation','المخزون بانتظار المزامنة');
+    const info=state.syncInfo,reads=info?Object.values(info).reduce((sum,item)=>sum+(item.documents||0),0):null;
+    if(!error&&!state.reloadActive&&reads!==null){
+      status.textContent+=' · '+reads+boxMessage(' doc. lus',' وثيقة مقروءة');
+      status.title=boxMessage('Lectures estimées de données pendant cette actualisation, hors règles, index, métadonnées, vérifications et autres requêtes Firebase.','تقدير قراءات البيانات أثناء هذا التحديث، باستثناء القواعد والفهارس والبيانات الوصفية وعمليات التحقق والاستعلامات الأخرى.');
+    }else status.removeAttribute('title');
     bar.dataset.kind=error?'warning':'ok';
     manual.disabled=!!state.reloadActive||!!document.querySelector('dialog[open]')||!safeViews.has(state.view);
   }
@@ -3069,7 +3075,7 @@ function installInventorySync(){
   manual.onclick=async()=>{
     if(!allowed())return;
     try{
-      await reload();
+      await reload({force:true});
       if(isQuotaError(state.syncError)){controller.pause();return;}
       startWatch();controller.resume();
     }catch(error){if(isQuotaError(error))controller.pause();update();}
@@ -3153,3 +3159,4 @@ async function init() {
 
 }
 init();
+

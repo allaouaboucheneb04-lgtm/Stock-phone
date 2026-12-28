@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {createRevisionRefresh,isQuotaError} from './sync.mjs?v=83';
+import {createRevisionRefresh,isQuotaError} from './sync.mjs?v=84';
 const app=readFileSync(new URL('./app.mjs',import.meta.url),'utf8');
 const store=readFileSync(new URL('./store.mjs',import.meta.url),'utf8');
 const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
@@ -54,6 +54,7 @@ test('no inventory polling remains, revision source and manual sync are connecte
  assert.match(app,/inventoryVersion=result.inventoryVersion/);
  assert.match(app,/manual.onclick=async/);
  assert.match(html,/id="inventory-sync-retry"/);
- assert.match(sw,/sync.mjs\?v=83/);
+ assert.match(sw,/sync.mjs\?v=84/);
  assert.ok(isQuotaError({code:'resource-exhausted'}));assert.ok(isQuotaError(Error('Quota exceeded.')));assert.ok(!isQuotaError(Error('permission-denied')));
 });
+

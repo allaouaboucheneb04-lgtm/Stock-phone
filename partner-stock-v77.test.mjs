@@ -64,6 +64,8 @@ test('same registry and assignment entry points in stock/details, no automatic w
  assert.match(app,/state\.openStockAssignment\?\.\(phone\.id\)/);
  assert.match(app,/stockRateLabel\(p\)/);
  assert.match(app,/partnerStockValuation\(scoped\.filter/);
- assert.match(store,/const p=\{\.\.\.d\.data\(\),id:d\.id\}/);
+ assert.match(store,/if\(kind==='phones'\)phones.push\(\{\.\.\.data,id\}\)/);
+ assert.match(store,/const id=recordId\(path\)/);
  assert.match(html,/id="form-partner"/);
 });
+

@@ -60,7 +60,7 @@ test('authorization refreshes stale Google claims but never treats a Gmail passw
  const source=store.slice(store.indexOf('async function authorize('),store.indexOf('export async function resumeSession')).replace(/export async function/g,'async function');
  async function run(tokenList,forceToken=false){
   const calls=[],user={uid:'guest',email:'partner@gmail.com'};
-  const ctx=vm.createContext({auth:{currentUser:user},authSdk:{getIdTokenResult:async(u,force)=>{assert.equal(u,user);calls.push(force);return tokenList.shift();}},sdk:{doc:()=>{},getDocFromServer:async()=>({data:()=>undefined})},db:{},t:s=>s,invitation:null,access:null});
+  const ctx=vm.createContext({auth:{currentUser:user},authSdk:{getIdTokenResult:async(u,force)=>{assert.equal(u,user);calls.push(force);return tokenList.shift();}},sdk:{doc:()=>{},getDocFromServer:async()=>({data:()=>undefined})},db:{},t:s=>s,invitation:null,access:null,version:undefined,revisionCache:{clear(){}}});
   vm.runInContext(source+'\nthis.run=authorize;',ctx);
   await ctx.run(async()=>{},{forceToken});
   return {calls,access:ctx.access};
@@ -109,3 +109,4 @@ test('quota error is clearly indicated and keeps the code for retry',async()=>{
  assert.equal(h.code.value,'abcd-efgh-jklm');assert.equal(h.submit.disabled,false);
  assert.equal(h.location.href,'https://example.test/app/');
 });
+

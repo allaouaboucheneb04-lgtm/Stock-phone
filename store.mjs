@@ -4,7 +4,8 @@ import { validatePartner, validateEntry, partnerData, assignmentPlan, normalizeP
 import { t, language } from './language.mjs';
 import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices, planManualReceipt } from './core.mjs?v=80';
 import { firebaseConfig } from './config.mjs';
-import { isQuotaError } from './sync.mjs?v=83';
+import { isQuotaError } from './sync.mjs?v=84';
+import {accessScope,ownsAdminScope,createRevisionCache,trackWrites} from './revision-cache.mjs?v=84';
 
 export const shared = true;
 export let access;
@@ -13,6 +14,7 @@ let invitation = new URLSearchParams(location.hash.slice(1)).get('invitation');
 export let invited = Boolean(invitation);
 export function dismissInvitation(){invitation=null;invited=false;history.replaceState(null,'',location.pathname+location.search);}
 let sdk, authSdk, db, auth, version;
+const revisionCache=createRevisionCache();
 export async function connect() {
   if (db) return;
   const base = 'https://www.gstatic.com/firebasejs/10.14.1/';
@@ -39,6 +41,7 @@ export async function loginGoogle() {
 }
 async function authorize(signIn,{forceToken=false}={}) {
   try {
+    revisionCache.clear();version=undefined;
     await signIn();
     if(invitation) {
       await callShop('acceptInvite',{id:invitation});
@@ -103,7 +106,7 @@ export async function resumeSession(){
 }
 export function watchAccess(){
   const uid=access.uid;
-  const refresh=()=>location.reload();
+  const refresh=()=>{revisionCache.clear();version=undefined;location.reload();};
   authSdk.onAuthStateChanged(auth,user=>{if(user?.uid!==uid)refresh();});
   sdk.onSnapshot(sdk.doc(db,'members',uid),snap=>{
     if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
@@ -127,7 +130,7 @@ export function watchAccess(){
     }catch{}
   }
 }
-export async function logout() { await authSdk.signOut(auth); }
+export async function logout() { revisionCache.clear();version=undefined;await authSdk.signOut(auth); }
 export async function register(email,password) {
   await connect();
   await authSdk.createUserWithEmailAndPassword(auth,email,password);
@@ -334,23 +337,82 @@ const group = (dataset, name) => sdk.collection(meta(),'datasets',dataset,name);
 const getVersion = snap => snap.exists() ? snap.data() : {dataset:'initial', revision:0};
 const same = (a,b) => a && a.dataset === b.dataset && a.revision === b.revision;
 const conflict = () => Error(t('Stock modifié ailleurs. Actualisez la page avant de réessayer.'));
-export async function listData() {
+// A read from memory must still verify the account's current admin authority:
+// inventory metadata alone is also readable by employees/partners.
+function invalidAdminScope(){
+  revisionCache.clear();version=undefined;
+  const error=Error('partner-access');error.code='stock-access-changed';throw error;
+}
+function assertAdminScope(owner){
+  if(!owner||owner!==accessScope(access)||auth.currentUser?.uid!==access.uid)invalidAdminScope();
+}
+async function verifyAdminScope(){
+  const owner=accessScope(access);
+  assertAdminScope(owner);
+  const uid=access.uid,member=await sdk.getDocFromServer(ref('members',uid));
+  assertAdminScope(owner);
+  if(!ownsAdminScope(access,member.data(),uid))invalidAdminScope();
+  revisionCache.activate(owner);
+  return owner;
+}
+const INVT_KINDS=['phones','events','sales'];
+function pathBelongs(base,kinds,path){
+  if(!path.startsWith(base+'/'))return false;
+  const parts=path.slice(base.length+1).split('/');
+  return parts.length===2&&kinds.includes(parts[0]);
+}
+const insideCollection=(base,path)=>path.startsWith(base+'/')&&!path.slice(base.length+1).includes('/');
+async function readDocument(path,predicate=()=>true){
+  const snap=await sdk.getDocFromServer(sdk.doc(db,path));
+  const data=snap.data();
+  return data!==undefined&&predicate(data)?data:undefined;
+}
+async function readCollections(collections){
+  const results=await Promise.all(collections.map(async ({collection,constraints=[]})=>{
+    const query=constraints.length?sdk.query(collection,...constraints):collection;
+    const snap=await sdk.getDocsFromServer(query);
+    return {records:snap.docs.map(d=>[collection.path+'/'+d.id,d.data()]),reads:Math.max(1,snap.docs.length)};
+  }));
+  return {records:new Map(results.flatMap(r=>r.records)),reads:results.reduce((n,r)=>n+r.reads,0)};
+}
+const recordId=path=>path.slice(path.lastIndexOf('/')+1);
+const recordsAsRows=records=>[...records].map(([path,data])=>({...data,id:recordId(path)}));
+function inventoryFromRecords(records,current){
+  const phones=[],history=[],sold=new Map();
+  for(const [path,data] of records){const id=recordId(path),kind=path.split('/').at(-2);
+    if(kind==='phones')phones.push({...data,id});
+    else if(kind==='events')history.push(data);
+    else if(kind==='sales')sold.set(id,data);
+  }
+  const inventory=phones.map(p=>{const sale=sold.get(p.id);return sale&&!p.customerOrderId?{...p,status:'sold',salePrice:sale.amount,soldAt:sale.at,sellerUid:sale.sellerUid,employeeCashReceipt:true}:p;});
+  const historyIds=new Set(history.map(e=>e.id));
+  for(const p of inventory){
+    const sale=sold.get(p.id),id=sale&&p.id+'-'+sale.at;
+    if(sale&&(!p.customerOrderId||(p.status==='sold'&&p.salePrice===sale.amount&&p.soldAt===sale.at))&&!historyIds.has(id)){
+      history.push({id,phoneId:p.id,imei:p.imei,brand:p.brand,model:p.model,type:'vente',at:sale.at,summary:'Vendu '+sale.amount+' '+sale.currency});historyIds.add(id);
+    }
+  }
+  return {phones:inventory,events:history,inventoryVersion:{dataset:current.dataset,revision:current.revision}};
+}
+export async function listData({force=false}={}) {
+  const owner=await verifyAdminScope();
   for (let attempt=0; attempt<3; attempt++) {
-    const current = getVersion(await sdk.getDocFromServer(meta()));
-    const [phones,events,sales] = await Promise.all(['phones','events','sales'].map(name=>sdk.getDocsFromServer(group(current.dataset,name))));
-    if (same(current,getVersion(await sdk.getDocFromServer(meta())))) {
+    assertAdminScope(owner);
+    const current=getVersion(await sdk.getDocFromServer(meta()));
+    assertAdminScope(owner);
+    const base=meta().path+'/datasets/'+current.dataset;
+    const candidate=await revisionCache.prepare({
+      owner,key:'inventory',revision:current,force,
+      belongs:path=>pathBelongs(base,INVT_KINDS,path),
+      loadAll:()=>readCollections(INVT_KINDS.map(name=>({collection:group(current.dataset,name)}))),
+      loadOne:path=>readDocument(path)
+    });
+    assertAdminScope(owner);
+    if(same(current,getVersion(await sdk.getDocFromServer(meta())))){
+      if(await verifyAdminScope()!==owner)invalidAdminScope();
+      if(!revisionCache.publish(candidate))continue;
       version=current;
-      const sold=new Map(sales.docs.map(d=>[d.id,d.data()]));
-      const inventory=phones.docs.map(d=>{
-        const p={...d.data(),id:d.id},sale=sold.get(d.id);
-        return sale&&!p.customerOrderId?{...p,status:'sold',salePrice:sale.amount,soldAt:sale.at,sellerUid:sale.sellerUid,employeeCashReceipt:true}:p;
-      });
-      const history=events.docs.map(d=>d.data());
-      for(const p of inventory){
-        const sale=sold.get(p.id);
-        if(sale && (!p.customerOrderId||(p.status==='sold'&&p.salePrice===sale.amount&&p.soldAt===sale.at)) && !history.some(e=>e.id===p.id+'-'+sale.at))history.push({id:p.id+'-'+sale.at,phoneId:p.id,imei:p.imei,brand:p.brand,model:p.model,type:'vente',at:sale.at,summary:'Vendu '+sale.amount+' '+sale.currency});
-      }
-      return {phones:inventory,events:history,inventoryVersion:{dataset:current.dataset,revision:current.revision}};
+      return {...inventoryFromRecords(candidate.records,current),syncInfo:{inventory:{mode:candidate.mode,documents:candidate.reads}}};
     }
   }
   throw conflict();
@@ -367,11 +429,17 @@ export function watchInventoryRevision(onRevision,onError){
 }
 async function change(expected, dataset, write,lastSale=null) {
   if (!expected) throw Error(t('Rechargez le stock avant la modification.'));
-  await sdk.runTransaction(db, async tx=>{
+  const owner=accessScope(access),next={dataset,revision:expected.revision+1};
+  const paths=await sdk.runTransaction(db, async tx=>{
     if (!same(expected,getVersion(await tx.get(meta())))) throw conflict();
-    await write(tx);
-    tx.set(meta(),{dataset,revision:expected.revision+1,...(lastSale?{lastSale}:{})});
+    const tracked=trackWrites(tx);
+    await write(tracked.tx);
+    tx.set(meta(),{...next,...(lastSale?{lastSale}:{})});
+    return tracked.paths();
   });
+  // Record only the final successful transaction attempt. No additional write
+  // is sent to Firebase, and legacy applications remain compatible.
+  if(owner&&owner===accessScope(access)&&auth.currentUser?.uid===access.uid)revisionCache.remember(owner,expected,next,paths);
 }
 export async function commitChange(phone,event,remove=false,{newPartnerId=''}={}) {
   const expected=version;
@@ -838,21 +906,59 @@ export async function loadCustomerRecords({summary=false}={}){
   if(uid!==access.uid||shop!==access.shop)throw Error('partner-access');
   return result;
 }
-export async function loadStockDisplay({full=false}={}){
+// The invitation acceptance flow can change a partner config without raising
+// the stock revision. Always read the small config query from the server;
+// cache only the financial/assignment projection that uses change().
+async function prepareDisplayPartners(owner,current,force){
+  const collection=partnerCollection(),base=collection.path;
+  const include=data=>['assignment','reversal'].includes(data.type)||(data.type==='entry'&&data.kind==='transfer');
+  const [configs,candidate]=await Promise.all([
+    readCollections([{collection,constraints:[sdk.where('type','==','partner')]}]),
+    revisionCache.prepare({owner,key:'partner-stock',revision:current,force,
+      belongs:p=>insideCollection(base,p),
+      loadAll:()=>readCollections([{collection,constraints:[sdk.where('type','in',['assignment','reversal'])]},
+        {collection,constraints:[sdk.where('kind','==','transfer')]}]).then(result=>({...result,records:new Map([...result.records].filter(([,d])=>include(d)))})),
+      loadOne:path=>readDocument(path,include)})
+  ]);
+  return {candidate,value:[...recordsAsRows(configs.records),...recordsAsRows(candidate.records)],info:{mode:candidate.mode,documents:configs.reads+candidate.reads}};
+}
+async function prepareDisplayClients(owner,current,full,force){
+  const collection=clientCollection(),base=collection.path,include=data=>full||['customer','order'].includes(data.type);
+  const candidate=await revisionCache.prepare({owner,key:full?'clients-all':'clients-summary',revision:current,force,
+    belongs:p=>insideCollection(base,p),
+    loadAll:()=>readCollections([{collection,constraints:full?[]:[sdk.where('type','in',['customer','order'])]}]),
+    loadOne:path=>readDocument(path,include)});
+  return {candidate,value:recordsAsRows(candidate.records),info:{mode:candidate.mode,documents:candidate.reads}};
+}
+export async function loadStockDisplay({full=false,force=false}={}){
   requirePartnerAdmin();
-  const uid=access.uid,shop=access.shop;
+  const owner=accessScope(access);
   for(let attempt=0;attempt<3;attempt++){
-    const inventory=await listData(),expected=inventory.inventoryVersion;
-    const [partners,clients]=await Promise.allSettled([loadStockPartners(),loadCustomerRecords({summary:!full})]);
-    if(uid!==access.uid||shop!==access.shop)throw Error('partner-access');
-    if(same(expected,getVersion(await sdk.getDocFromServer(meta()))))return {...inventory,partners,clients,full};
+    const inventory=await listData({force}),expected=inventory.inventoryVersion;
+    assertAdminScope(owner);requirePartnerAdmin();
+    const outcomes=await Promise.allSettled([prepareDisplayPartners(owner,expected,force),prepareDisplayClients(owner,expected,full,force)]);
+    assertAdminScope(owner);requirePartnerAdmin();
+    if(same(expected,getVersion(await sdk.getDocFromServer(meta())))){
+      if(await verifyAdminScope()!==owner)invalidAdminScope();
+      requirePartnerAdmin();
+      const syncInfo={...inventory.syncInfo};
+      let invalid=false;
+      const results=outcomes.map((result,i)=>{
+        if(result.status==='rejected')return result;
+        if(!revisionCache.publish(result.value.candidate)){invalid=true;return result;}
+        syncInfo[i?'clients':'partners']=result.value.info;
+        return {status:'fulfilled',value:result.value.value};
+      });
+      if(invalid)continue;
+      return {...inventory,partners:results[0],clients:results[1],full,syncInfo};
+    }
   }
   throw conflict();
 }
 export async function completeStoreBackup(){
   requirePartnerAdmin();
   const actor=access.uid,shop=access.shop;
-  const inventory=await listData(),expected=version;
+  const {syncInfo:ignoredSyncInfo,...inventory}=await listData({force:true}),expected=version;
   const [customerLedger,partnershipFinance]=await Promise.all([loadCustomerRecords(),rows(partnerCollection())]);
   if(actor!==access.uid||shop!==access.shop||!same(expected,getVersion(await sdk.getDocFromServer(meta()))))throw conflict();
   return {schemaVersion:2,app:'Stock Phone',shopId:shop,exportedAt:new Date().toISOString(),revision:expected.revision,...inventory,customerLedger,partnershipFinance};
@@ -1059,3 +1165,4 @@ export async function commitCustomerAction(action,data){
   });
   return {id:clientId};
 }
+
