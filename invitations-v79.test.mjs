@@ -95,7 +95,7 @@ test('client and rules independently bind invitations; partner portal remains re
  const rules=read('firestore.rules'),portal=read('portal.mjs'),app=read('app.mjs'),ui=read('partnerships-ui.mjs');
  assert.match(rules,/sameInvitation\(i,a\)/);assert.match(rules,/after.uid==uid\(\) && after.status=='submitted'/);
  assert.match(rules,/inviteDecision\(resource.data\)/);assert.match(rules,/linkedDecision\(\)/);
- assert.match(rules,/submitsApplication\(\)/);assert.match(rules,/googleEmail\(email\)/);
+ assert.match(rules,/submitsApplication\(\)/);assert.match(rules,/verifiedPartnerEmail\(email\)/);
  assert.match(portal,/listStores\(\)/);assert.match(portal,/partnerInvitationUrl\(access.shop,p.id/);
  assert.match(portal,/if\(target\)\{[\s\S]*mountPartnerAccount/);
  assert.match(app,/dismissInvitation\(\)/);assert.match(source,/prompt:'select_account'/);

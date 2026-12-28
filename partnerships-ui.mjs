@@ -16,7 +16,7 @@ const countryLabel=p=>stockCountries().find(x=>x[0]===physicalCountry(p))?.[1]||
 const errors={
  'partner-code-required':()=>tr('Crée un code d’invitation au lieu d’autoriser directement le compte.','أنشئ رمز دعوة بدلاً من السماح بالحساب مباشرة.'),
  'partner-invite-unavailable':()=>tr('Cette invitation n’est plus disponible. Actualise la page.','هذه الدعوة لم تعد متاحة. حدّث الصفحة.'),
- 'partner-email-invalid':()=>tr('Adresse Google invalide. Vérifie le courriel.','عنوان Google غير صالح. تحقق من البريد الإلكتروني.'),
+ 'partner-email-invalid':()=>tr('Adresse courriel invalide.','عنوان البريد الإلكتروني غير صالح.'),
  'partner-link-limit':()=>tr('Limite de partenariats pour ce compte atteinte.','تم بلوغ الحد الأقصى للشراكات لهذا الحساب.'),
  'partner-invalid':()=>tr('Vérifie le nom, le taux et le pourcentage.','تحقق من الاسم والسعر والنسبة.'),
  'partner-duplicate':()=>tr('Ce partenariat existe déjà.','هذا الشريك موجود بالفعل.'),
@@ -239,11 +239,11 @@ export function createPartnershipPage(host,{load,save,storeName='',shopId=''}){
    const select=choose(selection,tr('Partenaire / magasin','الشريك / المتجر'),partners.map(p=>[p.id,p.name+' · '+p.storeName]),selected);
    select.onchange=()=>{selected=select.value;checked.clear();message='';render();};
    const partner=partners.find(p=>p.id===selected),s=summaries.find(x=>x.partner.id===selected);
-   const account=card(host,tr('Invitation Google du partenaire','دعوة الشريك عبر Google'));
+   const account=card(host,tr('Invitation du partenaire','دعوة الشريك'));
    const linked=partner.partnerEmail||'',code=partner.partnerInviteCode||'',pendingEmail=partner.partnerInviteEmail||'',inviteState=partnerInvitationStatus(partner);
    const labels={active:tr('Accès actif','وصول نشط'),pending:tr('En attente d’acceptation','بانتظار القبول'),expired:tr('Invitation expirée','انتهت صلاحية الدعوة'),cancelled:tr('Invitation annulée / accès retiré','ألغيت الدعوة / الوصول'),none:tr('Aucun accès autorisé','لا يوجد وصول مصرح به')};
    el(account,'p',labels[inviteState]+((linked||pendingEmail)?' · '+(linked||pendingEmail):''),linked?'partnership-linked':'partnership-hint');
-   el(account,'p',tr('Crée un code, partage-le au partenaire. Il se connecte avec son compte Google puis saisit le code dans Réglages. Aucune donnée du partenariat n’est accessible avant son acceptation.','أنشئ رمزًا وشاركه مع الشريك. يسجل الدخول باستخدام Google ثم يدخل الرمز في الإعدادات. لا يمكن الاطلاع على بيانات الشراكة قبل القبول.'),'partnership-hint');
+   el(account,'p',tr('Crée un code, partage-le au partenaire. Il se connecte avec l’adresse invitée vérifiée (Google ou courriel et mot de passe), puis saisit le code dans Réglages. Aucune donnée du partenariat n’est accessible avant son acceptation.','أنشئ رمزًا وشاركه مع الشريك. يسجل الدخول بالبريد المدعو المؤكد (Google أو البريد وكلمة المرور) ثم يدخل الرمز في الإعدادات. لا يمكن الاطلاع على بيانات الشراكة قبل القبول.'),'partnership-hint');
    if(inviteState==='pending'){
      const codeBox=el(account,'div','','partner-invite-code');el(codeBox,'small',tr('Code d’invitation (usage unique)','رمز الدعوة (استخدام واحد)'));
      const visible=el(codeBox,'strong',displayPartnerCode(code));visible.dir='ltr';
@@ -251,24 +251,24 @@ export function createPartnershipPage(host,{load,save,storeName='',shopId=''}){
      const actions=el(account,'div','','partnership-actions');
      const generic=new URL(location.href);generic.search='';generic.hash='';
      const url=shopId?partnerInvitationUrl(shopId,partner.id,location.href):generic.href;
-     const instruction=tr('Invitation Stock Phone pour ','دعوة Stock Phone لـ ')+partner.storeName+' · '+tr('Code : ','الرمز: ')+displayPartnerCode(code)+' · '+tr('Connecte-toi avec Google (','سجل الدخول باستخدام Google (')+pendingEmail+tr('), puis Réglages → Accepter une invitation : ',') ثم الإعدادات ← قبول الدعوة: ')+url;
+     const instruction=tr('Invitation Stock Phone pour ','دعوة Stock Phone لـ ')+partner.storeName+' · '+tr('Code : ','الرمز: ')+displayPartnerCode(code)+' · '+tr('Connecte-toi avec cette adresse vérifiée (','سجل الدخول بهذا البريد المؤكد (')+pendingEmail+tr('), puis Réglages → Accepter une invitation : ',') ثم الإعدادات ← قبول الدعوة: ')+url;
      button(actions,tr('Copier le code','نسخ الرمز'),async()=>{try{await navigator.clipboard.writeText(displayPartnerCode(code));status.textContent=tr('Code copié.','تم نسخ الرمز.');}catch{prompt(tr('Copie ce code :','انسخ هذا الرمز:'),displayPartnerCode(code));}});
      if(navigator.share)button(actions,tr('Partager l’invitation','مشاركة الدعوة'),async()=>{try{await navigator.share({title:'Stock Phone',text:instruction});}catch(e){if(e.name!=='AbortError')throw e;}});
      const mail=el(actions,'a',tr('Préparer le courriel d’invitation','إعداد رسالة الدعوة'),'btn btn-outline');mail.href='mailto:'+encodeURIComponent(pendingEmail)+'?subject='+encodeURIComponent('Stock Phone – Invitation partenaire')+'&body='+encodeURIComponent(instruction);
      button(actions,tr('Copier l’invitation','نسخ الدعوة'),async()=>{try{await navigator.clipboard.writeText(instruction);status.textContent=tr('Invitation copiée.','تم نسخ الدعوة.');}catch{prompt(tr('Copie cette invitation :','انسخ هذه الدعوة:'),instruction);}});
    }
    const inviteForm=el(account,'form','','partnership-form');
-   const email=field(inviteForm,tr('Adresse du compte Google','عنوان حساب Google'),'email',linked||pendingEmail);
+   const email=field(inviteForm,tr('Adresse courriel du compte','عنوان البريد الإلكتروني للحساب'),'email',linked||pendingEmail);
    email.maxLength=254;email.autocomplete='email';email.dir='ltr';
    submit(inviteForm,inviteState==='pending'?tr('Générer un nouveau code','إنشاء رمز جديد'):linked?tr('Exiger une nouvelle acceptation','طلب قبول جديد'):tr('Créer un code d’invitation','إنشاء رمز دعوة'),()=>{
      const next=email.value.trim().toLowerCase();
-     const promptText=linked?tr('L’accès en cours sera retiré, puis le partenaire devra accepter le nouveau code. Continuer ?','سيتم إلغاء الوصول الحالي حتى يقبل الشريك الرمز الجديد. متابعة؟'):inviteState==='pending'?tr('L’ancien code sera annulé. Créer le nouveau ?','سيتم إلغاء الرمز القديم. إنشاء رمز جديد؟'):tr('Créer une invitation pour cette adresse Google ?','إنشاء دعوة لحساب Google هذا؟');
+     const promptText=linked?tr('L’accès en cours sera retiré, puis le partenaire devra accepter le nouveau code. Continuer ?','سيتم إلغاء الوصول الحالي حتى يقبل الشريك الرمز الجديد. متابعة؟'):inviteState==='pending'?tr('L’ancien code sera annulé. Créer le nouveau ?','سيتم إلغاء الرمز القديم. إنشاء رمز جديد؟'):tr('Créer une invitation pour cette adresse courriel ?','إنشاء دعوة لهذا البريد الإلكتروني؟');
      if(!confirm(promptText))return;
      return act('partner-invite',{partnerId:selected,email:next,before:linked,beforeCode:code});
    });
    if(inviteState==='pending'||inviteState==='expired')button(account,tr('Annuler l’invitation','إلغاء الدعوة'),()=>{if(confirm(tr('Annuler ce code ?','إلغاء هذا الرمز؟')))void act('partner-invite-cancel',{partnerId:selected,before:linked,beforeCode:code});});
    if(linked){
-     button(account,tr('Retirer l’accès','إلغاء الوصول'),()=>{if(confirm(tr('Retirer cet accès Google ? Les données financières seront conservées.','إلغاء وصول Google؟ ستبقى البيانات المالية محفوظة.')))void act('link',{partnerId:selected,email:'',before:linked,beforeCode:code});});
+     button(account,tr('Retirer l’accès','إلغاء الوصول'),()=>{if(confirm(tr('Retirer cet accès partenaire ? Les données financières seront conservées.','إلغاء وصول الشريك؟ ستبقى البيانات المالية محفوظة.')))void act('link',{partnerId:selected,email:'',before:linked,beforeCode:code});});
    }
    const overview=card(host,partner.name+' · '+partner.storeName);
    const grid=metrics(overview);
@@ -410,7 +410,7 @@ export function mountGlobalPartnershipReport(parent,load){
      if(!incomplete.length){
        const g=metrics(body),sum=k=>all.every(x=>Number.isFinite(x[k]))?all.reduce((n,x)=>n+x[k],0):null;
        metric(g,tr('Magasins','المتاجر'),String(stores.length));
-       metric(g,tr('Comptes Google liés','حسابات Google المرتبطة'),String(accounts.filter(x=>x.email).length));
+       metric(g,tr('Comptes partenaires liés','حسابات الشركاء المرتبطة'),String(accounts.filter(x=>x.email).length));
        metric(g,tr('Partenariats','الشراكات'),String(all.length));
        metric(g,tr('Capital investi','رأس المال المستثمر'),fmt(sum('invested')));
        metric(g,tr('Capital actuel estimé','رأس المال الحالي التقديري'),fmt(sum('equity')));
@@ -422,13 +422,13 @@ export function mountGlobalPartnershipReport(parent,load){
        const warning=all.some(summaryNeedsReview);
        if(warning)el(body,'p',tr('Certains partenariats sont à vérifier. Les montants restent provisoires.','بعض الشراكات تحتاج إلى مراجعة. تبقى المبالغ تقديرية.'),'partnership-warning');
        button(body,tr('Exporter le détail consolidé CSV','تصدير التفاصيل المجمعة CSV'),()=>{
-         const rows=[[tr('Magasin Firebase','متجر Firebase'),tr('Partenaire','الشريك'),tr('Magasin associé','المتجر الشريك'),tr('Compte Google','حساب Google'),tr('Mise initiale partenaire CAD','مساهمة الشريك الأولية CAD'),tr('Apports partenaire CAD','مساهمات الشريك CAD'),tr('Part des profits %','حصة الأرباح %'),tr('Bénéfice partenaire CAD (estimé)','أرباح الشريك CAD (تقديرية)'),tr('Capital partenaire CAD (estimé)','رأس مال الشريك CAD (تقديري)'),tr('Capital total CAD (estimé)','رأس المال الإجمالي CAD (تقديري)'),tr('Stock CAD au coût','المخزون بالتكلفة CAD'),tr('Ventes CAD','المبيعات CAD'),tr('Ventes DZD','المبيعات DZD'),tr('Reçu CAD','المستلم CAD'),tr('Envoyé DZD','المرسل DZD'),tr('Taux DZD/CAD','سعر DZD/CAD'),tr('Source du taux','مصدر السعر'),tr('Données à vérifier','بيانات للمراجعة')]];
+         const rows=[[tr('Magasin Firebase','متجر Firebase'),tr('Partenaire','الشريك'),tr('Magasin associé','المتجر الشريك'),tr('Compte vérifié','حساب مؤكد'),tr('Mise initiale partenaire CAD','مساهمة الشريك الأولية CAD'),tr('Apports partenaire CAD','مساهمات الشريك CAD'),tr('Part des profits %','حصة الأرباح %'),tr('Bénéfice partenaire CAD (estimé)','أرباح الشريك CAD (تقديرية)'),tr('Capital partenaire CAD (estimé)','رأس مال الشريك CAD (تقديري)'),tr('Capital total CAD (estimé)','رأس المال الإجمالي CAD (تقديري)'),tr('Stock CAD au coût','المخزون بالتكلفة CAD'),tr('Ventes CAD','المبيعات CAD'),tr('Ventes DZD','المبيعات DZD'),tr('Reçu CAD','المستلم CAD'),tr('Envoyé DZD','المرسل DZD'),tr('Taux DZD/CAD','سعر DZD/CAD'),tr('Source du taux','مصدر السعر'),tr('Données à vérifier','بيانات للمراجعة')]];
          for(const shop of shopGroups)for(const s of shop.summaries)rows.push([shop.name,s.partner.name,s.partner.storeName,s.partner.partnerEmail||'',s.initial.partner,s.capital.partner,s.partner.partnerShare,s.partnerProfit,s.partnerCurrent,s.equity,s.stockCAD,s.sales.CAD,s.sales.DZD,s.transferredCAD,s.transferredDZD,s.averageRate,s.hasActualRate?tr('Transferts','التحويلات'):tr('Initial','أولي'),summaryNeedsReview(s)?tr('Oui','نعم'):tr('Non','لا')]);
          downloadCsv('stock-phone-partenaires-magasins-'+periodBounds('today').to+'.csv',rows);
        },true);
      }
      const controls=el(body,'div','','partner-report-fields');
-     const view=choose(controls,tr('Regrouper par','التجميع حسب'),[['store',tr('Magasin','المتجر')],['account',tr('Compte Google partenaire','حساب Google للشريك')]],'store');
+     const view=choose(controls,tr('Regrouper par','التجميع حسب'),[['store',tr('Magasin','المتجر')],['account',tr('Compte partenaire','حساب الشريك')]],'store');
      view.disabled=incomplete.length>0;
      const q=field(controls,tr('Rechercher un magasin, partenaire ou Gmail','البحث عن متجر أو شريك أو Gmail'),'search','');q.required=false;
      const list=el(body,'div','','partner-report-list');
@@ -451,7 +451,7 @@ export function mountGlobalPartnershipReport(parent,load){
          const filtered=accounts.filter(group=>matches([group.email,group.name,...group.members.flatMap(m=>[m.shopName,m.summary.partner.name,m.summary.partner.storeName])]));
          for(const group of filtered){
            const section=card(list,group.name);section.classList.add('partner-consolidated');
-           el(section,'p',group.email||tr('Sans compte Google lié · partenariat distinct','بدون حساب Google مرتبط · شراكة منفصلة'),'partnership-hint');
+           el(section,'p',group.email||tr('Sans compte lié · partenariat distinct','بدون حساب مؤكد مرتبط · شراكة منفصلة'),'partnership-hint');
            const g=metrics(section);
            metric(g,tr('Magasins','المتاجر'),String(group.storeCount),group.members.length+' '+tr('partenariats','شراكات'));
            metric(g,tr('Mises initiales personnelles','المساهمات الأولية الشخصية'),fmt(group.initial));
@@ -497,8 +497,8 @@ export function mountPartnerAccount(parent,{list,load,initialLinks=[],target=''}
   const reload=button(panel,tr('Actualiser mes partenariats','تحديث شراكاتي'),refresh);
   function display(){
     body.replaceChildren();
-    if(target&&!items.some(i=>i.id===target))el(body,'p',tr('Ce partenariat n’est pas encore accessible. Accepte le code dans Réglages avec le compte Google invité.','لا يمكن الوصول إلى الشراكة بعد. اقبل الرمز في الإعدادات بحساب Google المدعو.'),'partnership-warning');
-    if(!items.length){el(body,'p',tr('Aucun partenariat accessible. Vérifie le compte Google avec le magasin.','لا توجد شراكات متاحة. تحقق من حساب Google مع المتجر.'));return;}
+    if(target&&!items.some(i=>i.id===target))el(body,'p',tr('Ce partenariat n’est pas encore accessible. Accepte le code dans Réglages avec l’adresse invitée vérifiée.','لا يمكن الوصول إلى الشراكة بعد. اقبل الرمز في الإعدادات بحساب مؤكد المدعو.'),'partnership-warning');
+    if(!items.length){el(body,'p',tr('Aucun partenariat accessible. Vérifie l’adresse de ton compte avec le magasin.','لا توجد شراكات متاحة. تحقق من حساب مؤكد مع المتجر.'));return;}
     const complete=items.filter(i=>!i.error);
     if(complete.length===items.length){
       const all=complete.map(i=>summarizePartner(i.records[0],i.records,i.phones));

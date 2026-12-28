@@ -1,7 +1,7 @@
 import {isDocumentId,normalizeEmail,validCountry,memberInvitationUrl,invitationState,invitationMatchesApplication,invitationRecipient,createPartnerCode,validPartnerCode,normalizePartnerCode} from './accounts.mjs?v=80';
 import { CLIENT_BATCH_LIMIT,cents,customerProfile,validDueDate,validOrder,clientRecords,allocateInstallment,clientPhoneFields,currencyOf,fullyCollected,globalPaymentPlan,groupStepId,groupProgress,buildSchedule,orderBalance } from './customers.mjs?v=80';
 import { validatePartner, validateEntry, partnerData, assignmentPlan, normalizePartnerEmail, partnerLinkId, partnerViewerIds } from './partnerships.mjs?v=80';
-import { t } from './language.mjs';
+import { t, language } from './language.mjs';
 import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices, planManualReceipt } from './core.mjs?v=80';
 import { firebaseConfig } from './config.mjs';
 
@@ -47,15 +47,14 @@ async function authorize(signIn,{forceToken=false}={}) {
     const [superDoc,memberDoc]=await Promise.all(['superAdmins','members'].map(collection=>sdk.getDocFromServer(sdk.doc(db,collection,uid))));
     access=memberDoc.data() || {};
     access.superAdmin=superDoc.data()?.active===true;
-    access.email=auth.currentUser.email;
-    let token=await authSdk.getIdTokenResult(auth.currentUser,forceToken);
-    // A restored Google session may have a stale verification claim. Recheck it
-    // with Firebase instead of inferring Google authentication from @gmail.com.
-    if(!forceToken&&token.signInProvider==='google.com'&&token.claims.email_verified!==true){
-      token=await authSdk.getIdTokenResult(auth.currentUser,true);
+    const user=auth.currentUser;
+    access.email=user.email;
+    let token=await authSdk.getIdTokenResult(user,forceToken);
+    // Recheck a restored session if its verification claim may be stale.
+    if(!forceToken&&['google.com','password'].includes(token.signInProvider)&&token.claims.email_verified!==true){
+      token=await authSdk.getIdTokenResult(user,true);
     }
-    access.signInProvider=token.signInProvider;
-    access.googleVerified=token.signInProvider==='google.com'&&token.claims.email_verified===true;
+    setPartnerIdentity(user,token);
     access.uid=uid;
     if(access.shop) access.name=(await sdk.getDocFromServer(sdk.doc(db,'stores',access.shop))).data()?.name || t('Magasin');
   } catch (error) {
@@ -65,6 +64,35 @@ async function authorize(signIn,{forceToken=false}={}) {
     if (['auth/invalid-credential','auth/user-not-found','auth/wrong-password'].includes(error.code)) throw Error(t('Courriel ou mot de passe incorrect.'));
     throw error;
   }
+}
+function setPartnerIdentity(user,token){
+  access.email=user.email;
+  access.signInProvider=token.signInProvider;
+  access.emailVerified=token.claims.email_verified===true;
+  access.googleVerified=token.signInProvider==='google.com'&&token.claims.email_verified===true;
+  access.partnerVerified=access.emailVerified&&['google.com','password'].includes(token.signInProvider)&&!!user.email;
+}
+function currentPartnerUser(){
+  const user=auth?.currentUser;
+  if(!user||!access?.uid||user.uid!==access.uid||!user.email)throw Error('partner-access');
+  return user;
+}
+export async function refreshPartnerIdentity(){
+  const user=currentPartnerUser();
+  await authSdk.reload(user);
+  const token=await authSdk.getIdTokenResult(user,true);
+  if(currentPartnerUser().uid!==user.uid)throw Error('partner-access');
+  setPartnerIdentity(user,token);
+  return access.partnerVerified;
+}
+export async function sendPartnerVerification(){
+  // The address comes only from the current Firebase account, never the form.
+  if(await refreshPartnerIdentity())return {alreadyVerified:true};
+  const user=currentPartnerUser();
+  if(!['google.com','password'].includes(access.signInProvider))throw Error('partner-email-required');
+  auth.languageCode=language==='ar'?'ar':'fr';
+  await authSdk.sendEmailVerification(user);
+  return {alreadyVerified:false};
 }
 export async function resumeSession(){
   await connect();
@@ -85,7 +113,7 @@ export function watchAccess(){
     if(!snap.metadata.fromCache && (snap.data()?.active===true)!==access.superAdmin)refresh();
   });
   // Newly authorized or revoked partner links take effect in an already-open session.
-  if(access.googleVerified&&access.email){
+  if(access.partnerVerified&&access.email){
     try{
       const email=normalizePartnerEmail(access.email);
       let before=null;
@@ -669,7 +697,7 @@ export async function savePartnership(action,data){
 // Acceptance is scoped to the authenticated recipient. No ledger or stock reads/writes are needed.
 let partnerAcceptanceInFlight=false;
 export async function acceptPartnerInvitation(input){
-  if(!access?.googleVerified||!access.email)throw Error('partner-google-required');
+  if(!access?.partnerVerified||!access.email)throw Error('partner-email-required');
   const code=normalizePartnerCode(input);if(!validPartnerCode(code))throw Error('partner-code-invalid');
   const email=normalizePartnerEmail(access.email),actor=access.uid;
   const invite=sdk.doc(db,'partnerInvitations',code);
@@ -690,7 +718,7 @@ export async function acceptPartnerInvitation(input){
       const viewer=sdk.doc(db,'stores',i.shop,'partnerViewers',email);
       const p=sdk.doc(db,'stores',i.shop,'partnershipFinance',i.partnerId);
       const existing=(await tx.get(viewer)).data();
-      if(access?.uid!==actor||!access.googleVerified||normalizePartnerEmail(access.email)!==email)throw Error('partner-access');
+      if(access?.uid!==actor||!access.partnerVerified||normalizePartnerEmail(access.email)!==email)throw Error('partner-access');
       const ids=partnerViewerIds(existing?.partnerIds,i.partnerId,true);
       const now=new Date().toISOString();
       tx.update(invite,{status:'accepted',acceptedBy:actor,acceptedAt:now});
@@ -730,7 +758,7 @@ export async function loadGlobalPartnerships(){
 
 // Read-only portal: identity and permissions are enforced by Firestore, not by UI filters.
 export async function listPartnerLinks(){
-  if(!access?.googleVerified||!access.email)return [];
+  if(!access?.partnerVerified||!access.email)return [];
   let email;
   try{email=normalizePartnerEmail(access.email);}catch{return [];}
   const actor=access.uid;
@@ -743,7 +771,7 @@ export async function listPartnerLinks(){
   });
 }
 export async function loadPartnerAccount(link){
-  if(!access?.googleVerified||!access.email)throw Error('partner-access');
+  if(!access?.partnerVerified||!access.email)throw Error('partner-access');
   const email=normalizePartnerEmail(access.email),actor=access.uid;
   const {shop,partnerId}=link,key=partnerLinkId(shop,partnerId);
   const permission=sdk.doc(db,'partnerAccounts',email,'links',key);

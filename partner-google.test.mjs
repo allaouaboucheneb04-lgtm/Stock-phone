@@ -27,7 +27,7 @@ function harness(){
  const viewer=(s,e)=>full('stores',s,'partnerViewers',e);
  const link=(e,s,p)=>full('partnerAccounts',e,'links',partnerLinkId(s,p));
  const inventory=s=>full('stores',s,'shop','inventory');
- const access={uid:'admin',email:'admin@gmail.com',shop,role:'admin',googleVerified:true};
+ const access={uid:'admin',email:'admin@gmail.com',shop,role:'admin',partnerVerified:true};
  const snap=path=>({data:()=>docs.get(path),exists:()=>docs.has(path)});
  const add=(path,data)=>docs.set(path,data);
  const sdk={
@@ -60,8 +60,8 @@ function harness(){
 }
 test('both partnerships require code acceptance and one Google identity can accept multiple',async()=>{
  const h=harness();
- const admin=()=>Object.assign(h.access,{uid:'admin',role:'admin',email:'admin@gmail.com',googleVerified:true});
- const recipient=(addr)=>{Object.assign(h.access,{email:addr,uid:addr,googleVerified:true});delete h.access.role;};
+ const admin=()=>Object.assign(h.access,{uid:'admin',role:'admin',email:'admin@gmail.com',partnerVerified:true});
+ const recipient=(addr)=>{Object.assign(h.access,{email:addr,uid:addr,partnerVerified:true});delete h.access.role;};
  const issue=async(p,addr,before='',beforeCode='')=>{admin();return h.api.savePartnership('partner-invite',{partnerId:p,email:addr,before,beforeCode});};
  const cancel=async(p,before='',beforeCode='')=>{admin();return h.api.savePartnership('link',{partnerId:p,email:'',before,beforeCode});};
  await assert.rejects(h.api.savePartnership('link',{partnerId:p1,email,before:''}),/partner-code-required/);
@@ -70,7 +70,7 @@ test('both partnerships require code acceptance and one Google identity can acce
  assert.equal(h.docs.get(h.finance(p1)).partnerEmail,'');assert.equal(h.docs.get(h.finance(p1)).partnerInviteStatus,'pending');
  assert.equal(h.docs.has(h.link(email,shop,p1)),false);assert.equal(h.docs.has(h.viewer(shop,email)),false);
  recipient(email2);await assert.rejects(h.api.acceptPartnerInvitation(one.code),/partner-code-invalid/);
- recipient(email);h.access.googleVerified=false;await assert.rejects(h.api.acceptPartnerInvitation(one.code),/partner-google-required/);
+ recipient(email);h.access.partnerVerified=false;await assert.rejects(h.api.acceptPartnerInvitation(one.code),/partner-email-required/);
  recipient(email);assert.equal((await h.api.listPartnerLinks()).length,0);
  await h.api.acceptPartnerInvitation(displayPartnerCode(one.code).toLowerCase());
  await h.api.acceptPartnerInvitation(two.code);await h.api.acceptPartnerInvitation(two.code);
@@ -92,7 +92,7 @@ test('both partnerships require code acceptance and one Google identity can acce
  assert.ok(h.docs.has(h.finance(p1)),'revocation preserves financial config');
 });
 test('new code cancels the old pending code; expiry and cancellation prevent acceptance',async()=>{
- const h=harness(),admin=()=>Object.assign(h.access,{uid:'admin',role:'admin',email:'admin@gmail.com',googleVerified:true});
+ const h=harness(),admin=()=>Object.assign(h.access,{uid:'admin',role:'admin',email:'admin@gmail.com',partnerVerified:true});
  const issue=async(beforeCode='')=>{admin();return h.api.savePartnership('partner-invite',{partnerId:p1,email,before:'',beforeCode});};
  const a=await issue(),b=await issue(a.code);
  assert.equal(h.docs.get('partnerInvitations/'+a.code).status,'cancelled');
@@ -141,11 +141,11 @@ test('invitee discovers two shops, reads only explicitly assigned phones and own
  assert.ok(h.queries.filter(q=>q.path.endsWith('partnershipFinance')).every(q=>q.constraints.some(c=>c.key==='partnerId'&&c.val===p1)&&q.constraints.some(c=>c.key==='type')));
  h.docs.delete(h.link(email,shop,p1));
  await assert.rejects(()=>h.api.loadPartnerAccount(links.find(l=>l.shop===shop)),/partner-access/);
- h.access.googleVerified=false;
+ h.access.partnerVerified=false;
  assert.equal((await h.api.listPartnerLinks()).length,0);
 });
-test('rules and UI implement server-enforced Google-only and read-only behavior (static)',()=>{
- assert.match(rules,/email_verified==true/);assert.match(rules,/sign_in_provider=='google.com'/);
+test('rules and UI implement server-enforced verified-email and read-only behavior (static)',()=>{
+ assert.match(rules,/email_verified==true/);assert.match(rules,/sign_in_provider in \['google.com','password'\]/);
  assert.match(rules,/allow read: if resource\.data\.type in \['entry','reversal','assignment'\] && linkedPartner\(shop,resource\.data\.partnerId\)/);
  assert.match(rules,/allow get: if signed\(\) && kind in \['phones','sales'\] && adminActive\(\) && partnerPhoneReader\(shop,id\)/);
  assert.doesNotMatch(rules,/allow (?:read|list): if .*partnerPhoneReader/);

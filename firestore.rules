@@ -8,10 +8,10 @@ service cloud.firestore {
   function memberData(){return get(/databases/$(database)/documents/members/$(uid())).data;}
   function permitted(shop,key){return role(shop,'admin') && (!('permissions' in memberData()) || key in memberData().permissions);}
   function manager(shop){return role(shop,'admin') && !('permissions' in memberData());}
-  // Partner access is tied to a verified Google sign-in, never a client-supplied role.
-  function googleEmail(email){
+  // Partner access is tied to a verified account email (Google or Firebase password), never a client-supplied role.
+  function verifiedPartnerEmail(email){
     return signed() && request.auth.token.email_verified==true &&
-      request.auth.token.firebase.sign_in_provider=='google.com' &&
+      request.auth.token.firebase.sign_in_provider in ['google.com','password'] &&
       email is string && email!='' && request.auth.token.email.lower()==email;
   }
   function partnerAddress(email){
@@ -20,12 +20,12 @@ service cloud.firestore {
   }
   function linkedPartner(shop,p){
     return p is string && p!='' &&
-      googleEmail(get(/databases/$(database)/documents/stores/$(shop)/partnershipFinance/$(p)).data.get('partnerEmail',''));
+      verifiedPartnerEmail(get(/databases/$(database)/documents/stores/$(shop)/partnershipFinance/$(p)).data.get('partnerEmail',''));
   }
   function partnerStoreReader(shop){
     let email=request.auth.token.email.lower();
     let viewer=/databases/$(database)/documents/stores/$(shop)/partnerViewers/$(email);
-    return googleEmail(email) && exists(viewer) && get(viewer).data.partnerIds.size()>0;
+    return verifiedPartnerEmail(email) && exists(viewer) && get(viewer).data.partnerIds.size()>0;
   }
   function partnerPhoneReader(shop,id){
     let key='assignment-'+id;
@@ -39,7 +39,7 @@ service cloud.firestore {
   function acceptedPartnerCode(code,shop,p,email){
     let i=get(invitePath(code)).data;
     let a=getAfter(invitePath(code)).data;
-    return partnerCode(code) && googleEmail(email) && i.shop==shop && i.partnerId==p && i.email==email &&
+    return partnerCode(code) && verifiedPartnerEmail(email) && i.shop==shop && i.partnerId==p && i.email==email &&
       i.status=='pending' && i.expires>request.time.toMillis() && a.status=='accepted' && a.acceptedBy==uid();
   }
   function pendingPartnerConfig(c,code,email,expiry){
@@ -67,7 +67,7 @@ service cloud.firestore {
       let config=partnerConfigPath(i.shop,i.partnerId);
       let link=/databases/$(database)/documents/partnerAccounts/$(i.email)/links/$(key);
       let viewer=/databases/$(database)/documents/stores/$(i.shop)/partnerViewers/$(i.email);
-      return googleEmail(i.email) && i.status=='pending' && i.expires>request.time.toMillis() &&
+      return verifiedPartnerEmail(i.email) && i.status=='pending' && i.expires>request.time.toMillis() &&
         d().diff(i).affectedKeys().hasOnly(['status','acceptedBy','acceptedAt']) &&
         d().status=='accepted' && d().acceptedBy==uid() && d().acceptedAt is string &&
         pendingPartnerConfig(get(config).data,code,i.email,i.expires) &&
@@ -82,7 +82,7 @@ service cloud.firestore {
         d().diff(i).affectedKeys().hasOnly(['status']) &&
         (c.partnerInviteCode!=code || c.partnerInviteStatus=='cancelled');
     }
-    allow get: if googleEmail(resource.data.email) || manager(resource.data.shop);
+    allow get: if verifiedPartnerEmail(resource.data.email) || manager(resource.data.shop);
     allow list: if false;
     allow create: if creates();
     allow update: if accepts() || cancels();
@@ -104,7 +104,7 @@ service cloud.firestore {
         activePartnerConfig(c,c.partnerInviteCode,email) &&
         acceptedPartnerCode(c.partnerInviteCode,d.shop,d.partnerId,email);
     }
-    allow get,list: if googleEmail(email);
+    allow get,list: if verifiedPartnerEmail(email);
     allow create,update: if validLink() || acceptingLink();
     allow delete: if manager(resource.data.shop);
   }
@@ -231,7 +231,7 @@ service cloud.firestore {
           activePartnerConfig(getAfter(partnerConfigPath(shop,i.partnerId)).data,code,email) &&
           acceptedPartnerCode(code,shop,i.partnerId,email);
       }
-      allow get: if manager(shop) || googleEmail(email);
+      allow get: if manager(shop) || verifiedPartnerEmail(email);
       allow create,update: if (manager(shop) && partnerAddress(email) &&
         request.resource.data.keys().hasOnly(['partnerIds']) &&
         request.resource.data.partnerIds is list &&
@@ -414,7 +414,7 @@ service cloud.firestore {
           acceptedPartnerCode(code,shop,id,email);
       }
       allow read: if manager(shop) || superUser();
-      allow get: if resource.data.type=='partner' && googleEmail(resource.data.get('partnerEmail',''));
+      allow get: if resource.data.type=='partner' && verifiedPartnerEmail(resource.data.get('partnerEmail',''));
       allow read: if resource.data.type in ['entry','reversal','assignment'] && linkedPartner(shop,resource.data.partnerId);
       allow update: if manager(shop) && linkChange();
       allow update: if manager(shop) && issuesCode();
