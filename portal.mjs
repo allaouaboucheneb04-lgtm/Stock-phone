@@ -1,8 +1,9 @@
-import { mountGlobalPartnershipReport, mountPartnerAccount } from './partnerships-ui.mjs?v=78';
+import {memberInvitationUrl,partnerInvitationUrl,partnerTarget,invitationState} from './accounts.mjs?v=79';
+import { mountGlobalPartnershipReport, mountPartnerAccount } from './partnerships-ui.mjs?v=79';
 import { t, locale, languagePicker, language } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,loadGlobalPartnerships,listPartnerLinks,loadPartnerAccount,logout} from './store.mjs?v=78';
-import {money,canAccess} from './core.mjs?v=78';
+import {access,callShop,roster,removeEmployee,invitations,cancelInvitation,loadGlobalPartnerships,listPartnerLinks,loadPartnerAccount,logout,listStores,loadStockPartners} from './store.mjs?v=79';
+import {money,canAccess} from './core.mjs?v=79';
 
 const bilingual=(fr,ar)=>language==='ar'?ar:fr;
 function element(tag,text,parent) {
@@ -64,7 +65,8 @@ function shareLink(panel,title,url){
   output.readOnly=true;output.value=url;
   if(navigator.share)button(panel,t('Partager'),async()=>{await navigator.share({title:'Stock Phone',url});});
   button(panel,t('Copier le lien'),async()=>{
-    await navigator.clipboard.writeText(url);message(panel,t('Lien copié.'));
+    try{await navigator.clipboard.writeText(url);message(panel,t('Lien copié.'));}
+    catch{output.focus();output.select();message(panel,bilingual('Sélectionne le lien puis copie-le.','حدد الرابط ثم انسخه.'));}
   });
 }
 async function applicationForm(panel){
@@ -77,6 +79,7 @@ async function applicationForm(panel){
       element('h2',t('Activation en attente'),status);
       element('p',application.name+' · '+(application.scope==='existing'?bilingual('Un administrateur du magasin doit approuver ton accès.','يجب على مسؤول المتجر الموافقة على وصولك.'):application.role==='admin'?t('Le super admin doit approuver ton magasin.'):t('Le responsable du magasin doit approuver ton accès employé.')),status);
       button(status,t('Actualiser'),refresh);
+      button(status,bilingual('Se déconnecter pour changer de compte','تسجيل الخروج لتغيير الحساب'),async()=>{await logout();location.reload();});
       return;
     }
     if(application?.status==='rejected')element('p',t('Ta demande pour ')+application.name+t(' a été refusée. Tu peux soumettre une nouvelle demande.'),status);
@@ -132,60 +135,114 @@ async function approvals(panel){
     }
   }
   button(box,t('Actualiser les demandes'),refresh);
+  box.addEventListener('invitations-changed',()=>void refresh().catch(e=>message(box,e.message)));
   try{await refresh();}catch(e){message(box,e.message);}
 }
 async function team(panel){
-  if(access.superAdmin && !access.role){
-    element('h2',t('Créer mon magasin'),panel);
-    form(panel,t('Créer et ouvrir mon magasin'),f=>{
-      const name=field(f,t('Nom de mon magasin'));
-      name.maxLength=120;
+  const full=access.role==='admin'&&!Object.hasOwn(access,'permissions'),manages=access.superAdmin||full;
+  const storeSection=element('section','',panel);storeSection.className='account-management-section';
+  element('h2',bilingual('Magasins','المتاجر'),storeSection);
+  if(access.role==='admin'){
+    element('strong',access.name||t('Magasin'),storeSection);
+    element('p',bilingual('Ton magasin actif · ','متجرك النشط · ')+countryName(access.workCountry),storeSection);
+    if(full){element('p',bilingual('Responsable : stock, finances, partenaires et équipe de ce magasin.','مسؤول عن المخزون والمالية والشركاء والفريق لهذا المتجر.'),storeSection);}
+  }
+  const dashboard=element('div','',storeSection);
+  let shops=[];
+  if(access.superAdmin){
+    const refreshStores=async()=>{
+      shops=await listStores();dashboard.replaceChildren();
+      element('p',shops.length+' '+bilingual('magasin(s) enregistré(s)','متجر مسجل'),dashboard);
+      for(const shop of shops){
+        const row=element('article','',dashboard);row.className='approval-card';
+        element('strong',shop.name||shop.id,row);
+        element('p',shop.id===access.shop?bilingual('Mon magasin actif','متجري النشط'):bilingual('Magasin indépendant · gestion par son responsable','متجر مستقل · يديره مسؤوله'),row);
+      }
+      if(!shops.length)element('p',bilingual('Aucun magasin enregistré.','لا يوجد متجر مسجل.'),dashboard);
+    };
+    button(storeSection,bilingual('Actualiser les magasins','تحديث المتاجر'),refreshStores);
+    try{await refreshStores();}catch(e){message(storeSection,e.message);}
+  }
+  if(access.superAdmin&&!access.role){
+    form(storeSection,t('Créer et ouvrir mon magasin'),f=>{
+      const name=field(f,t('Nom de mon magasin'));name.maxLength=120;
       const workCountry=countryPicker(f);
-      return async()=>{
-        await callShop('createOwnStore',{name:name.value.trim(),workCountry:workCountry.value});
-        location.reload();
-      };
+      return async()=>{await callShop('createOwnStore',{name:name.value.trim(),workCountry:workCountry.value});location.reload();};
     });
   }
   const reviews=element('section','',panel);
-  const manages=access.superAdmin||(access.role==='admin'&&!Array.isArray(access.permissions));
-  if(access.role==='admin'){
-    element('h2',t('Inscription des employés'),panel);
-    element('p',t('Code magasin · ')+access.shop,panel);
-    const url=new URL(location.pathname,location.origin);
-    url.searchParams.set('magasin',access.shop);
-    shareLink(panel,t('Lien d’inscription employé'),url.href);
+  if(full){
+    const enrollment=element('section','',panel);enrollment.className='account-management-section';
+    element('h2',t('Inscription des employés'),enrollment);
+    element('p',t('Code magasin · ')+access.shop,enrollment);
+    const url=new URL(location.pathname,location.origin);url.searchParams.set('magasin',access.shop);
+    shareLink(enrollment,t('Lien d’inscription employé'),url.href);
+    element('p',bilingual('Une inscription ne donne pas accès au stock avant ta validation.','لن يسمح التسجيل بالوصول إلى المخزون قبل موافقتك.'),enrollment);
   }
-  const listing=element('section','',panel);
+  const listing=element('section','',panel);listing.className='account-management-section';
+  let selectedShop='',selectedStatus='active';
   async function refresh(){
     const invites=await invitations();
     const members=access.role==='admin'?await roster():[];
     listing.replaceChildren();
-    element('h3',t('Invitations'),listing);
-    if(!invites.length)element('p',t('Aucune invitation.'),listing);
-    for(const i of invites){
-      const status=i.status==='accepted'?t('Acceptée'):i.status==='submitted'?t('Inscription à valider'):i.status==='rejected'?t('Refusée'):i.status==='cancelled'?t('Annulée'):i.expires<Date.now()?t('Expirée'):t('En attente');
-      const row=element('p',(i.name?i.name+' · ':'')+i.email+' · '+(i.scope==='existing'?bilingual('Coadministrateur','مسؤول مشارك'):i.role==='admin'?t('Responsable du magasin'):t('Employé'))+' · '+status+' · '+countryName(i.workCountry),listing);
-      if(status===t('En attente')){
-        button(row,t('Copier l’invitation'),async()=>{
-          const link=new URL(location.pathname,location.origin);
-          link.hash='invitation='+i.id;
-          await navigator.clipboard.writeText(link.href);
-          message(listing,t('Lien copié.'));
+    element('h2',bilingual('Suivi des invitations','متابعة الدعوات'),listing);
+    const filter=element('label',bilingual('État','الحالة'),listing);filter.className='form-field';
+    const statusPicker=element('select','',filter);
+    for(const [id,label] of [['active',bilingual('En attente / à valider','قيد الانتظار / للموافقة')],['all',bilingual('Tous les états','كل الحالات')],['accepted',t('Acceptée')],['cancelled',t('Annulée')],['rejected',t('Refusée')],['expired',t('Expirée')]])element('option',label,statusPicker).value=id;
+    statusPicker.value=selectedStatus;
+    const shopNames=new Map(shops.map(s=>[s.id,s.name]));
+    if(access.shop)shopNames.set(access.shop,access.name);
+    let shopPicker=null;
+    if(access.superAdmin){
+      const field=element('label',bilingual('Filtrer par magasin','تصفية حسب المتجر'),listing);field.className='form-field';
+      shopPicker=element('select','',field);
+      element('option',bilingual('Tous les magasins','كل المتاجر'),shopPicker).value='';
+      for(const i of invites)if(!shopNames.has(i.shop))shopNames.set(i.shop,i.name||i.shop);
+      for(const [id,name] of shopNames)element('option',name,shopPicker).value=id;
+      shopPicker.value=selectedShop;
+    }
+    const rows=element('div','',listing);
+    const renderInvites=()=>{
+      rows.replaceChildren();
+      const filtered=invites.filter(i=>{
+        const state=invitationState(i);
+        return (!selectedShop||i.shop===selectedShop)&&(selectedStatus==='all'||(selectedStatus==='active'?['pending','submitted'].includes(state):selectedStatus===state));
+      });
+      if(!filtered.length)element('p',bilingual('Aucune invitation pour ce filtre.','لا توجد دعوات تطابق هذا المرشح.'),rows);
+      for(const i of filtered){
+        const state=invitationState(i);
+        const status=({accepted:t('Acceptée'),submitted:t('Inscription à valider'),rejected:t('Refusée'),cancelled:t('Annulée'),expired:t('Expirée'),pending:t('En attente')})[state]||state;
+        const row=element('article','',rows);row.className='approval-card invitation-card';
+        element('strong',i.email,row);
+        element('p',(shopNames.get(i.shop)||i.name||i.shop)+' · '+(i.scope==='existing'?bilingual('Coadministrateur','مسؤول مشارك'):i.role==='admin'?t('Responsable du magasin'):t('Employé'))+' · '+countryName(i.workCountry),row);
+        const badge=element('span',status,row);badge.className='invitation-status '+state;
+        const canManage=(full&&i.shop===access.shop)||(access.superAdmin&&i.role==='admin');
+        if(state==='pending'&&canManage){
+          const url=memberInvitationUrl(i.id,location.href);
+          button(row,t('Copier l’invitation'),async()=>{try{await navigator.clipboard.writeText(url);message(row,t('Lien copié.'));}catch{prompt(bilingual('Copie le lien :','انسخ الرابط:'),url);}});
+          if(navigator.share)button(row,t('Partager'),async()=>{try{await navigator.share({title:'Stock Phone',url});}catch(e){if(e.name!=='AbortError')throw e;}});
+        }
+        if(['pending','submitted'].includes(state)&&canManage)button(row,bilingual('Annuler l’invitation','إلغاء الدعوة'),async()=>{
+          if(!confirm(bilingual('Annuler cette invitation et sa demande éventuelle ?','إلغاء الدعوة والطلب المرتبط بها؟')))return;
+          await cancelInvitation(i.id);await refresh();reviews.querySelector('section')?.dispatchEvent(new Event('invitations-changed'));
         });
       }
-      if(status===t('En attente'))button(row,t('Annuler'),async()=>{await cancelInvitation(i.id);await refresh();});
-    }
+    };
+    statusPicker.onchange=()=>{selectedStatus=statusPicker.value;renderInvites();};
+    if(shopPicker)shopPicker.onchange=()=>{selectedShop=shopPicker.value;renderInvites();};
+    renderInvites();
     if(access.role==='admin'){
       element('h3',t('Équipe'),listing);
       for(const m of members){
         const row=element('article','',listing);row.className='approval-card';element('strong',m.email+' · '+(m.role==='admin'?t('Administrateur'):t('Employé'))+' · '+countryName(m.workCountry),row);
-        const country=countryPicker(row,m.workCountry);
-        button(row,bilingual('Enregistrer le pays','حفظ البلد'),async()=>{
-          if(!await saveMemberCountry(row,m.uid,country.value))return;
-          if(m.uid===access.uid)location.reload();else await refresh();
-        });
-        if(manages&&m.uid!==access.uid){
+        if(full||m.uid===access.uid){
+          const country=countryPicker(row,m.workCountry);
+          button(row,bilingual('Enregistrer le pays','حفظ البلد'),async()=>{
+            if(!await saveMemberCountry(row,m.uid,country.value))return;
+            if(m.uid===access.uid)location.reload();else await refresh();
+          });
+        }
+        if(full&&m.uid!==access.uid){
           const details=element('details','',row);details.className='permission-editor';element('summary',bilingual('Permissions par fonction','الصلاحيات حسب الوظيفة'),details);
           const fullWrap=element('label','',details),full=element('input','',fullWrap);full.type='checkbox';full.checked=!Array.isArray(m.permissions);fullWrap.append(document.createTextNode(bilingual('Accès par défaut (complet pour son rôle)','الوصول الافتراضي الكامل حسب الدور')));
           const options=m.role==='employee'?[['sales','Enregistrer des ventes','تسجيل المبيعات']]:[['suppliers','Gérer les fournisseurs','إدارة الموردين'],['cash','Enregistrer les mouvements de caisse','تسجيل حركات الصندوق'],['closing','Clôturer la caisse','إغلاق الصندوق'],['transfers','Envoyer / confirmer les transferts d’argent','إرسال وتأكيد التحويلات']];
@@ -194,7 +251,7 @@ async function team(panel){
           element('p',bilingual('Les administrateurs conservent la lecture de toutes les données et les fonctions de stock, ventes et logistique. Les permissions ci-dessus contrôlent les écritures des quatre modules.','يحتفظ المسؤولون بقراءة البيانات ووظائف المخزون والمبيعات واللوجستيات. تتحكم الصلاحيات أعلاه في الكتابة في الوحدات الأربع.'),details);
           button(details,bilingual('Enregistrer les permissions','حفظ الصلاحيات'),async()=>{await callShop('setPermissions',{uid:m.uid,full:full.checked,permissions:checks.filter(x=>x.checked).map(x=>x.value)});message(details,bilingual('Permissions enregistrées.','تم حفظ الصلاحيات.'));await refresh();});
         }
-        if(manages&&m.role==='employee')button(row,t('Retirer'),async()=>{
+        if(full&&m.role==='employee')button(row,t('Retirer'),async()=>{
           if(confirm(t('Retirer l’accès de ')+m.email+' ?')){await removeEmployee(m.uid);await refresh();}
         });
       }
@@ -213,7 +270,7 @@ async function team(panel){
     });
   }
   if(access.superAdmin) invite('admin',t('Inviter un magasin'));
-  if(access.role==='admin'&&manages){
+  if(full){
     const invitationSection=element('section','',panel);
     invitationSection.className='team-invitations';
     element('h2',bilingual('Inviter un membre de l’équipe','دعوة عضو في الفريق'),invitationSection);
@@ -247,8 +304,29 @@ async function team(panel){
       };
     });
     invitationSection.append(links);
-    const version=element('p','Stock Phone · v69',invitationSection);
-    version.style.cssText='font-size:11px;color:#536a73;margin:8px 0 0';
+    
+  }
+  if(full){
+    const partners=element('section','',panel);partners.className='account-management-section';
+    element('h2',bilingual('Accès Google des partenaires','دخول الشركاء عبر Google'),partners);
+    element('p',bilingual('Lecture du partenariat uniquement. Une adresse autorisée peut accéder à plusieurs partenariats. Les invitations sont partagées par le magasin, pas envoyées automatiquement.','قراءة الشراكة فقط. يمكن لحساب مصرح له الوصول إلى عدة شراكات. يشارك المتجر الدعوات ولا ترسل تلقائيًا.'),partners);
+    const manage=element('button',bilingual('Gérer les partenaires et leurs accès','إدارة الشركاء وصلاحياتهم'),partners);manage.type='button';manage.className='btn btn-dark';manage.dataset.workNav='partnerships';
+    const pl=element('div','',partners);
+    const refreshPartners=async()=>{
+      const records=await loadStockPartners();pl.replaceChildren();
+      for(const p of records.filter(x=>x.type==='partner')){
+        const row=element('article','',pl);row.className='approval-card invitation-card';
+        element('strong',p.name+' · '+p.storeName,row);
+        element('p',p.partnerEmail?bilingual('Accès autorisé : ','الوصول مصرح به: ')+p.partnerEmail:bilingual('Aucun compte Google autorisé','لم يتم ترخيص حساب Google'),row);
+        if(p.partnerEmail){
+          const url=partnerInvitationUrl(access.shop,p.id,location.href);
+          button(row,bilingual('Copier le lien partenaire','نسخ رابط الشريك'),async()=>{try{await navigator.clipboard.writeText(url);message(row,t('Lien copié.'));}catch{prompt(bilingual('Copie le lien :','انسخ الرابط:'),url);}});
+          if(navigator.share)button(row,t('Partager'),async()=>{try{await navigator.share({title:'Stock Phone',url});}catch(e){if(e.name!=='AbortError')throw e;}});
+        }
+      }
+      if(!records.some(x=>x.type==='partner'))element('p',bilingual('Aucun partenaire créé.','لم يتم إنشاء شركاء.'),pl);
+    };
+    button(partners,t('Actualiser'),refreshPartners);try{await refreshPartners();}catch(e){message(partners,e.message);}
   }
   panel.append(listing);await Promise.all([manages?approvals(reviews):Promise.resolve(),refresh()]);
 }
@@ -292,7 +370,8 @@ async function employee(panel,scan){
   await receipts();
 }
 export async function openPortal(scan){
-  const admin=access.role==='admin';
+  const target=partnerTarget(location.search);
+  const admin=access.role==='admin'&&!target;
   let partnerLinks=[],partnerLoadError=false;
   try{partnerLinks=await listPartnerLinks();}catch{partnerLoadError=true;}
   const parent=admin?document.querySelector('#view-team'):document.body;
@@ -300,19 +379,34 @@ export async function openPortal(scan){
   if(!admin){
     panel.append(languagePicker());
     panel.style.cssText='max-width:46rem;margin:2rem auto;padding:1.5rem';
-    element('h1',access.name || (access.superAdmin?t('Administration des magasins'):partnerLinks.length?bilingual('Espace partenaire','مساحة الشريك'):t('Inscription au magasin')),panel);
+    element('h1',target?bilingual('Espace partenaire','مساحة الشريك'):access.name || (access.superAdmin?t('Administration des magasins'):partnerLinks.length?bilingual('Espace partenaire','مساحة الشريك'):t('Inscription au magasin')),panel);
     element('p',access.email,panel);
     if(access.superAdmin || access.role==='employee') button(panel,t('Créer un code-barres'),()=>openLabel());
     button(panel,t('Se déconnecter'),async()=>{await logout();location.reload();});
+    if(target)button(panel,bilingual('Retour à mon compte (sans le lien)','العودة إلى حسابي بدون الرابط'),()=>{const url=new URL(location.href);url.searchParams.delete('partenaire');url.hash='';location.href=url.href;});
+
   }
   try{
+    if(target){
+      if(!access.googleVerified)element('p',bilingual('Déconnecte-toi et choisis le compte Google autorisé pour ce partenariat.','سجل الخروج واختر حساب Google المصرح به لهذه الشراكة.'),panel);
+      const direct=mountPartnerAccount(panel,{initialLinks:partnerLinks,list:listPartnerLinks,load:loadPartnerAccount,target});
+      if(partnerLoadError)void direct.refresh();
+      return false;
+    }
     if(admin){element('h2',bilingual('Mon pays de travail','بلد عملي'),panel);form(panel,bilingual('Enregistrer mon pays','حفظ بلدي'),f=>{const country=countryPicker(f,access.workCountry);return async()=>{if(await saveMemberCountry(f,access.uid,country.value))location.reload();};});}
+    if(admin || access.superAdmin){
+      const management=element('div','',panel);
+      team(management).catch(error=>message(management,error.message));
+    }
     if(access.superAdmin)mountGlobalPartnershipReport(panel,loadGlobalPartnerships);
-    if(admin || access.superAdmin)team(panel).catch(error=>message(panel,error.message));
     if(access.role==='employee')await employee(panel,scan);
     if(partnerLinks.length||partnerLoadError){
       const partnerPortal=mountPartnerAccount(panel,{initialLinks:partnerLinks,list:listPartnerLinks,load:loadPartnerAccount});
       if(partnerLoadError)void partnerPortal.refresh();
+      // An existing personal partner account can also be waiting for a team invitation.
+      if(!access.role&&!access.superAdmin){
+        try{const {application}=await callShop('myApplication',{});if(application?.status==='pending')await applicationForm(panel);}catch(e){message(panel,e.message);}
+      }
     }else if(!access.role && !access.superAdmin){
       if(access.googleVerified)button(panel,bilingual('Vérifier mon invitation partenaire','التحقق من دعوة الشريك'),()=>location.reload());
       await applicationForm(panel);

@@ -1,6 +1,6 @@
 import {language,locale} from './language.mjs';
-import {CLIENT_BATCH_LIMIT,GLOBAL_PAYMENT_LIMIT,cents,clientRecords,clientSummary,orderBalance,allocateInstallment,currencyOf,phonePayment,groupProgress,buildSchedule,scheduleStatus} from './customers.mjs?v=78';
-import {physicalCountry} from './core.mjs?v=78';
+import {CLIENT_BATCH_LIMIT,GLOBAL_PAYMENT_LIMIT,cents,clientRecords,clientSummary,orderBalance,allocateInstallment,currencyOf,phonePayment,groupProgress,buildSchedule,scheduleStatus} from './customers.mjs?v=79';
+import {physicalCountry} from './core.mjs?v=79';
 const tr=(fr,ar)=>language==='ar'?ar:fr;
 const el=(p,tag,txt='',cls='')=>{const n=document.createElement(tag);n.textContent=txt;if(cls)n.className=cls;p.append(n);return n;};
 const money=(value,currency)=>new Intl.NumberFormat(locale,{style:'currency',currency,currencyDisplay:'code',maximumFractionDigits:2}).format(value/100);

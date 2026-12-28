@@ -1,5 +1,5 @@
-const CACHE_NAME = 'stock-imei-app-v78-valorisation-devises';
-const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=78','./app.mjs','./app.mjs?v=78','./partnerships.mjs','./partnerships.mjs?v=78','./customers.mjs?v=78','./customers-ui.mjs?v=78','./partnerships-ui.mjs','./partnerships-ui.mjs?v=78','./partnership-reports.mjs?v=78','./language.mjs','./labels.mjs','./vendor/code128.js','./box-code128.mjs?v=69','./vendor/qrcode.mjs','./tac.mjs','./tac.mjs?v=69','./db.mjs','./store.mjs','./store.mjs?v=78','./portal.mjs','./portal.mjs?v=78','./config.mjs','./core.mjs','./core.mjs?v=78','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
+const CACHE_NAME = 'stock-imei-app-v79-comptes-invitations';
+const PRE_CACHE = ['./','./index.html','./styles.css','./styles.css?v=79','./app.mjs','./app.mjs?v=79','./accounts.mjs?v=79','./partnerships.mjs','./partnerships.mjs?v=79','./customers.mjs?v=79','./customers-ui.mjs?v=79','./partnerships-ui.mjs','./partnerships-ui.mjs?v=79','./partnership-reports.mjs?v=79','./language.mjs','./labels.mjs','./vendor/code128.js','./box-code128.mjs?v=69','./vendor/qrcode.mjs','./tac.mjs','./tac.mjs?v=69','./db.mjs','./store.mjs','./store.mjs?v=79','./portal.mjs','./portal.mjs?v=79','./config.mjs','./core.mjs','./core.mjs?v=79','./manifest.webmanifest','./icons/icon-180.png','./icons/icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRE_CACHE.map(url=>new Request(url,{cache:'reload'})))).then(() => self.skipWaiting()));
 });

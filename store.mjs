@@ -1,14 +1,16 @@
-import { CLIENT_BATCH_LIMIT,cents,customerProfile,validDueDate,validOrder,clientRecords,allocateInstallment,clientPhoneFields,currencyOf,fullyCollected,globalPaymentPlan,groupStepId,groupProgress,buildSchedule,orderBalance } from './customers.mjs?v=78';
-import { validatePartner, validateEntry, partnerData, assignmentPlan, normalizePartnerEmail, partnerLinkId, partnerViewerIds } from './partnerships.mjs?v=78';
+import {isDocumentId,normalizeEmail,validCountry,memberInvitationUrl,invitationState,invitationMatchesApplication,invitationRecipient} from './accounts.mjs?v=79';
+import { CLIENT_BATCH_LIMIT,cents,customerProfile,validDueDate,validOrder,clientRecords,allocateInstallment,clientPhoneFields,currencyOf,fullyCollected,globalPaymentPlan,groupStepId,groupProgress,buildSchedule,orderBalance } from './customers.mjs?v=79';
+import { validatePartner, validateEntry, partnerData, assignmentPlan, normalizePartnerEmail, partnerLinkId, partnerViewerIds } from './partnerships.mjs?v=79';
 import { t } from './language.mjs';
-import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices, planManualReceipt } from './core.mjs?v=78';
+import { physicalCountry, canAccess, cashDay, cashFigures, cashReversal, isValidImei, normalizeImei, expectedPurchaseRows, purchaseCheckResult, resolveReceipt, planLocalScanBatch, planBulkPrices, planManualReceipt } from './core.mjs?v=79';
 import { firebaseConfig } from './config.mjs';
 
 export const shared = true;
 export let access;
 
 let invitation = new URLSearchParams(location.hash.slice(1)).get('invitation');
-export const invited = Boolean(invitation);
+export let invited = Boolean(invitation);
+export function dismissInvitation(){invitation=null;invited=false;history.replaceState(null,'',location.pathname+location.search);}
 let sdk, authSdk, db, auth, version;
 export async function connect() {
   if (db) return;
@@ -31,15 +33,15 @@ export async function login(email, password) {
 }
 export async function loginGoogle() {
   if(!db)await connect();
-  return authorize(() => authSdk.signInWithPopup(auth,new authSdk.GoogleAuthProvider()));
+  const provider=new authSdk.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});
+  return authorize(() => authSdk.signInWithPopup(auth,provider));
 }
 async function authorize(signIn) {
   try {
     await signIn();
     if(invitation) {
       await callShop('acceptInvite',{id:invitation});
-      invitation=null;
-      history.replaceState(null,'',location.pathname+location.search);
+      dismissInvitation();
     }
     const uid=auth.currentUser.uid;
     const [superDoc,memberDoc]=await Promise.all(['superAdmins','members'].map(collection=>sdk.getDocFromServer(sdk.doc(db,collection,uid))));
@@ -114,7 +116,6 @@ async function rows(collection,...constraints){
 export async function callShop(action,data){
   const uid=auth.currentUser.uid,email=auth.currentUser.email;
   const own=ref('members',uid), app=ref('applications',uid);
-  const validCountry=country=>['CA','DZ'].includes(country);
   if(['createOwnStore','inviteMember','setWorkCountry'].includes(action)&&!validCountry(data.workCountry))throw Error(t("Pays de travail requis / بلد العمل مطلوب"));
   if(action==='setPermissions'){
     if(!(access.superAdmin||(access.role==='admin'&&!Array.isArray(access.permissions)))||data.uid===uid)throw Error(t('Accès refusé.'));
@@ -135,45 +136,83 @@ export async function callShop(action,data){
     return {workCountry:saved.workCountry};
   }
   if(action==='createOwnStore'){
+    if(!access?.superAdmin)throw Error(t('Accès refusé.'));
+    const name=String(data.name||'').trim();if(!name||name.length>120)throw Error('Nom du magasin invalide.');
     const shop=autoId('stores');
     await sdk.runTransaction(db,async tx=>{
-      if((await tx.get(own)).exists())return;
-      tx.set(ref('stores',shop),{name:data.name});
+      if((await tx.get(own)).exists())throw Error('Ce compte est déjà rattaché à un magasin.');
+      tx.set(ref('stores',shop),{name});
       tx.set(own,{shop,role:'admin',email,workCountry:data.workCountry});
     });
     return;
   }
   if(action==='myApplication')return {application:await value(app)};
   if(action==='inviteMember'){
-    const existing=data.role==='admin'&&data.scope==='existing';
-    if(existing&&access.role!=='admin')throw Error(t('Accès refusé.'));
-    const id=autoId('invitations'),shop=data.role==='admin'&&!existing?autoId('stores'):access.shop;
-    await sdk.setDoc(ref('invitations',id),{email:data.email.trim().toLowerCase(),shop,role:data.role,name:existing?access.name:data.name,status:'pending',expires:Date.now()+604800000,workCountry:data.workCountry,...(existing?{scope:'existing'}:{})});
-    const url=new URL(location.pathname,location.origin);url.hash='invitation='+id;
-    return {url:url.href};
+    const role=data.role,existing=role==='admin'&&data.scope==='existing';
+    const full=access?.role==='admin'&&!Object.hasOwn(access,'permissions');
+    if(!['admin','employee'].includes(role)||(role==='employee'||existing?!full:!access?.superAdmin))throw Error(t('Accès refusé.'));
+    let recipient;try{recipient=normalizeEmail(data.email);}catch{throw Error(t('Vérifie ton adresse courriel.'));}
+    if(recipient===String(email||'').toLowerCase())throw Error('Tu ne peux pas t’inviter toi-même.');
+    const current=role==='employee'||existing;
+    const name=current?access.name:String(data.name||'').trim();
+    if(!name||name.length>120||current&&!isDocumentId(access.shop))throw Error(t('Vérifie le magasin.'));
+    // Prevent sending a second invite to an active member of this shop.
+    if(current&&(await roster()).some(m=>String(m.email||'').toLowerCase()===recipient))throw Error('Ce compte fait déjà partie de ce magasin.');
+    const invitationsForAccount=(await invitations()).filter(i=>i.email===recipient&&i.role===role&&(i.scope||'new')===(existing?'existing':'new')&&(current?i.shop===access.shop:i.name===name));
+    if(invitationsForAccount.some(i=>i.status==='submitted'))throw Error('Ce compte a déjà une inscription à valider.');
+    const previous=invitationsForAccount.find(i=>invitationState(i)==='pending'&&i.workCountry===data.workCountry);
+    if(previous)return {url:memberInvitationUrl(previous.id,location.href),existing:true};
+    if(invitationsForAccount.some(i=>invitationState(i)==='pending'))throw Error('Annule l’invitation précédente avant de modifier le pays.');
+    const id=autoId('invitations'),shop=current?access.shop:autoId('stores');
+    await sdk.setDoc(ref('invitations',id),{email:recipient,shop,role,name,status:'pending',expires:Date.now()+604800000,workCountry:data.workCountry,...(existing?{scope:'existing'}:{})});
+    return {url:memberInvitationUrl(id,location.href)};
   }
   if(action==='acceptInvite'||action==='requestAccess'){
     if(!auth.currentUser.emailVerified)throw Error(t('Confirme ton courriel puis reconnecte-toi.'));
-    const batch=sdk.writeBatch(db);
-    let role=data.role,shop=data.shop,name=data.name,scope,workCountry=data.workCountry;
-    if(action==='acceptInvite'){
-      const record=ref('invitations',data.id),i=await value(record);
-      if(!i || i.email!==email.toLowerCase())throw Error(t('Utilise le compte invité.'));
-      if(i.uid===uid && ['submitted','accepted'].includes(i.status))return;
-      if(i.status!=='pending'||i.expires<Date.now())throw Error(t('Invitation indisponible.'));
-      ({role,shop,name,scope,workCountry}=i);batch.update(record,{status:'submitted',uid});
-    }else if(role==='admin')shop=autoId('stores');
-    if(role==='employee'||scope==='existing')name=(await value(ref('stores',shop)))?.name;
-    if(!name?.trim())throw Error(t('Vérifie le magasin.'));
-    batch.set(app,{uid,email,role,shop,name,status:'pending',inviteId:data.id||null,...(validCountry(workCountry)?{workCountry}:{}),...(scope==='existing'?{scope}:{})});
-    await batch.commit();return;
+    const accepting=action==='acceptInvite';
+    if(accepting&&!isDocumentId(data.id))throw Error('Lien d’invitation invalide.');
+    if(!accepting&&(!['admin','employee'].includes(data.role)||!validCountry(data.workCountry)))throw Error('Type de compte ou pays invalide.');
+    try{
+      await sdk.runTransaction(db,async tx=>{
+        const [memberSnap,appSnap]=await Promise.all([tx.get(own),tx.get(app)]);
+        const member=memberSnap.data(),pending=appSnap.data();
+        let role=data.role,shop=data.shop,name=data.name,scope,workCountry=data.workCountry,inviteRef=null;
+        if(accepting){
+          inviteRef=ref('invitations',data.id);
+          const i=(await tx.get(inviteRef)).data(),state=invitationRecipient(i,email,uid);
+          if(state==='wrong-account')throw Error('Invitation inaccessible : utilise le compte courriel invité.');
+          if(state==='unavailable')throw Error('Invitation expirée, annulée ou déjà utilisée. Demande un nouveau lien.');
+          ({role,shop,name,scope,workCountry}=i);
+          if(member){
+            if(member.shop===shop&&member.role===role)return; // already active, no duplicate write
+            throw Error('Ce compte est déjà rattaché à un autre magasin ou rôle. Contacte son administrateur.');
+          }
+          if(state==='accepted')throw Error('Cet ancien accès a été retiré. Demande une nouvelle invitation.');
+          if(state==='submitted'){
+            if(pending?.inviteId===data.id&&pending.status==='pending')return;
+            throw Error('Inscription déjà traitée. Demande une nouvelle invitation.');
+          }
+        }else{
+          if(member)throw Error('Ce compte est déjà rattaché à un magasin.');
+          if(role==='admin')shop=autoId('stores');
+        }
+        if(pending?.status==='pending')throw Error('Une demande est déjà en attente. Fais-la valider ou annuler avant de poursuivre.');
+        if(!isDocumentId(shop))throw Error(t('Vérifie le magasin.'));
+        if(role==='employee'||scope==='existing')name=(await tx.get(ref('stores',shop))).data()?.name;
+        name=String(name||'').trim();
+        if(!name||name.length>120)throw Error(t('Vérifie le magasin.'));
+        if(inviteRef)tx.update(inviteRef,{status:'submitted',uid});
+        tx.set(app,{uid,email,role,shop,name,status:'pending',inviteId:data.id||null,...(validCountry(workCountry)?{workCountry}:{}),...(scope==='existing'?{scope}:{})});
+      });
+    }catch(e){if(accepting&&e.code==='permission-denied')throw Error('Invitation inaccessible. Vérifie le compte connecté, la validité du lien et contacte le magasin.');throw e;}
+    return;
   }
   if(action==='reviewApplications'){
     const collection=sdk.collection(db,'applications');
     const where=(key,v)=>sdk.where(key,'==',v);
     const all=[];
     if(access.superAdmin)all.push(...await rows(collection,where('role','admin')));
-    if(access.role==='admin'){
+    if(access.role==='admin'&&!Object.hasOwn(access,'permissions')){
       all.push(...await rows(collection,where('shop',access.shop),where('role','employee')));
       try{all.push(...await rows(collection,where('shop',access.shop),where('role','admin')));}
       catch(e){if(e.code!=='permission-denied')throw e;}
@@ -184,13 +223,19 @@ export async function callShop(action,data){
     await sdk.runTransaction(db,async tx=>{
       const record=ref('applications',data.uid),a=(await tx.get(record)).data();
       if(a?.status!=='pending')throw Error(t('Demande déjà traitée.'));
+      let matchingInvite=false;
+      if(a.inviteId){
+        const inv=(await tx.get(ref('invitations',a.inviteId))).data();
+        matchingInvite=inv?.status==='submitted'&&invitationMatchesApplication(inv,a,data.uid);
+        if(data.approve&&!matchingInvite)throw Error('Cette invitation est annulée ou ne correspond plus à la demande.');
+      }
       if(data.approve){
         if(!validCountry(data.workCountry))throw Error(t("Pays de travail requis / بلد العمل مطلوب"));
         if(a.role==='admin'&&a.scope!=='existing')tx.set(ref('stores',a.shop),{name:a.name});
         tx.set(ref('members',a.uid),{role:a.role,shop:a.shop,email:a.email,workCountry:data.workCountry});
       }
       tx.update(record,{status:data.approve?'approved':'rejected'});
-      if(a.inviteId)tx.update(ref('invitations',a.inviteId),{status:data.approve?'accepted':'rejected'});
+      if(matchingInvite)tx.update(ref('invitations',a.inviteId),{status:data.approve?'accepted':'rejected'});
     });return;
   }
   if(action==='staffDesk')return staffDesk(data,uid);
@@ -233,7 +278,22 @@ export async function invitations(){
   const query=access.superAdmin ? source : sdk.query(source,sdk.where('shop','==',access.shop));
   return (await sdk.getDocsFromServer(query)).docs.map(d=>({...d.data(),id:d.id}));
 }
-export const cancelInvitation=id=>sdk.updateDoc(sdk.doc(db,'invitations',id),{status:'cancelled'});
+export async function cancelInvitation(id){
+  if(!isDocumentId(id))throw Error('Invitation invalide.');
+  await sdk.runTransaction(db,async tx=>{
+    const record=ref('invitations',id),i=(await tx.get(record)).data();
+    if(!i||!['pending','submitted'].includes(i.status))throw Error('Invitation déjà traitée.');
+    if(i.status==='submitted'&&i.uid){
+      const application=ref('applications',i.uid),a=(await tx.get(application)).data();
+      if(a?.status==='pending'&&a.inviteId===id&&invitationMatchesApplication(i,a,i.uid))tx.update(application,{status:'rejected'});
+    }
+    tx.update(record,{status:'cancelled'});
+  });
+}
+export async function listStores(){
+  if(!access?.superAdmin)throw Error(t('Accès refusé.'));
+  return (await rows(sdk.collection(db,'stores'))).sort((a,b)=>String(a.name||a.id).localeCompare(String(b.name||b.id)));
+}
 const meta = () => sdk.doc(db,'stores',access.shop,'shop','inventory');
 const group = (dataset, name) => sdk.collection(meta(),'datasets',dataset,name);
 const getVersion = snap => snap.exists() ? snap.data() : {dataset:'initial', revision:0};
@@ -624,11 +684,7 @@ export async function listPartnerLinks(){
   const actor=access.uid;
   let links;
   try{links=await rows(sdk.collection(db,'partnerAccounts',email,'links'));}
-  catch(error){
-    // Backward compatibility while the new Firestore rules are awaiting deployment.
-    if(error.code==='permission-denied')return [];
-    throw error;
-  }
+  catch(error){throw error;}
   if(actor!==access.uid)throw Error('partner-access');
   return links.filter(l=>{
     try{return partnerLinkId(l.shop,l.partnerId)===l.id;}catch{return false;}

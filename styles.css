@@ -818,3 +818,17 @@ input[type=checkbox]{accent-color:var(--sp-accent);width:20px;height:20px;flex:n
 /* v77 — one visible partner filter and direct assignments. */
 .stock-partner-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin:12px 0;padding:12px;background:var(--sp-soft);border:1px solid var(--sp-line);border-radius:12px}
 .stock-partner-toolbar[hidden]{display:none}.stock-partner-toolbar label{display:grid;gap:5px;font-size:12px;font-weight:700;color:var(--sp-muted);min-width:0}.stock-partner-toolbar select{width:100%;min-height:44px;min-width:0}.stock-partner-toolbar p{grid-column:1/-1;margin:0;color:var(--sp-muted);font-size:12px}.stock-partner-toolbar .btn{min-height:44px;white-space:normal}.stock-partner-rate{font-size:12px;color:var(--sp-muted);display:block;overflow-wrap:anywhere}.stock-partner-missing{color:#926520;background:#fff3d9}.stock-fx-metric{background:#eff9f6}.stock-assignment-modal .modal-body{overflow:auto;min-height:0}.stock-assignment-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.stock-assignment-filters select{width:100%;min-width:0}.stock-assignment-selection{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}.stock-assignment-selection p{width:100%;margin:0}.stock-assignment-list{max-height:34vh;overflow:auto}.stock-assignment-modal .modal-footer{position:sticky;bottom:0;background:white;padding:10px 0}.stock-assignment-modal .modal-footer button{min-height:44px}.stock-assignment-modal #sa-notice{font-size:13px;color:var(--sp-muted)}@media(max-width:560px){.stock-partner-toolbar{grid-template-columns:1fr}.stock-partner-toolbar .btn{width:100%}.stock-assignment-filters{grid-template-columns:1fr 1fr}.stock-assignment-filters label:last-child{grid-column:1/-1}}
+
+/* v79 — access and invite management */
+.account-management-section{display:grid;gap:10px;min-width:0;border-top:1px solid var(--sp-line);padding:16px 0;margin-top:12px}
+.account-management-section>h2{margin:0;font-size:18px}
+.account-management-section>p{margin:0;color:var(--sp-muted);line-height:1.5}
+.account-management-section .approval-card{overflow-wrap:anywhere}
+.invitation-card{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+.invitation-card>strong,.invitation-card>p{flex:1 1 100%;margin:0}
+.invitation-status{display:inline-flex;align-items:center;border-radius:999px;font-size:12px;font-weight:700;padding:5px 10px;background:#e8eef0;color:#3e515b}
+.invitation-status.pending,.invitation-status.submitted{background:#fff0d6;color:#805200}
+.invitation-status.accepted{background:#dbf2e8;color:#12634e}
+.invitation-status.rejected,.invitation-status.cancelled,.invitation-status.expired{background:#f6e7e7;color:#943a3a}
+.invitation-card .btn{min-height:40px;white-space:normal}
+.privacy-chip[role=button]{cursor:pointer}.privacy-chip[role=button]:focus-visible{outline:2px solid #12634e;outline-offset:2px}

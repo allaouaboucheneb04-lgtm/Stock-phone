@@ -1,13 +1,14 @@
-import { exchangeRates, partnerData, partnerStockValuation, mayAssignPhone } from './partnerships.mjs?v=78';
-import { mountCustomers } from './customers-ui.mjs?v=78';
-import { clientRecords,phonePayment,fullyCollected,matchesPayment } from './customers.mjs?v=78';
-import { createPartnershipPage } from './partnerships-ui.mjs?v=78';
+import {partnerTarget} from './accounts.mjs?v=79';
+import { exchangeRates, partnerData, partnerStockValuation, mayAssignPhone } from './partnerships.mjs?v=79';
+import { mountCustomers } from './customers-ui.mjs?v=79';
+import { clientRecords,phonePayment,fullyCollected,matchesPayment } from './customers.mjs?v=79';
+import { createPartnershipPage } from './partnerships-ui.mjs?v=79';
 import { readCode128Image, boxScanPlan } from './box-code128.mjs?v=69';
 import { t, locale, language, localizePage } from './language.mjs';
 import { openLabel } from './labels.mjs';
-import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, saleMargin, salesMarginOverview, estimatedSaleMargin, estimatedSalesMarginOverview, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails, BULK_PRICE_LIMIT, bulkPriceEligible, bulkPriceCurrency, bulkPriceSnapshot, bulkPriceAmount, planBulkPrices, manualReceiptSnapshot, stockOverview, stockModel, filterStock } from './core.mjs?v=78';
-import { openPortal } from './portal.mjs?v=78';
-import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, commitManualReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, loadPartnerships, savePartnership, loadStockPartners, loadCustomerRecords, commitCustomerAction, commitCustomerOrders, commitGlobalPayment, completeStoreBackup, loadStockDisplay, login, logout as endSession, shared } from './store.mjs?v=78';
+import { normalizeImei, isValidImei, extractImeis, money, inventorySummary, saleMargin, salesMarginOverview, estimatedSaleMargin, estimatedSalesMarginOverview, csvEncode, allocateTransfer, reverseTransfer, canAccess, cashDay, cashFigures, supplierDirectory, physicalCountry, shipmentFees, correctionRoute, transitCorrection, bulkTransitPlan, shipmentRecords, feeCorrectionPlan, shippingShares, resolveReceipt, handoffEligible, handoffMatch, validateHandoff, expectedPurchaseRows, purchaseCheckResult, purchaseProgress, trade, tradeError, routes, validatePhoneDraft, editableCostFields, legacyFeeAmount, parseProviderDetails, BULK_PRICE_LIMIT, bulkPriceEligible, bulkPriceCurrency, bulkPriceSnapshot, bulkPriceAmount, planBulkPrices, manualReceiptSnapshot, stockOverview, stockModel, filterStock } from './core.mjs?v=79';
+import { openPortal } from './portal.mjs?v=79';
+import { access, resumeSession, watchAccess, loginGoogle, register, verifyAccount, resetPassword, invited, dismissInvitation, listData, commitChange, commitInvoiceChanges, commitBulkPrices, commitCashEvent, commitDeviceCheck, createPurchaseChecklist, recordPurchaseCheck, recordDeliveryMismatch, commitRapidReceipt, commitManualReceipt, confirmLocalScanBatch, providerCheck, reverseCashEvent, commitSupplier, commitCashClose, restoreData, syncCatalogCountries, loadPartnerships, savePartnership, loadStockPartners, loadCustomerRecords, commitCustomerAction, commitCustomerOrders, commitGlobalPayment, completeStoreBackup, loadStockDisplay, login, logout as endSession, shared } from './store.mjs?v=79';
 import { lookupDeviceByImei } from './tac.mjs?v=69';
 
 const $ = selector => document.querySelector(selector);
@@ -1084,7 +1085,7 @@ function renderHistory() {
   const events=state.events.filter(e=>(state.eventFilter==='all'||e.type===state.eventFilter)&&(!query||[e.brand,e.model,e.imei,e.summary].some(v=>String(v||'').toLocaleLowerCase('fr').includes(query))));
   $('#history-list').innerHTML=events.length ? events.map(e=>`<div class="history-entry"><span class="event-icon ${esc(e.type)}"><svg><use href="#i-${e.type==='vente'?'check':e.type==='suppression'?'trash':e.type==='modification'?'edit':e.type==='entree'?'plus':'history'}"/></svg></span><div class="history-info"><strong>${esc(t(titles[e.type] || e.type))} — ${esc(`${e.brand} ${e.model}`)}</strong><small>IMEI ${esc(e.imei)}${e.summary?' · '+esc(eventSummary(e.summary,e)):''}</small></div><span class="event-at">${esc(dateText(e.at))}</span></div>`).join('') : emptyHTML(t('Aucun mouvement'),t('Les entrées, réservations et ventes apparaîtront ici.'));
 }
-const pageNames={"clients":["Clients & paiements","العملاء والمدفوعات"],"partnerships":["Partenaires & capital","الشركاء ورأس المال"],"purchasecheck":["Vérification avant achat","التحقق قبل الشراء"],"checks":["Vérification IMEI","التحقق من IMEI"],"suppliers":["Fournisseurs","الموردون"],"cash":["Caisse & dépenses","الصندوق والمصاريف"],"home":["Accueil","الرئيسية"],"inventory":["Tous les téléphones","جميع الهواتف"],"canada":["Stock Canada","مخزون كندا"],"algerie":["Stock Algérie","مخزون الجزائر"],"transit":["En transit","قيد الشحن"],"invoices":["Achats & factures","المشتريات والفواتير"],"shipments":["Vérification avant remise au transporteur","التحقق قبل التسليم للناقل"],"receipts":["Réception des téléphones","استلام الهواتف"],"shipmenthistory":["Suivi des expéditions","متابعة الشحنات"],"classify":["Stock à localiser","تحديد المخزون"],"sales":["Ventes & bénéfices","المبيعات والأرباح"],"finance":["Transferts d’argent","تحويل الأموال"],"team":["Équipe & invitations","الفريق والدعوات"],"history":["Historique","السجل"],"settings":["Réglages","الإعدادات"],"operations":["Opérations","العمليات"],"menu":["Menu","القائمة"]};
+const pageNames={"clients":["Clients & paiements","العملاء والمدفوعات"],"partnerships":["Partenaires & capital","الشركاء ورأس المال"],"purchasecheck":["Vérification avant achat","التحقق قبل الشراء"],"checks":["Vérification IMEI","التحقق من IMEI"],"suppliers":["Fournisseurs","الموردون"],"cash":["Caisse & dépenses","الصندوق والمصاريف"],"home":["Accueil","الرئيسية"],"inventory":["Tous les téléphones","جميع الهواتف"],"canada":["Stock Canada","مخزون كندا"],"algerie":["Stock Algérie","مخزون الجزائر"],"transit":["En transit","قيد الشحن"],"invoices":["Achats & factures","المشتريات والفواتير"],"shipments":["Vérification avant remise au transporteur","التحقق قبل التسليم للناقل"],"receipts":["Réception des téléphones","استلام الهواتف"],"shipmenthistory":["Suivi des expéditions","متابعة الشحنات"],"classify":["Stock à localiser","تحديد المخزون"],"sales":["Ventes & bénéfices","المبيعات والأرباح"],"finance":["Transferts d’argent","تحويل الأموال"],"team":["Magasins & invitations","المتاجر والدعوات"],"history":["Historique","السجل"],"settings":["Réglages","الإعدادات"],"operations":["Opérations","العمليات"],"menu":["Menu","القائمة"]};
 const inventoryPages={inventory:'',canada:'CA',algerie:'DZ',transit:'transit'};
 const shipmentPages={shipments:'send',receipts:'receive',shipmenthistory:'history',classify:'classify'};
 function pageName(id){const pair=pageNames[id];return pair?boxMessage(pair[0],pair[1]):id;}
@@ -1118,7 +1119,7 @@ function setView(name,historyMode='push') {
   if(Object.hasOwn(shipmentPages,name))state.showShipmentPage?.(name,shipmentPages[name],old!==name);
   if(name==='finance')state.showFinancePage?.(old!==name);
   if(name==='partnerships') {
-    if(!state.partnershipPage)state.partnershipPage=createPartnershipPage($('#partnerships-host'),{load:loadPartnerships,save:async(action,data)=>{const result=await savePartnership(action,data);try{await reload();}catch{showToast(boxMessage('Opération enregistrée. Actualise pour recalculer les taux.','تم حفظ العملية. حدّث لإعادة حساب الأسعار.'));}return result;},storeName:access.name||''});
+    if(!state.partnershipPage)state.partnershipPage=createPartnershipPage($('#partnerships-host'),{load:loadPartnerships,save:async(action,data)=>{const result=await savePartnership(action,data);try{await reload();}catch{showToast(boxMessage('Opération enregistrée. Actualise pour recalculer les taux.','تم حفظ العملية. حدّث لإعادة حساب الأسعار.'));}return result;},storeName:access.name||'',shopId:access.shop});
     void state.partnershipPage.refresh();
   }
   if(name==='clients'){
@@ -2950,7 +2951,7 @@ function wire() {
 }
 
 function loginScreen(){
-  const tr=boxMessage,form=$('#login-form'),email=$('#login-email'),password=$('#login-password'),google=$('#login-google'),submit=$('#login-submit'),toggle=$('#login-toggle-password'),feedback=$('#login-error'),session=$('#login-session');
+  const target=partnerTarget(location.search),tr=boxMessage,form=$('#login-form'),email=$('#login-email'),password=$('#login-password'),google=$('#login-google'),submit=$('#login-submit'),toggle=$('#login-toggle-password'),feedback=$('#login-error'),session=$('#login-session');
   let mode='login',busy=false,finished=false;
   const actions=$$('#login-form button,#login-form input,#login-language select');
   function notice(text,kind='error'){feedback.textContent=text||'';feedback.hidden=!text;feedback.dataset.kind=kind;}
@@ -2961,9 +2962,9 @@ function loginScreen(){
   }
   function setMode(next,clear=true){
     mode=next;const creating=mode==='register';
-    $('#login-title').textContent=invited?tr('Accepter mon invitation','قبول الدعوة'):creating?tr('Créer un compte','إنشاء حساب'):tr('Bienvenue','مرحبًا');
-    $('#login-description').textContent=creating?tr('Inscrivez-vous puis confirmez votre adresse courriel.','أنشئ حسابًا ثم أكد بريدك الإلكتروني.'):tr('Connectez-vous pour gérer votre magasin.','سجل الدخول لإدارة متجرك.');
-    $('#login-invitation').hidden=!invited;
+    $('#login-title').textContent=target?tr('Invitation partenaire','دعوة شريك'):invited?tr('Accepter mon invitation','قبول الدعوة'):creating?tr('Créer un compte','إنشاء حساب'):tr('Bienvenue','مرحبًا');
+    $('#login-description').textContent=target?tr('Connecte-toi avec le compte Google autorisé par le magasin.','سجل الدخول بحساب Google الذي وافق عليه المتجر.'):creating?tr('Inscrivez-vous puis confirmez votre adresse courriel.','أنشئ حسابًا ثم أكد بريدك الإلكتروني.'):tr('Connectez-vous pour gérer votre magasin.','سجل الدخول لإدارة متجرك.');
+    $('#login-invitation').hidden=!invited&&!target;$('#login-dismiss-invite').hidden=!invited;$('#login-dismiss-invite').textContent=tr('Continuer sans cette invitation','المتابعة بدون هذه الدعوة');
     submit.textContent=creating?tr('Créer mon compte','إنشاء حسابي'):tr('Se connecter','تسجيل الدخول');
     $('#login-switch-label').textContent=creating?tr('Déjà un compte ?','لديك حساب بالفعل؟'):tr('Pas encore de compte ?','ليس لديك حساب؟');
     $('#login-switch').textContent=creating?tr('Se connecter','تسجيل الدخول'):tr('Créer mon compte','إنشاء حسابي');
@@ -3000,6 +3001,11 @@ function loginScreen(){
       finally{if(!finished)setBusy(false);}
     }
     google.onclick=()=>run(loginGoogle,tr('Connexion Google…','تسجيل الدخول باستخدام Google…'),complete);
+    $('#login-dismiss-invite').onclick=()=>{
+      if(busy)return;
+      dismissInvitation();setMode('login');
+      run(resumeSession,tr('Vérification de la session…','جارٍ التحقق من الجلسة…'),()=>{if(access?.uid)complete();});
+    };
     form.onsubmit=e=>{
       e.preventDefault();if(busy||finished||!validate())return;
       if(mode==='register')run(()=>register(email.value,password.value),tr('Création du compte…','جارٍ إنشاء الحساب…'),()=>{password.value='';setMode('login',false);notice(tr('Compte créé. Confirme ton adresse dans le courriel reçu, puis reconnecte-toi.','تم إنشاء الحساب. أكد بريدك الإلكتروني من الرسالة ثم سجل الدخول.'),'success');});
@@ -3064,6 +3070,7 @@ async function init() {
     if(!await openPortal(async callback=>{state.onStaffScan=callback;await openScanner('employee');}))return;
     $('.app-shell').style.removeProperty('display');
     $('.app-shell').hidden=false;
+    $('.privacy-chip').setAttribute('role','button');$('.privacy-chip').tabIndex=0;$('.privacy-chip').onclick=()=>setView('team');$('.privacy-chip').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();setView('team');}};
     $('.privacy-chip').textContent=(access.name || t('Magasin partagé'))+' · '+(workCountry()==='CA'?'🇨🇦 Canada':workCountry()==='DZ'?'🇩🇿 '+boxMessage('Algérie','الجزائر'):boxMessage('Pays à définir','حدد البلد'));
     $('.sidebar-bottom').textContent=access.name || t('Session administrateur');
     const logout=document.createElement('button');

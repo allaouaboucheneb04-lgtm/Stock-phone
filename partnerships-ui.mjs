@@ -1,8 +1,9 @@
+import {partnerInvitationUrl} from './accounts.mjs?v=79';
 import {language,locale} from './language.mjs';
-import {partnerData,summarizePartner} from './partnerships.mjs?v=78';
-import {activityReport,periodBounds,summarizeGroups,reportCsv,summaryNeedsReview} from './partnership-reports.mjs?v=78';
-import {physicalCountry} from './core.mjs?v=78';
-import {phonePayment} from './customers.mjs?v=78';
+import {partnerData,summarizePartner} from './partnerships.mjs?v=79';
+import {activityReport,periodBounds,summarizeGroups,reportCsv,summaryNeedsReview} from './partnership-reports.mjs?v=79';
+import {physicalCountry} from './core.mjs?v=79';
+import {phonePayment} from './customers.mjs?v=79';
 const tr=(fr,ar)=>language==='ar'?ar:fr;
 const el=(parent,tag,text='',className='')=>{const n=document.createElement(tag);if(className)n.className=className;if(text)n.textContent=text;parent.append(n);return n;};
 const fmt=(n,c='CAD')=>Number.isFinite(n)?new Intl.NumberFormat(locale,{style:'currency',currency:c,currencyDisplay:'code',maximumFractionDigits:2}).format(n):'—';
@@ -174,7 +175,7 @@ export function mountActivityReport(parent,{partner,records,phones,storeName='',
   return panel;
 }
 
-export function createPartnershipPage(host,{load,save,storeName=''}){
+export function createPartnershipPage(host,{load,save,storeName='',shopId=''}){
  let data=null,selected='',busy=false,seq=0,message='',failed=false;
  const checked=new Set();let search='',filter='unassigned',countryFilter='all',statusFilter='all';
  async function refresh(){
@@ -221,7 +222,7 @@ export function createPartnershipPage(host,{load,save,storeName=''}){
    const creation=details(host,tr('Créer un partenariat','إنشاء شراكة'));creation.open=partners.length===0;
    const createForm=el(creation,'form','','partnership-form');
    const name=field(createForm,tr('Nom du partenaire (Canada)','اسم الشريك (كندا)'));
-   const store=field(createForm,tr('Nom du magasin associé (Algérie)','اسم المتجر الشريك (الجزائر)'),'text',storeName);
+   const store=field(createForm,tr('Nom du magasin associé au partenaire','اسم المتجر المرتبط بالشريك'),'text',storeName);
    const share=field(createForm,tr('Part du partenaire (%)','حصة الشريك (%)'),'number','50');share.max=100;
    const fallback=field(createForm,tr('Taux initial (DZD pour 1 CAD)','السعر الأولي (DZD لكل CAD)'),'number','');fallback.min='0.01';fallback.max='10000';
    const mode=choose(createForm,tr('Source des transferts','مصدر التحويلات'),[
@@ -238,12 +239,12 @@ export function createPartnershipPage(host,{load,save,storeName=''}){
    const partner=partners.find(p=>p.id===selected),s=summaries.find(x=>x.partner.id===selected);
    const account=card(host,tr('Accès Google du partenaire','دخول الشريك عبر Google'));
    const linked=partner.partnerEmail||'';
-   el(account,'p',linked?tr('Adresse autorisée : ','العنوان المصرح به: ')+linked:tr('Aucun compte Google autorisé pour ce partenariat.','لا يوجد حساب Google مصرح له بهذه الشراكة.'),linked?'partnership-linked':'partnership-hint');
+   el(account,'p',linked?tr('Accès autorisé · ','الوصول مصرح به · ')+linked:tr('Aucun compte Google autorisé pour ce partenariat.','لا يوجد حساب Google مصرح له بهذه الشراكة.'),linked?'partnership-linked':'partnership-hint');
    el(account,'p',tr('Le partenaire se connecte avec cette adresse Google et consulte uniquement ce partenariat. La même adresse peut être autorisée dans plusieurs magasins.','يسجل الشريك الدخول بهذا العنوان ويطلع فقط على هذه الشراكة. يمكن اعتماد نفس العنوان في عدة متاجر.'),'partnership-hint');
    const inviteForm=el(account,'form','','partnership-form');
    const email=field(inviteForm,tr('Adresse du compte Google','عنوان حساب Google'),'email',linked);
    email.maxLength=254;email.autocomplete='email';email.dir='ltr';
-   submit(inviteForm,linked?tr('Modifier le compte autorisé','تغيير الحساب المصرح به'):tr('Autoriser le partenaire','السماح للشريك'),()=>{
+   submit(inviteForm,linked?tr('Modifier le compte autorisé','تغيير الحساب المصرح به'):tr('Autoriser le compte et préparer l’invitation','السماح بالحساب وإعداد الدعوة'),()=>{
      const next=email.value.trim().toLowerCase();
      if(next===linked)return;
      if(!confirm(linked?tr('Remplacer l’adresse ? L’ancien compte perdra son accès à ce partenariat.','هل تريد تغيير العنوان؟ سيفقد الحساب القديم الوصول إلى هذه الشراكة.'):tr('Autoriser cette adresse Google à lire les données de ce partenariat ?','السماح لهذا العنوان بقراءة بيانات هذه الشراكة؟')))return;
@@ -251,8 +252,10 @@ export function createPartnershipPage(host,{load,save,storeName=''}){
    });
    if(linked){
      const inviteActions=el(account,'div','','partnership-actions');
-     const url=new URL(location.href);url.hash='';url.search='';
-     const invitationText=tr('Ton accès Stock Phone est autorisé pour ','تم السماح لك بدخول Stock Phone لشراكة ')+partner.storeName+'. '+tr('Ouvre ce lien et choisis Se connecter avec Google, avec ton compte ','افتح هذا الرابط وسجل الدخول بحساب Google ')+linked+' : '+url.href;
+     const generic=new URL(location.href);generic.search='';generic.hash='';
+     const url=shopId?partnerInvitationUrl(shopId,partner.id,location.href):generic.href;
+     const invitationText=tr('Ton accès Stock Phone est autorisé pour ','تم السماح لك بدخول Stock Phone لشراكة ')+partner.storeName+'. '+tr('Ouvre ce lien et choisis Se connecter avec Google, avec ton compte ','افتح هذا الرابط وسجل الدخول بحساب Google ')+linked+' : '+url;
+     if(navigator.share)button(inviteActions,tr('Partager l’invitation','مشاركة الدعوة'),async()=>{try{await navigator.share({title:'Stock Phone',text:invitationText});}catch(e){if(e.name!=='AbortError')throw e;}});
      const mail=el(inviteActions,'a',tr('Préparer le courriel d’invitation','إعداد رسالة الدعوة'),'btn btn-outline');
      mail.href='mailto:'+encodeURIComponent(linked)+'?subject='+encodeURIComponent('Stock Phone – '+tr('Invitation partenaire','دعوة شريك'))+'&body='+encodeURIComponent(invitationText);
      button(inviteActions,tr('Copier l’invitation','نسخ الدعوة'),async()=>{
@@ -480,16 +483,17 @@ export function mountGlobalPartnershipReport(parent,load){
 }
 
 // This portal deliberately contains no financial or inventory mutation controls.
-export function mountPartnerAccount(parent,{list,load,initialLinks=[]}){
+export function mountPartnerAccount(parent,{list,load,initialLinks=[],target=''}){
   const panel=card(parent,tr('Mon espace partenaire','مساحة الشريك'));
   panel.classList.add('partner-account');
   el(panel,'p',tr('Vue personnelle · lecture seule','عرض شخصي · للقراءة فقط'),'partnership-hint');
   const status=el(panel,'p','','partnership-status');status.setAttribute('role','status');
   const body=el(panel,'div','','partner-account-body');
-  let busy=false,selection='',items=[];
+  let busy=false,selection=target||'',items=[];
   const reload=button(panel,tr('Actualiser mes partenariats','تحديث شراكاتي'),refresh);
   function display(){
     body.replaceChildren();
+    if(target&&!items.some(i=>i.id===target))el(body,'p',tr('Ce compte Google n’est pas autorisé pour le partenariat de ce lien. Change de compte ou contacte le magasin.','هذا الحساب غير مصرح له بالشراكة الموجودة في الرابط. غيّر الحساب أو اتصل بالمتجر.'),'partnership-warning');
     if(!items.length){el(body,'p',tr('Aucun partenariat accessible. Vérifie le compte Google avec le magasin.','لا توجد شراكات متاحة. تحقق من حساب Google مع المتجر.'));return;}
     const complete=items.filter(i=>!i.error);
     if(complete.length===items.length){
@@ -562,6 +566,6 @@ export function mountPartnerAccount(parent,{list,load,initialLinks=[]}){
     }catch{status.textContent=tr('Lecture impossible. Réessaie.','تعذرت القراءة. حاول مجددًا.');}
     finally{busy=false;reload.disabled=false;}
   }
-  if(initialLinks.length)void refresh();
+  if(initialLinks.length||target)void refresh();
   return {refresh};
 }

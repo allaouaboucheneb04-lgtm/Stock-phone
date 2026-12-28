@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {saleMargin,salesMarginOverview,inventorySummary} from './core.mjs?v=78';
+import {saleMargin,salesMarginOverview,inventorySummary} from './core.mjs?v=79';
 const local={status:'sold',route:'CA_CA',purchasePrice:400,salePrice:500};
 const dz={status:'sold',route:'DZ_DZ',purchasePrice:60000,salePrice:70000};
 const exportSale={status:'sold',route:'CA_DZ',purchasePrice:500,salePrice:110000,shipping:3000};
