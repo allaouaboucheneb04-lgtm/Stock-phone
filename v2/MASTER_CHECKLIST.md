@@ -216,3 +216,33 @@ Statut : approuvé, à implémenter et tester sur V2 uniquement.
 - Utiliser les mécanismes natifs Auth lorsque disponibles ; vérifier faisabilité MFA, récupération, passkeys, révocation, email et coûts avant implémentation ; ne pas stocker les mots de passe dans les tables métier.
 - Tester inscription, connexion, récupération, invitation expirée/réutilisée, email différent, révocation, isolation multi-espace, sessions expirées, hors ligne, abus et non-divulgation des comptes ; tests réels iPhone/Android/desktop et FR/AR.
 - Développer et tester en environnement V2 séparé ; aucune migration de données ni modification V1/main dans cette étape. Mettre à jour cette checklist après tests et consigner le commit. Une modification centrale doit bénéficier à tous les écrans.
+
+
+## O. Dashboard — 15 décisions validées
+
+Statut : approuvé, à implémenter et tester sur V2 uniquement.
+
+- [ ] DB01 — Dashboard complet Premium Business : situation nette estimée, bénéfices, liquidités, ventes, stock, logistique, créances, graphiques, actions rapides et alertes.
+- [ ] DB02 — Filtres communs aujourd'hui/hier/semaine/mois/année/personnalisé, comparaison période précédente ou année précédente, préférence mémorisée, fuseau du magasin ; distinguer soldes instantanés et flux de période.
+- [ ] DB03 — Consolidation multi-magasins avec sélection multiple, comparaison, CAD/DZD, activités privées et communes séparées ; éliminer doubles comptages et transferts internes ; conversion d'affichage sans modifier taux historiques ni résultats réalisés.
+- [ ] DB04 — Moteur unique de widgets selon rôle, espace et permissions ; propriétaire, partenaire, gérant, employé ; ne jamais télécharger les données non autorisées.
+- [ ] DB05 — Widgets autorisés activables, déplaçables, redimensionnables ; raccourcis et graphiques personnalisables par utilisateur/espace, restauration défaut, préférences locales synchronisées au changement ; alertes critiques accessibles.
+- [ ] DB06 — Bénéfices brut/net, réalisé/potentiel, privé/part commune, distribué/restant, comptable/liquidités ; détails et masquage visuel ; moteur financier unique, capital récupéré distinct du bénéfice.
+- [ ] DB07 — Stock au coût et valeur de vente estimée, quantités, marge potentielle, ancienneté, rotation, seuils stock faible/dormant, accès inventaire filtré ; localisation physique distincte destination commerciale et propriété, catégories sans double comptage.
+- [ ] DB08 — Trésorerie par caisse/compte/devise, privé/commun, disponible/réservé/transit, dettes/créances/acompte/échéances ; registre et rapprochement centralisés, transferts sans double comptage, soldes saisis dans Stock Phone et non bancaires en direct.
+- [ ] DB09 — Centre action urgent/à traiter/information, rappels jusqu'au traitement, lecture distincte de résolution ; notifications internes/push communes, événements et échéances sans polling inutile.
+- [ ] DB10 — Graphiques ventes/bénéfices/dépenses/quantités, comparaisons, modèles vendus/rentables, panier moyen, marge, rotation, filtres magasin/employé/catégorie/partenariat selon droits, accès détails ; moteur graphique commun et agrégats.
+- [ ] DB11 — Raccourcis contextuels personnalisables, scanner permanent, reprise brouillons, suggestions fondées sur tâches réelles ; ouvrir formulaires existants sans duplication.
+- [ ] DB12 — Fil chronologique des dix dernières activités autorisées, date/heure/acteur/espace, filtres et pagination à la demande, accès opération originale/justificatifs, corrections/annulations/validations ; audit permanent non modifiable et isolation privé/commun.
+- [ ] DB13 — Cache sécurisé, actualisation ciblée, synchronisation différentielle, abonnements essentiels seulement et arrêt arrière-plan ; afficher fraîcheur et opérations provisoires séparément, idempotence et résolution conflits ; validations financières sensibles en ligne.
+- [ ] DB14 — Objectifs facultatifs par période/espace/utilisateur autorisé : ventes, bénéfice, quantité, capital récupéré, dépenses, stock dormant, recouvrement ; progression et notifications configurables à partir des indicateurs existants.
+- [ ] DB15 — Architecture modulaire unique : moteur financier, filtres, agrégats, graphiques, widgets, permissions, cache/synchronisation et Design System communs ; tests centralisés.
+
+### Optimisation et critères de validation
+
+- Une définition canonique versionnée par indicateur, partagée entre Dashboard, Finances, Partenariats, Rapports, Objectifs et Statistiques ; aucun calcul financier métier dupliqué côté interface.
+- Agrégats incrémentaux transactionnels ou reconstruisibles selon besoin, rapprochement avec registres sources, tests des corrections, annulations, devises, droits et consolidation. Mesurer avant de choisir la stratégie ; éviter agrégats incohérents ou double comptage.
+- Requêtes regroupées et indexées, pagination, chargement différé des widgets, cache cloisonné par identité/espace/droits, invalidation ciblée ; permissions serveur à chaque accès, y compris agrégats. Aucun cache utilisé comme autorisation.
+- Réutiliser composants CSS section M et Auth section N ; tester mobile/tablette/desktop, FR/AR RTL, thèmes, accessibilité, erreurs, données vides, fraîcheur, hors ligne et conflits.
+- Mesurer latence, volume réseau, charge PostgreSQL, coût réel Supabase et régressions avec données représentatives ; ne pas promettre gratuité sans mesure. Modifier la source commune une seule fois, tester ses consommateurs et consigner les preuves.
+- Préserver V1/main et données de production ; aucune migration ni implémentation dans cette mise à jour documentaire.
