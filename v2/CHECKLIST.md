@@ -15,7 +15,7 @@
 - [x] Transfert CAD/DZD avec choix de destination : récupération du coût, capital, bénéfices, autre. Seule la récupération du coût entre dans la moyenne.
 - [x] Moyenne pondérée, valeur indicative du stock, coûts originaux conservés, fermeture après paiement et financement complet, bénéfices par téléphone et lot, bénéfices/pertes répartis, taux verrouillé, recalcul du fonds restant. Lots DZD seuls sans incidence sur le taux CAD.
 - [x] Journal d'opérations et écritures financières append-only pour les chemins applicatifs ; protections contre mutations ordinaires, sans prétendre qu'un administrateur de base ne pourrait jamais intervenir.
-- [x] 41 tables : toutes RLS activées/forcées, aucun accès direct anon/authenticated aux tables privées. RPC anonyme interdit, identité validée et autorisation par portée. 20 scénarios d'intégration SQL réussis et annulés (fixtures fictives, aucune donnée de test conservée).
+- [x] 43 tables : toutes RLS activées/forcées, aucun accès direct anon/authenticated aux tables privées. RPC anonyme interdit, identité validée et autorisation par portée. 24 scénarios d'intégration SQL réussis et annulés (fixtures fictives, aucune donnée de test conservée).
 - [x] Pages de 50 lignes côté API, index principaux, pas de synchronisation par interrogation répétitive, aucune clé de service incorporée au client.
 
 ## Phase 2 — ajouts vérifiés
@@ -33,7 +33,11 @@
 - [x] Réservation avec acompte : cash reçu réservé, application au paiement sans double encaissement, remboursement confirmé après annulation/expiration, blocage des doubles remboursements. Expiration libérée à la nouvelle réservation ou vente ; pas de tâche planifiée.
 - [x] Impayés : constatation de la dette résiduelle après confirmation, chiffre d’affaires du lot réduit à la recette réelle, pertes réparties selon le contrat, pas de paiement fictif. Recouvrement ultérieur après clôture non prévu.
 - [x] Clôture finale d’un partenariat entièrement réglé : scénario positif testé.
-- [x] Tests SQL de bout en bout : 20 scénarios, y compris les 12 précédents, nouvelles dettes, échéancier, retraits, reprise et confidentialité ; transaction avec ROLLBACK.
+- [x] Tests SQL de bout en bout : 24 scénarios, y compris les 12 précédents, dettes, échéanciers, retraits, reprise, avances sur bénéfices, variation défavorable de change, transferts entre partenariats et confidentialité ; transaction avec ROLLBACK.
+
+- [x] Bénéfices progressifs : coût total du lot (achat, transport, réparations et frais affectés), montant réellement encaissé, dette restante, part estimée par propriétaire. Avance DZD possible après financement et récupération du coût, avec unanimité ; réserve CAD/DZD et taux moyen courant requis pour les coûts CAD. Écritures distinctes, déduction automatique des avances des droits définitifs, solde négatif visible si le taux change, remboursement confirmé. Scénarios DZD et CAD testés, y compris double avance, dépassement et régularisation. La trésorerie commune et les acomptes réservés sont protégés.
+- [x] Transfert sérialisé entre deux partenariats chez le même commerçant algérien : prix convenu DZD, lot local de destination et caisses du commerçant, demandes de confirmation indépendantes et unanimité de chaque contrat. Aucune écriture avant toutes les confirmations, vente et achat atomiques et financés, refus annule les deux demandes, aucun accès à l’identité ou à la caisse de l’autre partenaire. Annulation unilatérale interdite. Scénario intégral à trois identités testé.
+- [~] Transfert entre partenariats : ce premier flux couvre les articles sérialisés disponibles, dans un même magasin en Algérie ; transfert en quantité, entre commerçants distincts ou autres devises et annulation coordonnée après application à développer. Le stock n'est pas réservé pendant le vote : le dernier vote revalide la disponibilité et la trésorerie, sans écriture partielle si elles ont changé.
 
 ## Interface écrite (à valider en situation réelle)
 
@@ -43,15 +47,15 @@
 - [~] Reçu imprimable minimal. PDF/partage natif et facture détaillée non finalisés.
 - [~] Hors ligne : shell PWA statique, lectures déjà consultées conservées en mémoire, brouillons réception/déplacement en mémoire + synchronisation manuelle avec ID de requête. Aucun état financier finalisé hors ligne. Pas de stockage durable des brouillons hors session ni de résolution avancée de conflits.
 - [~] La liste est paginée sur stock/lots/ventes ; sélection et recherche globale de grandes quantités à compléter. Interface employés à compléter notamment la découverte de leurs partenariats, les permissions de réception et la navigation.
-- [x] Test navigateur automatisé réussi sur écran mobile 390 px : connexion simulée, 9 pages, détail lot, montant 100,25 converti en 10 025 centimes, demande d'approbation, arabe RTL, absence de débordement horizontal et d'erreur JavaScript, déconnexion. Réseau simulé ; pas de preuve de connexion réelle.
+- [x] Test navigateur automatisé réussi sur écran mobile 390 px : connexion simulée, 9 pages, détail lot, montant 100,25 converti en 10 025 centimes, demande d'approbation, avance sur bénéfice, choix de destination et demande de transfert, arabe RTL, absence de débordement horizontal et d'erreur JavaScript, déconnexion. Réseau simulé ; pas de preuve de connexion réelle.
 
 ## À terminer avant mise en service
 
 - [ ] Intégration Firebase Auth tierce (projet `stock-phone-8179e`, rôle authenticated avec custom claim administrateur, jeton, configuration Supabase, tests Google et iPhone) OU migration d'identités explicitement autorisée. Tester MFA facultative et sessions réelles.
 - [ ] Sauvegarde Firebase intégrale avant migration, export comptes/auth, règles et données, déduplication IMEI, mapping source → destination, rapprochement vente/lot/caisse, validation manuelle des incohérences. Aucune migration réelle exécutée. Script `ops/backup.sh` pour schéma SQL fourni, pas de planification active ou d'essai de restauration.
-- [ ] Retours/remplacements fournisseur et transferts de stock entre partenariats avec tous les propriétaires. Apports marchandises, dettes fournisseurs et réinvestissement clôturé : réalisés (voir Phase 2).
+- [ ] Retours/remplacements fournisseur ; étendre le transfert entre partenariats aux quantités, autres commerçants/devises et retour coordonné. Transfert sérialisé DZD chez le même commerçant, apports marchandises, dettes fournisseurs et réinvestissement clôturé : réalisés (voir Phase 2).
 - [ ] Clôture complète d'un partenariat (liquidation ou reprise), répartition exceptionnelle des pertes/indemnités par incident, règles de contrat plus fines, dépenses générales hors lot. Les pourcentages nouveaux peuvent être appliqués aux lots **sans vente** ; répartition du reliquat d'un lot partiellement vendu à développer.
-- [ ] Ventes à crédit : rappels push et distribution progressive du bénéfice après récupération du coût (risque de variation du taux), Calendrier multi-échéances et créances irrécouvrables confirmées réalisés ; récupération d’une créance déjà passée en perte à développer.
+- [ ] Ventes à crédit : rappels push. Distribution progressive par avance confirmée avec régularisation du taux : réalisée. Calendrier multi-échéances et créances irrécouvrables confirmées réalisés ; récupération d’une créance déjà passée en perte à développer.
 - [ ] Libération automatique en arrière-plan des réservations expirées (réservation avec acompte réalisée), échange/reprise avec affectation au stock partagé (reprise privée intégrée), retour après clôture par ajustement comptable, modification de vente avec validation au lieu de seule annulation.
 - [ ] Frais en EUR et autres devises : le coût est enregistré, mais la clôture refuse les devises sans conversion convenue. Pas de conversion arbitraire. DZD/CAD seuls fonctionnent pour clôturer.
 - [ ] Scan caméra fiable iPhone et Android, import PDF fournisseurs multi-fournisseurs, vérification IMEI existante à réintégrer. Recherche, seuils d’alerte et étiquettes imprimables intégrés.
@@ -63,7 +67,7 @@
 
 ## Réexécution des tests
 
-Appliquer les migrations dans l'ordre à une base de développement vide Supabase (PG17). Exécuter `tests/business_phase2_regression.sql` avec le compte administrateur du projet **de test** : le script simule des JWT dans une transaction, passe au rôle authenticated, appelle l'API publique puis ROLLBACK. Le résultat attendu est 20 scénarios réussis.
+Appliquer les migrations dans l'ordre à une base de développement vide Supabase (PG17). Exécuter `tests/business_phase2_regression.sql` avec le compte administrateur du projet **de test** : le script simule des JWT dans une transaction, passe au rôle authenticated, appelle l'API publique puis ROLLBACK. Le résultat attendu est 24 scénarios réussis.
 
 Serveur local : `python -m http.server 8765 --directory v2/app`. Exécuter `node v2/tests/ui_smoke.cjs` avec Playwright et Chromium installés (`CHROMIUM_PATH` facultatif). Ce test intercepte le réseau : il vérifie l'interface, pas la configuration réelle de connexion.
 
@@ -72,6 +76,6 @@ Serveur local : `python -m http.server 8765 --directory v2/app`. Exécuter `node
 - Montants enregistrés en centimes, taux CAD/DZD calculés en décimal PostgreSQL ; la comptabilité officielle et les obligations fiscales restent hors périmètre.
 - Aucun changement de configuration ni de données dans Firebase de production.
 - Le backend refuse les clôtures incomplètes et les opérations non implémentées plutôt que d'inventer les résultats.
-- Les bénéfices utilisables pour les retraits et le réinvestissement, à ce stade, sont ceux des lots clôturés. Le versement progressif en cas de crédit reste à construire.
+- Les retraits ordinaires et le réinvestissement restent fondés sur les droits des lots clôturés, nets des avances déjà versées. Les avances sur bénéfice sont possibles après récupération du coût complet du lot (et non téléphone par téléphone), unanimité, contrôle du cash disponible et, pour CAD, récupération suffisante au taux courant. Une avance n’est pas un bénéfice définitif : la réserve de change est commune et non réservée par lot avant clôture, et une régularisation peut être nécessaire après une hausse du taux ou un retour. Le calcul est conservateur en arrondissant chaque part provisoire vers le bas.
 - L'absence de politique RLS sur les tables privées est volontaire : refus par défaut. Le point d'entrée RPC effectue l'autorisation et n'accorde pas de droits bruts sur les tables. Ne pas exposer le schéma privé au Data API.
 - Le script de sauvegarde couvre le schéma Stock Phone SQL, pas le système Auth ni Firebase : ces exports sont à planifier et tester séparément.
