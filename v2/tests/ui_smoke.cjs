@@ -6,7 +6,8 @@ const assert=require('node:assert/strict');
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
  const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
  const page=await context.newPage();const errors=[],calls=[];
- const navTo=async name=>{if(name==='Accueil'){await page.locator('#mobile-bar [data-item=Accueil]').click();return;}const group=['Stock','Achats','Ventes','Lots'].includes(name)?'Commerce':['Partenariats','Caisses','Confirmations','Rapports'].includes(name)?'Finance':'Plus';await page.locator('#mobile-bar [data-item='+group+']').click();await page.locator('#nav').getByRole('button',{name,exact:true}).click();};
+ const navTo=async(name,{all=true}={})=>{if(name==='Accueil'){await page.locator('#mobile-bar [data-item=Accueil]').click();}else{const group=['Stock','Achats','Ventes','Lots'].includes(name)?'Commerce':['Partenariats','Caisses','Confirmations','Rapports'].includes(name)?'Finance':'Plus';await page.locator('#mobile-bar [data-item='+group+']').click();await page.locator('#nav .nav-section:not(.favorites) [data-page="'+name+'"]').click();}await page.waitForFunction(()=>document.querySelector('main').getAttribute('aria-busy')==='false');if(all&&await page.locator('[data-section-tab=all]').count())await page.locator('[data-section-tab=all]').click();};
+
  page.on('pageerror',e=>errors.push(e.message));
  const E='11111111-1111-4111-8111-111111111111', P='22222222-2222-4222-8222-222222222222', ST='33333333-3333-4333-8333-333333333333', E2='44444444-4444-4444-8444-444444444444', L='55555555-5555-4555-8555-555555555555', I='66666666-6666-4666-8666-666666666666', W='77777777-7777-4777-8777-777777777777', C='88888888-8888-4888-8888-888888888888';
  const P2='99999999-9999-4999-8999-999999999999';
@@ -22,11 +23,60 @@ const assert=require('node:assert/strict');
   return route.fulfill({json:values[body.op]??{id:I,status:'pending'}});
  });
  await page.goto(process.env.TEST_URL||'http://127.0.0.1:8765/');
+ if(process.env.DESIGN_AUDIT){
+  const fs=require('node:fs'),out=process.env.DESIGN_OUT||'/tmp/sp-design/after';fs.mkdirSync(out,{recursive:true});
+  for(const scheme of ['light','dark']){
+   await page.emulateMedia({colorScheme:scheme,reducedMotion:'reduce'});
+   for(const width of [320,375,768,1440]){
+    await page.setViewportSize({width,height:812});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'login overflow '+width);
+    if(width===375||width===1440)await page.screenshot({path:out+'/Connexion-'+scheme+'-'+width+'.png'});
+   }
+  }
+  await page.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});await page.setViewportSize({width:390,height:844});
+ }
  await page.locator('[name=email]').fill('test@example.invalid');await page.locator('[name=password]').fill('testpassword123');await page.locator('#signin').click();
  await page.getByRole('heading',{name:'Accueil'}).waitFor();
  await page.locator('#scope-summary').click();await page.locator('#scope select[name=p]').selectOption(P);
  await page.waitForFunction(()=>document.querySelector('main').textContent.includes('177.50'));
- const pages=['Entreprises','Partenariats','Lots','Stock','Achats','Ventes','Caisses','Rapports','Confirmations','Outils','Historique','Réglages'];
+ if(process.env.DESIGN_AUDIT){
+ const fs=require('node:fs'),out=process.env.DESIGN_OUT||'/tmp/sp-design/after';fs.mkdirSync(out,{recursive:true});
+ const allPages=['Accueil','Entreprises','Partenariats','Lots','Stock','Achats','Ventes','Caisses','Rapports','Confirmations','Outils','Historique','Réglages'];
+ const check=async(name,size,mode)=>{
+   const issues=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth-innerWidth,unlabelled:[...document.querySelectorAll('main input,main select,main textarea')].filter(e=>e.offsetWidth&&(!e.labels?.length&&!e.getAttribute('aria-label'))).map(e=>e.id||e.name),small:[...document.querySelectorAll('main button')].filter(e=>e.offsetWidth&&(e.getBoundingClientRect().height<43||e.getBoundingClientRect().width<43)).map(e=>e.textContent.slice(0,30)),top:document.querySelector('main').getBoundingClientRect().top}));
+   assert(issues.overflow<=1,name+' '+mode+' '+size.width+' overflow '+JSON.stringify(issues));assert(!issues.unlabelled.length,name+' unlabeled '+JSON.stringify(issues));assert(!issues.small.length,name+' small targets '+JSON.stringify(issues));
+   if(size.width>=768)assert(issues.top<130,name+' vertical alignment '+JSON.stringify(issues));
+ };
+ for(const mode of ['light-fr','dark-ar']){
+  await page.emulateMedia({colorScheme:mode==='light-fr'?'light':'dark',reducedMotion:'reduce'});
+  await page.setViewportSize({width:375,height:812});
+  if(mode==='dark-ar'){await page.locator('#language').click();await page.waitForFunction(()=>document.documentElement.dir==='rtl'&&document.querySelector('main').getAttribute('aria-busy')==='false');}
+  for(const name of allPages){
+   await page.setViewportSize({width:375,height:812});await navTo(name,{all:false});
+   if(await page.locator('#scope-panel').getAttribute('open')!==null)await page.locator('#scope-summary').click();
+   if(await page.locator('[data-section-tab=all]').count()){const before=calls.length;const count=await page.locator('main > section').count();await page.locator('[data-section-tab=all]').click();assert.equal(await page.locator('main > section:not([hidden])').count(),count);assert.equal(calls.length,before);await page.locator('[data-section-tab]').first().click();}
+   for(const size of [{width:320,height:640},{width:375,height:812},{width:768,height:1024},{width:844,height:390},{width:1440,height:900}]){
+    await page.setViewportSize(size);await check(name,size,mode);
+    if(size.width===375||size.width===1440)await page.screenshot({path:out+'/'+name+'-'+mode+'-'+size.width+'.png'});
+   }
+   await page.setViewportSize({width:375,height:812});await page.evaluate(()=>document.documentElement.style.fontSize='20px');await check(name,{width:375},mode+'-125pct');await page.evaluate(()=>document.documentElement.style.fontSize='');
+  }
+  await page.setViewportSize({width:375,height:812});
+  await navTo('Lots',{all:false});await page.locator('section[data-section-key="Lots"] button').first().click();await page.locator('section[data-section-key="LOT-TEST"]').waitFor();await page.waitForFunction(()=>document.querySelector('main').getAttribute('aria-busy')==='false');
+  for(const width of [375,1440]){await page.setViewportSize({width,height:812});await check('Lot détaillé',{width},mode);await page.locator('section[data-section-key="LOT-TEST"]').scrollIntoViewIfNeeded();await page.screenshot({path:out+'/Lot-detail-'+mode+'-'+width+'.png'});}
+  await page.setViewportSize({width:375,height:812});
+  await navTo('Stock',{all:false});await page.locator('[data-device]').first().click();await page.waitForFunction(()=>document.querySelector('main').getAttribute('aria-busy')==='false');
+  for(const width of [375,1440]){await page.setViewportSize({width,height:812});await check('Fiche produit',{width},mode);await page.screenshot({path:out+'/Fiche-produit-'+mode+'-'+width+'.png'});}
+  await page.setViewportSize({width:375,height:812});await page.locator('#mobile-bar [data-item=Scanner]').click();await page.locator('dialog[open]').waitFor();await page.screenshot({path:out+'/Scanner-'+mode+'-375.png'});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.keyboard.press('Escape');
+ }
+ assert.equal(errors.length,0,errors.join('\n'));console.log('PASS design: 13 screens x 2 themes/languages x 5 widths + 125% text; all section tabs reveal their content without RPC.');
+ await browser.close();return;
+ }
+ await navTo('Achats',{all:false});
+ const newProduct=page.locator('section[data-section-key="Ajouter un produit"]');await newProduct.waitFor();
+ await newProduct.locator('input[name=name]').fill('Brouillon test');
+ const tabCalls=calls.length;await page.locator('[data-section-tab=Factures]').click();assert(!await newProduct.isVisible());
+ await page.locator('[data-section-tab="Nouveau produit"]').click();assert.equal(await newProduct.locator('input[name=name]').inputValue(),'Brouillon test');assert.equal(calls.length,tabCalls);
+  const pages=['Entreprises','Partenariats','Lots','Stock','Achats','Ventes','Caisses','Rapports','Confirmations','Outils','Historique','Réglages'];
  for(const name of pages){await navTo(name);await page.getByRole('heading',{name,exact:true,level:1}).waitFor();assert.equal(await page.locator('#retry').count(),0,name+' returned an error');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),name+' overflows mobile viewport');}
  await navTo('Lots');await page.getByRole('button',{name:'Choisir',exact:true}).click();await page.getByRole('heading',{name:'LOT-TEST',exact:true}).waitFor();assert(await page.getByText('iPhone Test',{exact:true}).count()>0);
  const adv=page.locator('section').filter({has:page.getByRole('heading',{name:'Avance sur bénéfice',exact:true})}).locator('form');
@@ -118,7 +168,7 @@ const assert=require('node:assert/strict');
  await Promise.all([page.waitForResponse(r=>r.url().includes('/rest/v1/rpc/')&&r.request().postDataJSON().op==='account.profile.set'),profile.getByRole('button',{name:'Enregistrer le profil'}).click()]);
  await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
  assert(calls.some(x=>x.op==='account.profile.set'&&x.d.preferences.theme==='dark'));
- assert(await page.locator('#global-scan').isVisible());
+ assert(await page.locator('#mobile-bar [data-item=Scanner]').isVisible());
  await page.locator('#language').click();await page.waitForFunction(()=>document.documentElement.dir==='rtl');
  await page.locator('#language').click();await navTo('Accueil');await page.getByRole('heading',{name:'Accueil',exact:true,level:1}).waitFor();
  await page.locator('details.layout-settings summary').click();
@@ -127,6 +177,11 @@ const assert=require('node:assert/strict');
  await navTo('Outils');await page.locator('#imei-input').fill('490154203237518');await page.locator('#imei-tool button').click();assert((await page.locator('#imei-result').textContent()).includes('valide (Luhn)'));
  await page.locator('#fx-cad').fill('100');await page.locator('#fx-rate').fill('175');await page.locator('#fx-tool button').click();assert((await page.locator('#fx-result').textContent()).replace(/\s/g,'').includes('17500'));
  await navTo('Rapports');await page.getByRole('heading',{name:'Rapport mensuel',exact:true}).waitFor();
+ await page.evaluate(()=>{if(navigator.mediaDevices)navigator.mediaDevices.getUserMedia=async()=>{throw Error('Mock camera unavailable');};});
+ await page.locator('#mobile-bar [data-item=Scanner]').click();await page.locator('.scanner-dialog').waitFor();
+ await page.locator('.scanner-dialog input[name=code]').fill('310000000000001');await page.locator('.scanner-dialog button[type=submit]').click();
+ await page.getByRole('heading',{name:'Stock',level:1,exact:true}).waitFor();assert(calls.some(x=>x.op==='inventory'&&x.d.search==='310000000000001'));
+
  await navTo('Accueil');await page.getByRole('heading',{name:'Accueil',level:1,exact:true}).waitFor();
  assert.equal(await page.locator('#mobile-bar button').count(),5);
  await page.locator('#mobile-bar [data-item=Commerce]').click();
