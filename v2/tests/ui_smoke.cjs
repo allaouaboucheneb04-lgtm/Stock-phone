@@ -129,7 +129,7 @@ const assert=require('node:assert/strict');
  await page.waitForFunction(el=>!el.isConnected,previousSearchForm);
  await page.locator('[data-device]').first().click();await page.getByRole('heading',{name:'Fiche produit',exact:true}).waitFor();
  assert(await page.getByText('310000000000001',{exact:true}).count()>0);
- const devicePanel=label=>page.locator('details.device-action').filter({has:page.getByText(label,{exact:true}).and(page.locator('summary'))});
+ const devicePanel=label=>page.locator('details.device-action').filter({has:page.locator('summary').getByText(label,{exact:true})});
  const openDevicePanel=async label=>{const p=devicePanel(label);await p.locator('summary').click();return p.locator('form');};
  const submitDevice=async f=>{const old=await f.elementHandle();await f.locator('[type=submit]').click();await page.waitForFunction(el=>!el.isConnected,old,{timeout:5000});};
  const priceEditor=await openDevicePanel('Fixer le prix');
