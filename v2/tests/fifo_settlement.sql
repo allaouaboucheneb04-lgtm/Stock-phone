@@ -1,0 +1,143 @@
+BEGIN;
+UPDATE stock_v2.platform_access_policy SET registration_mode='public';
+CREATE FUNCTION pg_temp.login(who text) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub','settlement-test-'||who,'email',who||'@example.invalid','email_verified',true,'iss','https://securetoken.google.com/stock-phone-8179e','aud','stock-phone-8179e')::text,true);END $$;
+CREATE FUNCTION pg_temp.cmd(op text,d jsonb DEFAULT '{}',k uuid DEFAULT gen_random_uuid()) RETURNS jsonb LANGUAGE sql AS $$ SELECT public.stock_phone_v2(op,d,k) $$;
+CREATE FUNCTION pg_temp.fin(p uuid,ca uuid,dz uuid,op text,d jsonb) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE q uuid;r jsonb;
+BEGIN
+ PERFORM pg_temp.login('supplier');
+ q:=(pg_temp.cmd('approval.request',jsonb_build_object('partnership_id',p,'operation',op,'payload',d))->>'id')::uuid;
+ PERFORM pg_temp.cmd('approval.vote',jsonb_build_object('partnership_id',p,'enterprise_id',ca,'id',q,'approved',true));
+ PERFORM pg_temp.login('merchant');
+ r:=pg_temp.cmd('approval.vote',jsonb_build_object('partnership_id',p,'enterprise_id',dz,'id',q,'approved',true));
+ IF r->>'status'<>'applied' THEN RAISE EXCEPTION 'Approval failed %',r; END IF; RETURN r;
+END $$;
+CREATE TEMP TABLE settlement_results(name text PRIMARY KEY);GRANT ALL ON settlement_results TO authenticated;
+SET LOCAL ROLE authenticated;
+DO $$
+<<fixture>>
+DECLARE ca uuid;dz uuid;p uuid;code uuid;stca uuid;stdz uuid;stdz2 uuid;w uuid;wc uuid;id uuid;d jsonb;r jsonb;denied boolean; la uuid;lb uuid;lc uuid;i1 uuid;i2 uuid;i3 uuid;i4 uuid;item uuid; j int; stale uuid; first_close uuid; loss_close uuid; s1 uuid; cust uuid;
+BEGIN
+ PERFORM pg_temp.login('supplier');
+ ca:=(pg_temp.cmd('enterprise.create','{"name":"FX supplier fixture"}')->>'id')::uuid;
+ p:=(pg_temp.cmd('partnership.create',jsonb_build_object('enterprise_id',ca,'name','FX history fixture agreement','currency','CAD'))->>'id')::uuid;
+ code:=(pg_temp.cmd('invite.create',jsonb_build_object('enterprise_id',ca,'partnership_id',p,'kind','partner','email','merchant@example.invalid'))->>'code')::uuid;
+ PERFORM pg_temp.login('merchant');
+ dz:=(pg_temp.cmd('enterprise.create','{"name":"FX merchant fixture"}')->>'id')::uuid;
+ PERFORM pg_temp.cmd('invite.accept',jsonb_build_object('enterprise_id',dz,'code',code));
+ stca:=(pg_temp.cmd('store.create',jsonb_build_object('enterprise_id',dz,'name','Fixture Canada','country','CA'))->>'id')::uuid;
+ stdz:=(pg_temp.cmd('store.create',jsonb_build_object('enterprise_id',dz,'name','Fixture Algeria','country','DZ'))->>'id')::uuid;
+ stdz2:=(pg_temp.cmd('store.create',jsonb_build_object('enterprise_id',dz,'name','Fixture Algeria 2','country','DZ'))->>'id')::uuid;
+ PERFORM pg_temp.login('supplier');
+ d:=jsonb_build_object('partnership_id',p,'shares',jsonb_build_array(jsonb_build_object('enterprise_id',ca,'profit_bps',6000,'loss_bps',3000),jsonb_build_object('enterprise_id',dz,'profit_bps',4000,'loss_bps',7000)),'terms',jsonb_build_object('approval_count',2,'stock_policy','keep'));
+ PERFORM pg_temp.cmd('contract.propose',d);
+ PERFORM pg_temp.cmd('contract.approve',jsonb_build_object('partnership_id',p,'enterprise_id',ca,'version',1));
+ PERFORM pg_temp.login('merchant');
+ PERFORM pg_temp.cmd('contract.approve',jsonb_build_object('partnership_id',p,'enterprise_id',dz,'version',1));
+
+
+
+ RESET ROLE;
+ INSERT INTO stock_v2.fifo_recovery_modes(partnership_id) VALUES(p);
+ SET LOCAL ROLE authenticated;
+ w:=(pg_temp.cmd('wallet.create',jsonb_build_object('enterprise_id',dz,'partnership_id',p,'name','Settlement DZD','currency','DZD'))->>'id')::uuid;
+ PERFORM pg_temp.login('supplier');
+ wc:=(pg_temp.cmd('wallet.create',jsonb_build_object('enterprise_id',ca,'partnership_id',p,'name','Settlement CAD','currency','CAD'))->>'id')::uuid;
+ PERFORM pg_temp.fin(p,ca,dz,'capital',jsonb_build_object('wallet_id',wc,'party_id',ca,'amount_minor','20000'));
+ PERFORM pg_temp.fin(p,ca,dz,'capital',jsonb_build_object('wallet_id',w,'party_id',dz,'amount_minor','100000'));
+ PERFORM pg_temp.login('supplier');
+ la:=(pg_temp.cmd('lot.create',jsonb_build_object('enterprise_id',ca,'partnership_id',p,'destination_enterprise_id',dz))->>'id')::uuid;
+ d:=jsonb_build_object('enterprise_id',ca,'partnership_id',p,'lot_id',la,'name','Settlement phone','category','Phone','tracking','serial','quantity',1,'purchase_currency','CAD','purchase_cost_minor','1000','transport_currency','DZD','transport_cost_minor','10000','attributes',jsonb_build_object('commercial_country','DZ'));
+ i1:=(pg_temp.cmd('inventory.add',d||'{"imei":"400000000000001"}')->>'id')::uuid;
+ i2:=(pg_temp.cmd('inventory.add',d||'{"imei":"400000000000002"}')->>'id')::uuid;
+ PERFORM pg_temp.cmd('lot.ship',jsonb_build_object('partnership_id',p,'lot_id',la));
+ PERFORM pg_temp.login('merchant');
+ PERFORM pg_temp.cmd('lot.receive',jsonb_build_object('partnership_id',p,'lot_id',la,'store_id',stdz,'all',true));
+ FOREACH item IN ARRAY ARRAY[i1,i2] LOOP
+  PERFORM pg_temp.fin(p,ca,dz,'fund_item',jsonb_build_object('wallet_id',wc,'party_id',ca,'inventory_id',item,'cost_kind','purchase','payment_source','common'));
+  PERFORM pg_temp.fin(p,ca,dz,'fund_item',jsonb_build_object('wallet_id',w,'party_id',dz,'inventory_id',item,'cost_kind','transport','payment_source','common'));
+ END LOOP;
+ PERFORM pg_temp.fin(p,ca,dz,'expense',jsonb_build_object('wallet_id',w,'party_id',dz,'inventory_id',i1,'amount_minor','1000','note','Synthetic inspection fee'));
+ PERFORM pg_temp.login('merchant');
+ PERFORM pg_temp.cmd('sale.create',jsonb_build_object('enterprise_id',dz,'partnership_id',p,'store_id',stdz,'wallet_id',w,'inventory_id',i1,'quantity',1,'amount_minor',600000,'paid_minor',600000));
+ PERFORM pg_temp.fin(p,ca,dz,'fx',jsonb_build_object('wallet_id',w,'destination_wallet_id',wc,'party_id',dz,'purpose','recover_cost','cad_minor','2000','dzd_minor','360000'));
+ r:=pg_temp.cmd('recovery.settlement',jsonb_build_object('partnership_id',p,'lot_id',la));
+ IF r->>'costs_recovered'<>'true' OR r->>'ready'<>'false' OR (r->>'remaining_quantity')::numeric<>1 OR r->>'distribution_available'<>'false' OR (r->>'full_cost_dzd_minor')::numeric<>381000 THEN RAISE EXCEPTION 'Early coverage incorrect %',r; END IF;
+ INSERT INTO settlement_results VALUES('Capital and item charges recovered before last sale; stock prevents closing and distributions');
+ denied:=false;BEGIN PERFORM pg_temp.fin(p,ca,dz,'close_lot',jsonb_build_object('lot_id',la));EXCEPTION WHEN check_violation THEN denied:=true;END;
+ IF NOT denied THEN RAISE EXCEPTION 'Open stock closed'; END IF;
+ PERFORM pg_temp.login('merchant');
+ cust:=(pg_temp.cmd('customer.create',jsonb_build_object('enterprise_id',dz,'name','Synthetic credit customer'))->>'id')::uuid;
+ s1:=(pg_temp.cmd('sale.create',jsonb_build_object('enterprise_id',dz,'partnership_id',p,'store_id',stdz,'wallet_id',w,'inventory_id',i2,'customer_id',cust,'quantity',1,'amount_minor',200000,'paid_minor',100000,'due_date','2027-01-15'))->>'id')::uuid;
+ r:=pg_temp.cmd('recovery.settlement',jsonb_build_object('partnership_id',p,'lot_id',la));
+ IF NOT (r->'blockers' ? 'unsettled_sales') OR (r->>'due_dzd_minor')::numeric<>100000 THEN RAISE EXCEPTION 'Unpaid sale omitted %',r; END IF;
+ denied:=false;BEGIN PERFORM pg_temp.fin(p,ca,dz,'close_lot',jsonb_build_object('lot_id',la));EXCEPTION WHEN check_violation THEN denied:=true;END;
+ IF NOT denied THEN RAISE EXCEPTION 'Unpaid debt allowed closure'; END IF;
+ INSERT INTO settlement_results VALUES('Outstanding customer balance blocks closure even when costs covered');
+ PERFORM pg_temp.login('merchant');
+ PERFORM pg_temp.cmd('payment.add',jsonb_build_object('partnership_id',p,'enterprise_id',dz,'store_id',stdz,'sale_id',s1,'wallet_id',w,'amount_minor',100000));
+ PERFORM pg_temp.login('supplier');
+ stale:=(pg_temp.cmd('approval.request',jsonb_build_object('partnership_id',p,'operation','close_lot','payload',jsonb_build_object('lot_id',la)))->>'id')::uuid;
+ PERFORM pg_temp.cmd('approval.vote',jsonb_build_object('partnership_id',p,'enterprise_id',ca,'id',stale,'approved',true));
+ -- A later transfer changes the approved result: 2000@180 and 2000@181 = 180.5.
+ PERFORM pg_temp.fin(p,ca,dz,'fx',jsonb_build_object('wallet_id',w,'destination_wallet_id',wc,'party_id',dz,'purpose','recover_cost','cad_minor','2000','dzd_minor','362000'));
+ denied:=false;BEGIN PERFORM pg_temp.cmd('approval.vote',jsonb_build_object('partnership_id',p,'enterprise_id',dz,'id',stale,'approved',true));EXCEPTION WHEN check_violation THEN denied:=true;END;
+ IF NOT denied THEN RAISE EXCEPTION 'Stale closing snapshot accepted'; END IF;
+ PERFORM pg_temp.cmd('approval.vote',jsonb_build_object('partnership_id',p,'enterprise_id',dz,'id',stale,'approved',false,'reason','Rate changed'));
+ INSERT INTO settlement_results VALUES('Rate change invalidates previously approved closure snapshot');
+ r:=pg_temp.fin(p,ca,dz,'close_lot',jsonb_build_object('lot_id',la));
+ IF r->'result'->>'closed'<>'true' OR (r->'result'->>'profit_dzd_minor')::numeric<>418000 OR (r->'result'->>'rate')::numeric<>180.5 THEN RAISE EXCEPTION 'Positive closure mismatch %',r; END IF;
+ RESET ROLE;
+ IF (SELECT sum(profit_dzd_minor) FROM stock_v2.lot_item_results WHERE lot_id=la)<>418000 OR (SELECT amount_dzd_minor FROM stock_v2.lot_profit_shares WHERE lot_id=la AND enterprise_id=ca)<>250800 OR (SELECT amount_dzd_minor FROM stock_v2.lot_profit_shares WHERE lot_id=la AND enterprise_id=dz)<>167200 OR (SELECT cad_minor FROM stock_v2.fx_reserves WHERE partnership_id=p)<>0 THEN RAISE EXCEPTION 'Result reconciliation failed'; END IF;
+ INSERT INTO settlement_results VALUES('Confirmed profitable lot closes at its own weighted rate; item totals and 60/40 shares exact');
+ SET LOCAL ROLE authenticated;
+ -- Loss lot: actual receipts fully converted, CAD capital is not recovered.
+ PERFORM pg_temp.login('supplier');
+ lb:=(pg_temp.cmd('lot.create',jsonb_build_object('enterprise_id',ca,'partnership_id',p,'destination_enterprise_id',dz))->>'id')::uuid;
+ i3:=(pg_temp.cmd('inventory.add',d||jsonb_build_object('lot_id',lb,'imei','400000000000003','purchase_cost_minor','10000','transport_cost_minor','0'))->>'id')::uuid;
+ PERFORM pg_temp.cmd('lot.ship',jsonb_build_object('partnership_id',p,'lot_id',lb));
+ PERFORM pg_temp.login('merchant');
+ PERFORM pg_temp.cmd('lot.receive',jsonb_build_object('partnership_id',p,'lot_id',lb,'store_id',stdz,'all',true));
+ PERFORM pg_temp.fin(p,ca,dz,'fund_item',jsonb_build_object('wallet_id',wc,'party_id',ca,'inventory_id',i3,'cost_kind','purchase','payment_source','common'));
+ PERFORM pg_temp.login('merchant');
+ PERFORM pg_temp.cmd('sale.create',jsonb_build_object('enterprise_id',dz,'partnership_id',p,'store_id',stdz,'wallet_id',w,'inventory_id',i3,'quantity',1,'amount_minor',400000,'paid_minor',400000));
+ r:=pg_temp.cmd('recovery.settlement',jsonb_build_object('partnership_id',p,'lot_id',lb));
+ IF NOT (r->'blockers' ? 'missing_lot_rate') THEN RAISE EXCEPTION 'Missing lot rate not identified %',r; END IF;
+ PERFORM pg_temp.fin(p,ca,dz,'fx',jsonb_build_object('wallet_id',w,'destination_wallet_id',wc,'party_id',dz,'purpose','recover_cost','cad_minor','1000','dzd_minor','200000'));
+ r:=pg_temp.cmd('recovery.settlement',jsonb_build_object('partnership_id',p,'lot_id',lb));
+ IF NOT (r->'blockers' ? 'recovery_incomplete') THEN RAISE EXCEPTION 'Unallocated loss proceeds not blocked %',r; END IF;
+ PERFORM pg_temp.fin(p,ca,dz,'fx',jsonb_build_object('wallet_id',w,'destination_wallet_id',wc,'party_id',dz,'purpose','recover_cost','cad_minor','1000','dzd_minor','200000'));
+ r:=pg_temp.cmd('recovery.settlement',jsonb_build_object('partnership_id',p,'lot_id',lb));
+ IF r->>'ready'<>'true' OR r->>'costs_recovered'<>'false' OR (r->>'result_dzd_minor')::numeric<>-1600000 THEN RAISE EXCEPTION 'Deficit not eligible %',r; END IF;
+ r:=pg_temp.fin(p,ca,dz,'close_lot',jsonb_build_object('lot_id',lb));
+ RESET ROLE;
+ IF (SELECT amount_dzd_minor FROM stock_v2.lot_profit_shares WHERE lot_id=lb AND enterprise_id=ca)<>-480000 OR (SELECT amount_dzd_minor FROM stock_v2.lot_profit_shares WHERE lot_id=lb AND enterprise_id=dz)<>-1120000 THEN RAISE EXCEPTION 'Loss split incorrect'; END IF;
+ IF (SELECT rate FROM stock_v2.lot_closures WHERE lot_id=la)<>180.5 OR (SELECT profit_dzd_minor FROM stock_v2.lot_closures WHERE lot_id=la)<>418000 THEN RAISE EXCEPTION 'Historical closing changed'; END IF;
+ INSERT INTO settlement_results VALUES('Deficit closes after all receipts allocated despite unrecovered CAD; 30/70 loss split; previous closing unchanged');
+ denied:=false;BEGIN UPDATE stock_v2.fifo_settlement_evidence SET snapshot='{}' WHERE lot_id=la;EXCEPTION WHEN OTHERS THEN denied:=true;END;
+ IF NOT denied THEN RAISE EXCEPTION 'Settlement evidence mutable'; END IF;
+ SET LOCAL ROLE authenticated;
+ PERFORM pg_temp.login('outsider');
+ denied:=false;BEGIN PERFORM pg_temp.cmd('recovery.settlement',jsonb_build_object('partnership_id',p,'lot_id',la));EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;
+ IF NOT denied THEN RAISE EXCEPTION 'Settlement leaked'; END IF;
+ INSERT INTO settlement_results VALUES('Immutable evidence and cross-partnership access denied');
+ -- Local DZD purchase and confirmed bad debt require no exchange rate.
+ PERFORM pg_temp.login('merchant');
+ lc:=(pg_temp.cmd('lot.create',jsonb_build_object('enterprise_id',dz,'partnership_id',p,'destination_enterprise_id',dz))->>'id')::uuid;
+ i4:=(pg_temp.cmd('inventory.add',d||jsonb_build_object('enterprise_id',dz,'store_id',stdz,'lot_id',lc,'imei','400000000000004','purchase_currency','DZD','purchase_cost_minor','100000','transport_cost_minor','0'))->>'id')::uuid;
+ PERFORM pg_temp.fin(p,ca,dz,'fund_item',jsonb_build_object('wallet_id',w,'party_id',dz,'inventory_id',i4,'cost_kind','purchase','payment_source','common'));
+ s1:=(pg_temp.cmd('sale.create',jsonb_build_object('enterprise_id',dz,'partnership_id',p,'store_id',stdz,'wallet_id',w,'inventory_id',i4,'customer_id',cust,'quantity',1,'amount_minor',110000,'paid_minor',90000,'due_date','2027-01-15'))->>'id')::uuid;
+ PERFORM pg_temp.fin(p,ca,dz,'writeoff',jsonb_build_object('party_id',dz,'sale_id',s1,'reason','Synthetic uncollectible debt'));
+ r:=pg_temp.fin(p,ca,dz,'close_lot',jsonb_build_object('lot_id',lc));
+ IF (r->'result'->>'profit_dzd_minor')::numeric<>-10000 OR r->'result'->>'rate' IS NOT NULL OR (r->'result'->>'written_off_dzd_minor')::numeric<>20000 THEN RAISE EXCEPTION 'DZD-only closure invalid %',r; END IF;
+ INSERT INTO settlement_results VALUES('Local DZD lot closes without FX; approved bad debt is not a cash receipt');
+ r:=pg_temp.cmd('lot.cash_profit',jsonb_build_object('partnership_id',p,'lot_id',la));
+ IF r->>'eligible'<>'false' OR (r->>'rate')::numeric<>180.5 OR EXISTS(SELECT 1 FROM jsonb_array_elements(r->'shares') x WHERE x->>'available_minor'<>'0') THEN RAISE EXCEPTION 'Legacy payout availability leaked %',r; END IF;
+ denied:=false;BEGIN PERFORM pg_temp.fin(p,ca,dz,'withdraw_profit',jsonb_build_object('wallet_id',w,'party_id',dz,'amount_minor','1'));EXCEPTION WHEN OTHERS THEN denied:=true;END;
+ IF NOT denied THEN RAISE EXCEPTION 'Premature distribution accepted'; END IF;
+ INSERT INTO settlement_results VALUES('Existing profit view uses locked FIFO rate and never grants payout entitlement');
+END $$;
+RESET ROLE;
+SELECT count(*) AS total,array_agg(name ORDER BY name) AS passed FROM settlement_results;
+ROLLBACK;

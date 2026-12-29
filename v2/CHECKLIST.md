@@ -102,6 +102,7 @@ Serveur local : `python -m http.server 8765 --directory v2/app`. Exécuter `node
 - Le script de sauvegarde couvre le schéma Stock Phone SQL, pas le système Auth ni Firebase : ces exports sont à planifier et tester séparément.
 
 
-### Dernière preuve — moteur FIFO (022)
+### Dernière preuve — moteur FIFO (022–023)
 - [x] Journal d'allocation isolé, montants exacts, priorité par lot, confidentialité, 8 scénarios locaux réussis.
-- [ ] Activation utilisateur après intégration C01–C06, calcul définitif des bénéfices, clôture déficitaire, et recette de migration réelle. Voir [EXECUTION_PLAN.md](./EXECUTION_PLAN.md), lot 05.
+- [x] Clôture isolée bénéficiaire ou déficitaire, résultat par article/lot, taux verrouillé, partage selon contrat et preuve de restauration de trois clôtures fictives (023, 8 scénarios).
+- [ ] Activation utilisateur après intégration C01–C06, droits de retrait et réinvestissement, compensations, factures multi-lignes et recette de migration réelle. Voir [EXECUTION_PLAN.md](./EXECUTION_PLAN.md), lot 05.
