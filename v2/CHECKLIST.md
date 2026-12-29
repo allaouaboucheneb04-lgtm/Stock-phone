@@ -117,4 +117,10 @@ Serveur local : `python -m http.server 8765 --directory v2/app`. Exécuter `node
 ### Page principale et Google
 - [x] Entrée GitHub Pages dirigée vers V2 (V1 Firebase inchangée); traitement de l'ancien service worker.
 - [x] Bouton Google, OAuth Supabase PKCE, retour sécurisé, protection locale et connexion courriel conservée. Test navigateur avec fournisseur simulé et régression UI réussis.
-- [ ] Fournisseur Google Supabase à activer avec un client OAuth Web valide, URL de retour autorisée et recette de connexion réelle (Google désactivé lors du contrôle).
+- [x] Fournisseur Google activé par le propriétaire dans Supabase; configuration publique confirmée et départ OAuth HTTP 302 vers Google testé.
+- [ ] Connexion Google complète avec chacun des deux propriétaires réels.
+
+### Design Premium Business — 29 décembre 2026
+- [x] Identité visuelle vert forêt/sauge/or, écran de connexion, navigation groupée et barre mobile avec scanner central, recherche du menu, tableau de bord avec caisses par devise et raccourcis selon le rôle.
+- [x] Régression navigateur simulée : neuf pages, parcours métier, Google PKCE, thème et arabe RTL; contrôle de largeur 375/768/1024/1440 px. Aucune modification des données.
+- [ ] Compléter les douze espaces, widgets personnalisables, recherche métier globale, écrans détaillés de la checklist maîtresse et recette sur appareils réels.

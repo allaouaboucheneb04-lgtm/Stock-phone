@@ -170,4 +170,7 @@ Les intervalles ci-dessous sont inclusifs. Chaque ID apparaît exactement dans u
 ### Entrée principale et authentification Google
 - GitHub Pages : seule l'origine GitHub Pages redirige la racine vers /Stock-phone/v2/app/; aucun changement de Firebase ou de données.
 - OAuth Google via Supabase PKCE : le vérificateur est temporaire, supprimé au retour; aucun jeton dans le cache. Le journal de requêtes local conserve son chiffrement; la phrase locale reste sur l'appareil.
-- Configuration restante : dans Supabase Auth activer Google avec l'identifiant et le secret du client OAuth Web (jamais dans le dépôt). URI de rappel Google : https://jeobjmenhpctigjpzbod.supabase.co/auth/v1/callback ; autoriser dans les URLs de redirection Supabase https://allaouaboucheneb04-lgtm.github.io/Stock-phone/v2/app/. Tester un compte propriétaire réel via Safari.
+- Configuration Google : fournisseur activé par le propriétaire dans Supabase Auth, départ OAuth vers Google vérifié. Identifiant et secret du client OAuth Web configurés (jamais dans le dépôt). URI de rappel Google : https://jeobjmenhpctigjpzbod.supabase.co/auth/v1/callback ; autoriser dans les URLs de redirection Supabase https://allaouaboucheneb04-lgtm.github.io/Stock-phone/v2/app/. Tester un compte propriétaire réel via Safari.
+
+### Refonte Premium Business
+- Couche CSS unique, connexion responsive, trois groupes de navigation, scanner central, tableau de bord avec soldes réels autorisés, thème et RTL conservés. Tests navigateur simulés des parcours existants et contrôle responsive réussis. Les exigences détaillées D01–D15 et DB01–DB15 restent à compléter selon la checklist maîtresse; pas de validation générale anticipée.
