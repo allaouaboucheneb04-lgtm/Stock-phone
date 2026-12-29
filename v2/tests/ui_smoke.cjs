@@ -74,7 +74,7 @@ const assert=require('node:assert/strict');
  assert.equal(errors.length,0,errors.join('\n'));console.log('PASS design: 13 screens x 2 themes/languages x 5 widths + 125% text; all section tabs reveal their content without RPC.');
  await browser.close();return;
  }
- remindersUnavailable=true;await page.getByRole('button',{name:'Actualiser',exact:true}).click();await page.getByText('Rappels temporairement indisponibles. Actualise pour réessayer.').waitFor();assert(await page.getByRole('heading',{name:'Accueil',exact:true}).isVisible());assert(await page.getByRole('button',{name:'Voir le stock',exact:true}).isVisible());remindersUnavailable=false;await page.getByRole('button',{name:'Actualiser',exact:true}).click();await page.getByText('Confirmations en attente',{exact:true}).waitFor();
+ remindersUnavailable=true;await page.getByRole('button',{name:'Actualiser',exact:true}).click();await page.getByText('Rappels temporairement indisponibles. Actualise pour réessayer.').waitFor();assert(await page.getByRole('heading',{name:'Accueil',exact:true}).isVisible());assert(await page.getByRole('button',{name:'Voir le stock',exact:true}).first().isVisible());remindersUnavailable=false;await page.getByRole('button',{name:'Actualiser',exact:true}).click();await page.getByText('Confirmations en attente',{exact:true}).waitFor();
  const initialPartner=values.partnership;
  values.partnership={...initialPartner,status:'draft',contracts:[]};
  await navTo('Partenariats',{all:false});await page.getByRole('heading',{name:'Inviter un partenaire',exact:true}).waitFor();
@@ -84,7 +84,7 @@ const assert=require('node:assert/strict');
  await page.locator('.invitation-code').waitFor();assert.equal(await page.locator('.invitation-code').inputValue(),'12345678-1234-4234-8234-123456789abc');
  await navTo('Stock',{all:false});await navTo('Partenariats',{all:false});assert(await page.locator('.invitation-code').isVisible());
  values.partnership=initialPartner;values['invitations.sent']=[];
- await navTo('Achats',{all:false});
+ await navTo('Achats',{all:false});await page.locator('[data-section-tab="Nouveau produit"]').click();
  const newProduct=page.locator('section[data-section-key="Ajouter un produit"]');await newProduct.waitFor();
  await newProduct.locator('input[name=name]').fill('Brouillon test');
  const tabCalls=calls.length;await page.locator('[data-section-tab=Factures]').click();assert(!await newProduct.isVisible());
