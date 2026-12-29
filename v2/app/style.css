@@ -430,3 +430,21 @@ td button{white-space:normal}
  .device-totals{grid-template-columns:1fr}.device-totals div{display:flex;flex-wrap:wrap;gap:5px;align-items:center;justify-content:space-between}
  .device-price details{width:100%}
 }
+
+/* Commerce */
+.inventory-end .offer{color:var(--accent);font-weight:750;font-size:.94rem;overflow-wrap:anywhere}
+.inventory-end strong{color:var(--muted);font-weight:550}
+.inventory-end [data-device],#sell-scan{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+#sell-scan .ui-icon{color:inherit}
+[data-buy-scan]{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px}
+[data-buy-scan] .ui-icon{width:20px;height:20px}
+[data-device]{max-width:100%;white-space:normal;overflow-wrap:anywhere;min-height:44px}
+.device-action summary{min-width:0}.device-action summary span{min-width:0;overflow-wrap:anywhere}
+@media(max-width:760px){
+ .inventory-card{grid-template-columns:36px minmax(0,1fr);gap:10px}
+ .inventory-icon{width:36px;height:36px}
+ .inventory-end{grid-column:1/-1;display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+ .inventory-end [data-device]{width:100%;font-size:.95rem}
+ [data-section-key="Ajouter un produit"] input,[data-section-key="Ajouter un produit"] select{min-height:46px;font-size:16px}
+ .hub-actions .hub-action{white-space:normal;overflow-wrap:anywhere;min-width:0}
+}

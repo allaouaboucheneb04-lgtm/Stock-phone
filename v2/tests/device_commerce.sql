@@ -18,6 +18,14 @@ BEGIN
  d:=jsonb_build_object('enterprise_id',e,'store_id',s,'wallet_id',w,'name','Fixture device','category','Phone','tracking','serial','quantity',1,'purchase_currency','DZD','purchase_cost_minor','1000');
  i:=(pg_temp.cmd('inventory.add',d||'{"imei":"200000000000051"}')->>'id')::uuid;
  d:=jsonb_build_object('enterprise_id',e,'store_id',s,'inventory_id',i);
+ r:=d||'{"previous":{"name":"Fixture device","color":"","storage":""},"name":"Test 2","color":"Bleu","storage":"128 Go","reason":"Correction"}';
+ PERFORM pg_temp.cmd('device.specs',r,k);
+ PERFORM pg_temp.cmd('device.specs',r,k);
+ k:=gen_random_uuid();
+ IF pg_temp.cmd('inventory',d)#>>'{0,attributes,color}' IS DISTINCT FROM 'Bleu' THEN RAISE EXCEPTION 'Missing correction';END IF;
+ denied:=false;BEGIN PERFORM pg_temp.cmd('device.specs',r);EXCEPTION WHEN raise_exception THEN denied:=true;END;
+ IF NOT denied THEN RAISE EXCEPTION 'Stale specs accepted';END IF;
+ INSERT INTO cash_results VALUES('Descriptive correction, replay and conflict');
  r:=pg_temp.cmd('device.price.set',d||'{"currency":"DZD","amount_minor":"15500000"}',k);
  IF pg_temp.cmd('device.price.set',d||'{"currency":"DZD","amount_minor":"15500000"}',k) IS DISTINCT FROM r OR
  pg_temp.cmd('device.commerce',d)#>>'{price,amount_minor}' IS DISTINCT FROM '15500000' THEN RAISE EXCEPTION 'Bad price replay';END IF;
@@ -27,6 +35,8 @@ BEGIN
  IF NOT denied THEN RAISE EXCEPTION 'Stale price edit accepted';END IF;
  PERFORM pg_temp.cmd('device.price.set',d||jsonb_build_object('revision',r->>'revision','currency','DZD','amount_minor','15200000'));
  INSERT INTO cash_results VALUES('Concurrent edit refused, new revision accepted');
+ IF pg_temp.cmd('inventory',d)#>>'{0,suggested_minor}' IS DISTINCT FROM '15200000' THEN RAISE EXCEPTION 'Missing price'; END IF;
+ INSERT INTO cash_results VALUES('Inventory price');
  denied:=false;BEGIN PERFORM pg_temp.cmd('device.price.set',d||'{"currency":"CAD","amount_minor":"1"}');EXCEPTION WHEN raise_exception THEN denied:=true;END;
  IF NOT denied THEN RAISE EXCEPTION 'Wrong currency accepted';END IF;
  INSERT INTO cash_results VALUES('Currency mismatch denied');
@@ -46,6 +56,8 @@ BEGIN
  (SELECT sum((x->>'minor')::bigint) FROM jsonb_array_elements(r#>'{sale,payments}') x) IS DISTINCT FROM 15000000 THEN RAISE EXCEPTION 'Wrong payment history %',r;END IF;
  IF (pg_temp.cmd('wallets',jsonb_build_object('enterprise_id',e))#>>'{0,balance}')::bigint IS DISTINCT FROM 15099000 THEN RAISE EXCEPTION 'Cash not reconciled';END IF;
  INSERT INTO cash_results VALUES('Two instalments with retry');
+ IF pg_temp.cmd('sales',d)#>>'{0,devices,0,id}' IS DISTINCT FROM i::text THEN RAISE EXCEPTION 'Wrong sale link'; END IF;
+ INSERT INTO cash_results VALUES('Sale linked to exact inventory id');
  denied:=false;BEGIN PERFORM pg_temp.cmd('device.commerce',d||jsonb_build_object('store_id',pg_temp.cmd('store.create',jsonb_build_object('enterprise_id',e,'name','Second','country','DZ'))->>'id'));EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;
  IF NOT denied THEN RAISE EXCEPTION 'Wrong store accepted'; END IF;
  INSERT INTO cash_results VALUES('Other store denied');
