@@ -1,0 +1,158 @@
+# Stock Phone V2 — Checklist maîtresse consolidée
+29 décembre 2026 | Branche stock-phone-v2 | V1 protégée
+
+**Suivi :** chaque ligne doit être développée, testée, validée puis intégrée. Les cases non cochées ne signifient pas nécessairement que le code est absent. Aucun nouveau test ni déploiement confirmé à cette date. Conserver le commit, le résultat du test et la date de validation pour chaque élément.
+
+## 0. Référence historique et règles de consolidation
+Source : [ancienne checklist GitHub du 28 décembre](https://github.com/allaouaboucheneb04-lgtm/Stock-phone/blob/stock-phone-v2/v2/CHECKLIST.md). Les résultats historiques ci-dessous sont déclarés dans cette source, non réexécutés. Les décisions C01–C15 priment sur les anciennes règles incompatibles.
+
+| Domaine | Existant déclaré | Travail restant |
+|---|---|---|
+| Sécurité | 53 tables RLS forcée, RPC privé, 37 scénarios SQL | Retester isolation, factures mixtes, permissions |
+| Finance | Caisses, avances, apports, dettes, taux pondéré, bénéfices progressifs | C01–C07, rapprochement et clôture |
+| Commerce | Vente unitaire, crédit, échéanciers, acomptes, reprise privée | Panier mixte, client facultatif, corrections par ligne |
+| Logistique | Lots, réception partielle, déplacements | Destination commerciale, contrôle facture et lots mixtes |
+| Interface | PWA, 9 pages testées avec réseau simulé, RTL partiel | Nouveau design, appareils réels |
+| Hors ligne | Brouillons réception/déplacement AES-GCM, ID requête serveur | Vente hors ligne, retry et conflits |
+| Import | PDF texte/CSV local, 1–100 lignes, référence unique | OCR, formats complexes, affectation mixte |
+| Exploitation | Script backup SQL, cron réservations 15 min déclaré actif en dev | Sauvegardes Auth/Firebase, restauration, vérification cron |
+
+## A. Les 15 corrections validées (prioritaires)
+- [ ] C01 — Taux moyen pondéré par provenance du capital réinvesti; modification manuelle approuvée; historique et résultats définitifs préservés.
+- [ ] C02 — Transferts FIFO par lot ancien, uniquement ventes encaissées non affectées; allocation par téléphone, partielle possible; surplus vers lot suivant; priorité maintenue après récupération du capital.
+- [ ] C03 — Capital récupéré distinct du lot commercial terminé; réinvestissement possible avant dernière vente; bénéfices après récupération du capital et charges.
+- [ ] C04 — Clôture déficitaire après règlement de toutes obligations; perte répartie selon contrat.
+- [ ] C05 — Correction après distribution: approbation, motif, remboursement ou déduction future, historique immuable.
+- [ ] C06 — Paiements comptés une seule fois; allocation par ligne, lot et partenariat; paiements partiels; rapprochement exact.
+- [ ] C07 — Correction par téléphone sur facture mixte; seuls partenaires concernés approuvent; régularisation paiement. Partenaire voit uniquement fiche de vente de son partenariat, jamais facture originale, total global ou autres lignes; mêmes restrictions PDF, exports, API et statistiques.
+- [ ] C08 — Client facultatif pour vente intégralement payée; obligatoire crédit ou réservation avec acompte.
+- [ ] C09 — Vente Canada uniquement via magasin Canada; affectation commerciale à l'achat; téléphones destinés au magasin algérien exclus du stock commercial Canada, non vendables au Canada; accessibles pour préparation et expédition.
+- [ ] C10 — Identifiant interne unique; IMEI1/IMEI2 liés, recherche par chacun, unicité entre espaces autorisés sans fuite interentreprise.
+- [ ] C11 — Réception partielle sur facture unique; contrôle scan ou manuel; seuls reçus en stock physique; dette fournisseur séparée.
+- [ ] C12 — API IMEI payante sur demande autorisée uniquement; scan interne sans appel externe; cache si autorisé.
+- [ ] C13 — Modules actifs / en désactivation (règlement des obligations uniquement) / désactivés (historique conservé).
+- [ ] C14 — Identifiant idempotent persistant dès création hors ligne; retry sans doublon; vérifier protection serveur existante.
+- [ ] C15 — Pagination 50, index, cache, synchronisation différentielle, temps réel ciblé, coûts par entreprise, tests de charge.
+
+## B. Architecture et sécurité
+- [ ] Audit complet des scripts 001–016 et des fonctions finales redéfinies; inventorier code réutilisable et écarts.
+- [ ] Confirmer PostgreSQL/Supabase après audit; environnement dev/test séparé; V1 et production intactes.
+- [ ] Authentification sécurisée, Google et courriel vérifié; invitations par code acceptées dans réglages; contrôle serveur; 2FA facultative.
+- [ ] Multi-entreprises, multi-magasins Canada/Algérie, multi-partenariats; rôles par espace et affectation manuelle multi-magasins.
+- [ ] Superadmin plateforme distinct des propriétaires; support temporaire autorisé et audité; aucun accès libre aux données clients.
+- [ ] Permissions personnalisées par magasin et employé; révocation immédiate, historique conservé; confidentialité des coûts et bénéfices.
+- [ ] Isolation serveur de chaque entreprise, partenariat, magasin et document; tests négatifs API/RLS avec comptes distincts et identifiants manipulés.
+- [ ] Approbations des opérations communes sensibles; refus motivé et correction proposée; rappels; audit immuable; transactions atomiques.
+- [ ] Sauvegardes quotidiennes et avant mises à jour; restauration testée; export sélectif/complet Excel CSV ZIP selon droits.
+
+## C. Inventaire, catalogue et scanner
+- [ ] Catalogue hybride commun et références privées, catégories configurables, dédoublonnage; prix privés.
+- [ ] Suivi IMEI, numéro de série ou quantité; accessoires et autres produits; activation par magasin.
+- [ ] Stock global, Canada, Algérie, transit, privé/commun; localisation physique distincte de propriété et destination commerciale.
+- [ ] Vue groupée modèle/variante et individuelle; filtres, recherche, sélection multiple; fiche passeport (infos, finance, historique, documents).
+- [ ] Scanner central caméra directe, QR/code-barres/IMEI, saisie manuelle, actions selon statut et droits; scan lot rapide, validation finale.
+- [ ] Sons/vibrations conformes, non conformes, doublons; contrôle interne gratuit; étiquettes QR/code-barres et impression.
+- [ ] Inventaire physique complet/partiel; écarts, investigation et corrections justifiées; aucune perte automatique.
+- [ ] Prix par modèle, état, magasin, partenariat, IMEI; détail/gros, minimum, remises autorisées, historique et alerte perte.
+
+## D. Achats, ventes et clients
+- [ ] Panier intelligent achat/vente; scan multiple, prix commun/individuel, brouillon, récapitulatif.
+- [ ] Import facture PDF/image/CSV selon formats réellement supportés; OCR à évaluer; validation manuelle ou scan par article; doublons fournisseurs.
+- [ ] Facture achat mixte unique; affectation par IMEI aux espaces privés/communs; coûts et dettes répartis; vue partenaire limitée.
+- [ ] Fournisseurs, historique, dettes, paiements, retours et avoirs.
+- [ ] Vente mixte: une facture client, allocation par ligne, prix global/remise de gros répartis et affichés avant confirmation.
+- [ ] Vente comptant/carte/crédit/partielle; échéances, encaissements, limites crédit, impayés; client occasionnel anonyme.
+- [ ] Réservations, acomptes, expiration, remboursement; reprises, retours, échanges, garanties configurables et légales.
+- [ ] Clients réguliers/pro, prix personnalisés, relevés, historique et confidentialité.
+- [ ] Factures, reçus, devis, bons livraison, avoirs, garanties; logo, numérotation, taxes configurables; PDF A4, thermique 58/80 mm; partage WhatsApp/courriel, QR sécurisé, réimpression.
+- [ ] Réparation/microsoudure reportée (hors périmètre initial).
+
+## E. Logistique
+- [ ] Sélection ou scan du lot à expédier; lots mixtes et transporteurs; contrôle avant départ et à arrivée.
+- [ ] Suivi Canada → transit → Algérie; réception partielle, confirmation destinataire; écarts, incidents, preuves, historique.
+- [ ] Frais transport répartis par quantité par défaut, valeur ou manuel; somme exacte, ventilation par téléphone et partenariat.
+- [ ] Pertes/vols/dommages, remboursements et responsabilité selon contrat ou accord exceptionnel; pas de responsabilité automatique.
+
+## F. Finances et partenariats
+- [ ] Comptes CAD/DZD, caisses multiples, cash par défaut Algérie, banque/cartes Canada; séparation privé/commun.
+- [ ] Journal financier équilibré et auditable; capital, recettes, dépenses, dettes, créances, avances personnelles, remboursements et transferts distincts.
+- [ ] Capital initial par partenaire, bénéfices, retraits, réinvestissements, valeur actuelle; capital distinct des bénéfices; pourcentages selon contrat.
+- [ ] Lots indépendants et capital tournant; valorisation par taux moyen uniquement; taux réels des transferts conservés; pas de réécriture rétroactive.
+- [ ] Risque de change jusqu'à récupération Canada ou retrait définitif; allocation FIFO sur encaissements disponibles; bénéfices récupérés après capital et charges; marge téléphone distincte.
+- [ ] Charges privées ou communes au choix du magasin selon accord; financements personnels à régulariser; rapprochement et soldes.
+- [ ] Contrats versionnés, approbations, plusieurs partenaires, investisseurs passifs, droits personnalisés; droits antérieurs préservés.
+- [ ] Entrée/sortie partenaire, apport/rachat, règlement individuel; clôture partenariat par liquidation/rachat/partage; archive.
+- [ ] Litiges isolés, preuves et décisions auditées; autres opérations continuent.
+- [ ] Caisse employé configurable: ouverture, recettes, écarts justifiés, remise et confirmation, dépenses selon droits.
+- [ ] Rapports de rentabilité, ventes, stock, rotation, employés, fournisseurs, partenaires, pertes et dépenses; filtres et exports autorisés.
+
+## G. Design et expérience (15 décisions validées)
+- [ ] D01 Scanner central permanent, caméra directe, actions contextuelles.
+- [ ] D02 Menu moderne par espaces Commerce/Finance/Administration, favoris et recherche.
+- [ ] D03 Tableau de bord par rôle, widgets personnalisables.
+- [ ] D04 Inventaire groupé/individuel, filtres et opérations multiples.
+- [ ] D05 Panier intelligent achats/ventes.
+- [ ] D06 Centre logistique avec progression, suivi/contrôle/finances.
+- [ ] D07 Centre financier type banque, CAD/DA, filtres, détails, privé/commun.
+- [ ] D08 Espace indépendant par partenariat, résumé/capital/activité/contrat; partenaire acheteur actif au Canada.
+- [ ] D09 Centre d'action notifications à traiter/activité/historique; push et internes personnalisables.
+- [ ] D10 Recherche globale et locale, factures visibles selon droits, totaux filtrés, pagination.
+- [ ] D11 Passeport numérique par téléphone.
+- [ ] D12 Centre de gestion magasins/employés, invitations et permissions.
+- [ ] D13 Centre analytique et rapports.
+- [ ] D14 Mobile navigation basse, tablette POS, desktop sidebar; PWA responsive; tester caméra et imprimantes réelles.
+- [ ] D15 Premium Business: #142c23, #8dbda1, #d6ad70, #f5f6f8; stockphone. logo téléphone/check; clair/sombre, FR/AR RTL, accessibilité, animations désactivables, chargement progressif, erreurs explicites.
+- [ ] Configuration modulaire à la création magasin/partenariat et réglages ultérieurs; menus dynamiques, dépendances et accords communs.
+- [ ] Onboarding simple, raccourcis, interface adaptée au rôle, brouillons et indicateur de synchronisation.
+
+## H. Hors ligne, exploitation et coûts
+- [ ] Cache local isolé par compte et espace; purge à déconnexion; brouillons persistants; synchronisation différentielle et idempotence.
+- [ ] Vente hors ligne provisoire, conflits détectés; responsable vérifie statut réel, réservation ou erreur et corrige selon droits; pas de préaffectation obligatoire aux employés.
+- [ ] Approbations financières sensibles en ligne uniquement; conflits sans double comptabilisation.
+- [ ] Superadmin: modules, catégories, champs, quotas, feature flags, maintenance et futurs abonnements configurables dans les limites des fonctions existantes.
+- [ ] Lancement privé, isolation multi-entreprise prête pour commercialisation; pas d'inscription publique ni paiement abonnement initial.
+- [ ] Alertes consommation 50/75/90/100 %, quotas configurables, limiter fonctions non essentielles; surveiller API externes, stockage et coûts.
+
+## I. Tests et migration — portes de validation
+- [ ] Reproduire les tests SQL existants (37 scénarios et 53 tables RLS annoncés dans ancien checklist, non revérifiés).
+- [ ] Tests C01–C15: taux 177 sur 5k@173 + 3k@175 + 2k@190; FIFO 6k/2k; capital 28k récupéré avec 8/40 restants; perte 2k; correction 600; facture 300k non triplée; confidentialité mixte; client anonyme; destination Canada; double IMEI; réception 35/40; zéro appel API ordinaire; désactivation crédit; retry; charge.
+- [ ] Tests concurrence, arrondis CAD/DZD, remboursements, paiements partiels, changements de contrat, pertes, restauration, refus accès interentreprises.
+- [ ] Tests iPhone/Android/tablette/desktop, FR/AR RTL, scanner réel, impression, offline/reconnexion, accessibilité et performance.
+- [ ] Inventaire Firebase, sauvegarde intégrale, sélection des données utiles, mapping, dédoublonnage, migration à blanc et rapprochement stock/finance.
+- [ ] Validation utilisateur module par module; plan retour arrière; migration et production uniquement après accord explicite.
+
+## J. Journal de suivi
+| ID | Développé (commit) | Test (preuve) | Validation utilisateur | Intégré (version/date) |
+|---|---|---|---|---|
+| C01–C15 | À faire / vérifier | À exécuter | Règles validées | Non confirmé |
+
+Décisions techniques encore à vérifier : architecture définitive après audit, modalités de transfert de propriété privé/partenariat, compatibilité imprimantes et API, données réelles à migrer. Ne pas inventer les règles manquantes. Mettre à jour cette checklist à chaque modification; ne jamais cocher sans preuve.
+
+## K. Compléments récupérés de l’ancienne checklist — à conserver et retester
+- [ ] Apports en marchandises sans crédit fictif en caisse; financement unique; avances personnelles et remboursements; dette fournisseur avec échéances et blocage du surpaiement.
+- [ ] Retraits différés de capital/bénéfice : réserver le droit, confirmer paiement ou annulation; éviter double paiement; réinvestissement DZD sans mouvement fictif de caisse.
+- [ ] Échéanciers multi-dates : somme exacte, affectation par échéance; impayés approuvés sans paiement fictif; recouvrement après passage en perte à développer.
+- [ ] Reprise privée atomique : vente commune encaissée, reprise payée en caisse privée, invisible au partenaire; reprise commune à compléter.
+- [ ] Seuils de stock minimum par magasin/modèle/catégorie; recherche exacte IMEI/série; alertes.
+- [ ] Acompte réservé jusqu’à application ou remboursement confirmé; expiration automatique toutes les 15 minutes (cron dev à vérifier); pas de remboursement automatique.
+- [ ] Transfert entre partenariats : conserver flux sérialisé DZD même commerçant avec approbations des deux contrats, revalidation stock/caisse au dernier vote, atomicité, refus coordonné; étendre quantités, commerçants/devises et annulation coordonnée selon règles validées.
+- [ ] Retour fournisseur : remboursement réel partiel/intégral/nul dans devise originale, coût original conservé, coût net recalculé; remplacement IMEI sans frais sans écriture fictive; étendre privé, quantités, dette ouverte, différence de prix.
+- [ ] Corrections : conserver versions prix/échéancier, motif, paiements; remboursement distinct si prix inférieur à encaissé; revalidation des demandes devenues obsolètes; étendre après clôture et multi-articles.
+- [ ] Dépenses générales communes distinctes des coûts du lot; répartition exceptionnelle des pertes par incident; autres devises uniquement avec conversion convenue.
+- [ ] Liquidation : instantané droits/caisses, consentement explicite pour renonciation résiduelle; reprise en nature à développer.
+- [ ] Rapports mensuels par devise/type, clôture mensuelle passée avec instantané approuvé; ne pas présenter comme comptabilité réglementaire complète.
+- [ ] Montants en unités mineures entières, taux décimaux PostgreSQL, arrondis déterministes et somme exacte des parts; aucune clé de service côté client.
+- [ ] Auth : choisir intégration Firebase tierce (claims, jetons, Google/iPhone) ou migration explicitement autorisée; tester sessions réelles et MFA.
+- [ ] Vérifier sécurité des brouillons chiffrés, purge et réauthentification; ne pas conserver jetons ou données financières non protégées.
+- [ ] Réexécuter migrations 001–016 sur base dev vide PG17, tests/business_phase2_regression.sql avec ROLLBACK, vérifier RLS et cron.job; tests/ui_smoke.cjs et tests/local_tools.cjs avec Chromium/Playwright. Réseau simulé ne vaut pas test réel.
+- [ ] Déploiement HTTPS de test séparé, deux comptes et appareils réels, revue sécurité indépendante, restauration et concurrence avant publication.
+- [ ] Sauvegarde SQL + Auth + Firebase séparées, rétention protégée, aucun coût supplémentaire sans décision propriétaire.
+
+## L. Arbitrages et dépendances
+- C01–C04 remplacent réserve globale seule, clôture exigeant stock épuisé et récupération intégrale. Conserver historiques et calculs d’origine.
+- C05/C07 remplacent interdiction de correction après clôture et limitation à une ligne.
+- C08 remplace client obligatoire; C09 impose destination commerciale et magasin Canada pour vente Canada.
+- C14 réutilise idempotence serveur existante; vérifier persistance du même identifiant côté client.
+- Ne pas étendre automatiquement les anciennes fonctions de réparation : module réparation reporté; incidents et frais restent suivis.
+- Ordre : sécurité et modèle de données → moteur financier → commerce/stock/logistique → interface/offline → tests → migration.
+- Chaque ticket référence les ID concernés et la preuve de test; aucune case cochée sur la seule base d’une ancienne déclaration.
