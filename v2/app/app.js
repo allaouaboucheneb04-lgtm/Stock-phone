@@ -392,7 +392,91 @@ function printLabel(item){
  img.onload=()=>w.print();
 }
 
-function inventoryList(items){
+Object.assign(AR,{
+ 'Vendre au comptant':'بيع نقدًا','Vendre par tranches':'بيع بالتقسيط','Réserver':'حجز',
+ 'Enregistrer un versement':'تسجيل دفعة','Reste à payer':'المبلغ المتبقي','Versements':'الدفعات',
+ 'Créer un client':'إنشاء زبون','Choisis le magasin de ce téléphone.':'اختر متجر هذا الهاتف.',
+ 'Vente indisponible dans cet espace.':'البيع غير متاح هنا.','Aucune caisse compatible.':'لا يوجد صندوق مناسب.',
+ 'Actualise la fiche.':'حدّث بيانات الهاتف.','Espèces DZD':'نقدًا بالدينار الجزائري','Montant incorrect.':'المبلغ غير صحيح.',
+ 'Annuler ne rembourse pas automatiquement l’acompte.':'الإلغاء لا يرد العربون تلقائيا.',
+ 'Prix après déduction de l’acompte à encaisser intégralement.':'يُدفع كامل الباقي بعد خصم العربون.',
+ 'Confirmer la réservation':'تأكيد الحجز','Confirmer la vente':'تأكيد البيع','Confirmer le versement':'تأكيد الدفعة'
+});
+async function deviceCommerce(i){
+ if(i?.tracking!=='serial'||!['available','reserved','sold'].includes(i.status))return '';
+ const msg=x=>'<p class="muted">'+esc(t(x))+'</p>';
+ const store=stores.find(x=>x.id===S.s),scope=cartScope(),ctx=context();
+ if(!store||(i.store_id&&i.store_id!==S.s))return msg('Choisis le magasin de ce téléphone.');
+ if(!navigator.onLine)return msg('Vente indisponible dans cet espace.');
+ let data,customers=[];
+ try{
+  data=await read('device.commerce',{...ctx,inventory_id:i.id});
+  if(data.status!==i.status)return msg('Actualise la fiche.');
+  if(i.status==='available')customers=await read('customers',{enterprise_id:ctx.enterprise_id,store_id:ctx.store_id});
+ }catch{return msg('Vente indisponible dans cet espace.');}
+ const check=()=>{if(cartScope()!==scope||S.device!==i.id)throw Error(t('Actualise la fiche.'));};
+ const invalid=()=>{throw Error(t('Montant incorrect.'));};
+ const panel=(title,body)=>'<details class="stock-group"><summary>'+esc(t(title))+'</summary>'+body+'</details>';
+ const r=data.reservation,s=data.sale;
+ if(i.status==='sold'){
+  if(!s)return msg('Vente indisponible dans cet espace.');
+  const paid=s.payments.reduce((v,p)=>v+BigInt(p.minor),0n),due=BigInt(s.total_minor)-paid-BigInt(s.written_off_minor);
+  const money=v=>esc(fmt(v,s.currency));
+  return '<h3>'+esc(s.customer)+' · '+esc(date(s.created_at))+'</h3>'+
+   table(['Prix de vente','Encaissé','Reste à payer'],[[money(s.total_minor),money(paid),money(due)]])+
+   (BigInt(s.written_off_minor)?msg('Créance irrécouvrable')+money(s.written_off_minor):'')+
+   (due>0n&&s.due_date?msg('Échéance')+esc(s.due_date):'')+
+   panel('Versements',table(['Date','Montant'],s.payments.map(p=>[esc(date(p.at)),money(p.minor)])))+
+   (due>0n&&!BigInt(s.written_off_minor)?panel('Enregistrer un versement',form('Confirmer le versement',coin('amount','Montant',''),(d,k)=>{
+    check();const v=amount(d.amount);if(BigInt(v)<=0n||BigInt(v)>due)invalid();
+    return mutations('payment.add',{...ctx,sale_id:s.id,amount_minor:v},k);
+   })):'');
+ }
+ if(i.status==='reserved'&&!r)return msg('Actualise la fiche.');
+ const wallets=data.wallets.filter(w=>(store.country!=='DZ'||w.currency==='DZD')&&(!r?.wallet_id||r.wallet_id===w.id));
+ const wallet=(required=true)=>selectMarkup('wallet_id',store.country==='DZ'?'Espèces DZD':'Caisse',walletOpts(wallets),wallets.length===1?wallets[0].id:'',required);
+ const client=required=>selectMarkup('customer_id',required?'Client':'Client (facultatif si payé intégralement)',options(customers),'',required);
+ const deposit=BigInt(r?.deposit_minor||0);
+ let html=r?'<p>'+esc(r.customer)+' · '+esc(date(r.expires_at))+' · '+esc(t('Acompte'))+' '+esc(fmt(deposit,r.currency||''))+'</p>':'';
+ const sell=credit=>panel(credit?'Vendre par tranches':'Vendre au comptant',form('Confirmer la vente',
+  (r?'':client(credit))+wallet()+coin('amount','Prix de vente','')+
+  (credit?coin('paid','Nouvel encaissement (hors acompte)')+field('due_date','Échéance','date'):deposit?msg('Prix après déduction de l’acompte à encaisser intégralement.'):'')+
+  field('warranty','Garantie','text','',false)+'<output class="full" data-deposit="'+deposit+'" aria-live="polite"></output>',(d,k)=>{
+   check();if(r&&Date.parse(r.expires_at)<=Date.now())throw Error(t('Actualise la fiche.'));
+   const total=BigInt(amount(d.amount)),paid=credit?BigInt(amount(d.paid)):total-deposit;
+   if(total<=0n||paid<0n||paid+deposit>total||(credit&&paid+deposit===total))invalid();
+   return mutations('sale.create',{...ctx,inventory_id:i.id,quantity:1,customer_id:r?.customer_id||d.customer_id,wallet_id:d.wallet_id,
+    amount_minor:String(total),paid_minor:String(paid),due_date:d.due_date,warranty:d.warranty},k);
+  }));
+ html+=wallets.length?sell(false)+sell(true):msg('Aucune caisse compatible.');
+ if(r)return html+panel('Annuler réservation',(deposit?msg('Annuler ne rembourse pas automatiquement l’acompte.'):'')+
+  form('Annuler réservation','',(_,k)=>{check();return mutations('reservation.cancel',{...ctx,id:i.id},k);}));
+ return html+panel('Réserver',form('Confirmer la réservation',client(true)+field('expires','Date expiration','datetime-local')+coin('deposit','Acompte')+wallet(false),(d,k)=>{
+  check();const v=amount(d.deposit);
+  if(Date.parse(d.expires)<=Date.now())throw Error(t('Date expiration'));
+  if(BigInt(v)&&!d.wallet_id)throw Error(t('Caisse'));
+  return mutations('reservation.create',{...ctx,id:i.id,customer_id:d.customer_id,expires_at:new Date(d.expires).toISOString(),deposit_minor:v,wallet_id:d.wallet_id},k);
+ }))+panel('Créer un client',form('Créer un client',field('name','Nom')+field('phone','Coordonnées','tel','',false),(d,k)=>{
+  check();return mutations('customer.create',{enterprise_id:ctx.enterprise_id,store_id:ctx.store_id,name:d.name,contact:clean({phone:d.phone})},k);
+ }));
+}
+function bindSalePreview(out){
+ const f=out.closest('form'),deposit=BigInt(out.dataset.deposit);
+ const update=()=>{
+  out.textContent='';
+  if(!f.elements.amount.value)return;
+  try{
+   const total=BigInt(amount(f.elements.amount.value));
+   const credit=!!f.elements.paid,paid=credit?BigInt(amount(f.elements.paid.value)):total-deposit;
+   const due=total-deposit-paid;
+   if(paid<0n||due<0n||total<=0n||(credit&&!due))throw Error();
+   const cur=f.elements.wallet_id.selectedOptions[0]?.textContent.match(/\(([A-Z]{3})\)$/)?.[1]||'';
+   out.textContent=t('Nouvel encaissement (hors acompte)')+' '+fmt(paid,cur)+' · '+t('Reste à payer')+' '+fmt(due,cur);
+  }catch{out.textContent=t('Montant incorrect.');}
+ };
+ f.addEventListener('input',update);
+}
+function inventoryList(items,commerce=''){
  const filter=S.stockFilter||'',destination=S.stockDestination||'',grouped=S.stockGrouped===true,visible=items.filter(i=>(!filter||i.status===filter)&&(!destination||i.commercial_country===destination)&&(!S.stockCategory||i.category?.toLowerCase()===S.stockCategory.toLowerCase())),groups=new Map();
  for(const i of visible){const key=JSON.stringify([i.name,i.category,i.attributes?.storage,i.attributes?.color,i.status]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(i);}
  const controls='<div class="inventory-controls"><select aria-label="'+esc(t('Statut'))+'" id="stock-filter"><option value="">'+esc(t('Tous les statuts'))+'</option>'+Object.entries(statusMap).map(([v,k])=>'<option value="'+v+'" '+(v===filter?'selected':'')+'>'+esc(t(k))+'</option>').join('')+'</select><select id="stock-destination" aria-label="Destination commerciale"><option value="">Toutes destinations</option><option value="CA" '+(destination==='CA'?'selected':'')+'>Canada</option><option value="DZ" '+(destination==='DZ'?'selected':'')+'>Algérie</option></select><input id="stock-category" aria-label="Catégorie" placeholder="Catégorie" value="'+esc(S.stockCategory||'')+'"><button type="button" class="secondary" id="stock-group">'+esc(t(grouped?'Vue individuelle':'Vue groupée'))+'</button></div>';
@@ -400,7 +484,7 @@ function inventoryList(items){
  const body=grouped?[...groups.values()].map(rows=>'<details class="stock-group"><summary>'+esc(rows[0].name)+' · '+esc([rows[0].attributes?.storage,rows[0].attributes?.color].filter(Boolean).join(' · '))+' — '+rows.length+' '+esc(t('Produit'))+'</summary>'+rows.map(one).join('')+'</details>').join(''):visible.map(one).join('');
  const selected=items.find(i=>i.id===S.device);
  let passport='';
- if(selected){const i=selected;passport=section('Fiche produit','<div class="toolbar"><h3>'+esc(i.name)+'</h3>'+status(i.status)+'<button type="button" class="secondary" id="device-close">'+esc(t('Fermer'))+'</button></div>'+table(['Produit','Résultat'],[['IMEI 1',i.imei],['IMEI 2',i.imei2],['Numéro de série',i.serial],['Catégorie',i.category],['Stockage',i.attributes?.storage],['Couleur',i.attributes?.color],['Pays de vente',i.commercial_country],['Quantité',i.remaining],...(owner()&&i.purchase_cost_minor!=null?[['Achat',fmt(i.purchase_cost_minor,i.purchase_currency)]]:[])].map(([k,v])=>[esc(t(k)),esc(v??'—')]))+(i.imei?btn('Étiquette',()=>printLabel(i)):'')+'<button type="button" class="secondary" data-quick-page="Lots">'+esc(t('Lots'))+'</button>');}
+ if(selected){const i=selected;passport=section('Fiche produit','<div class="toolbar"><h3>'+esc(i.name)+'</h3>'+status(i.status)+'<button type="button" class="secondary" id="device-close">'+esc(t('Fermer'))+'</button></div>'+table(['Produit','Résultat'],[['IMEI 1',i.imei],['IMEI 2',i.imei2],['Numéro de série',i.serial],['Catégorie',i.category],['Stockage',i.attributes?.storage],['Couleur',i.attributes?.color],['Pays de vente',i.commercial_country],['Quantité',i.remaining],...(owner()&&i.purchase_cost_minor!=null?[['Achat',fmt(i.purchase_cost_minor,i.purchase_currency)]]:[])].map(([k,v])=>[esc(t(k)),esc(v??'—')]))+commerce+(i.imei?btn('Étiquette',()=>printLabel(i)):'')+'<button type="button" class="secondary" data-quick-page="Lots">'+esc(t('Lots'))+'</button>');}
  return section('Stock',controls+'<p class="muted">'+visible.length+' / '+items.length+' · '+esc(t('Page actuelle uniquement'))+'</p>'+passport+(body||'<div class="empty">'+esc(t('Aucune donnée'))+'</div>')+pager('inventory',items));
 }
 function viewTools(){
@@ -413,7 +497,7 @@ async function viewStock(mode='stock'){
  if(mode==='purchase'&&!owner())return '<p>'+esc(t('Accès requis'))+'</p>';
  const items=mode==='purchase'?await list('inventory'):await paged('inventory',{search:S.stockSearch,status:S.stockFilter||null,commercial_country:S.stockDestination||null,category:S.stockCategory||null}),ws=owner()&&mode==='purchase'?await list('wallets'):mode==='stock'&&owner()&&partner?await list('wallets'):[],ls=partner&&mode==='purchase'?await list('lots'):[];
  if(mode==='stock')moduleSummary=hub(tile('Fiches disponibles',countStatus(items,'available'),'Stock')+tile('En transit',countStatus(items,'transit'),'Lots')+tile('Réservés',countStatus(items,'reserved'),'Ventes')+tile('Incidents',countStatus(items,'incident'),'Outils'),'',pageCount);
- let html=mode==='stock'?section('Recherche stock',form('Rechercher',field('search','IMEI 1 ou 2 / série / produit / ID','text',S.stockSearch,false),(d)=>{S.stockSearch=d.search;S.pages.delete(pageKey('inventory'));return null;})+btn('Scanner',async()=>{const code=await scanCode();if(code){closeMenu();S.stockSearch=code;S.pages.delete(pageKey('inventory'));}}))+inventoryList(items):'';
+ let html=mode==='stock'?section('Recherche stock',form('Rechercher',field('search','IMEI 1 ou 2 / série / produit / ID','text',S.stockSearch,false),(d)=>{S.stockSearch=d.search;S.pages.delete(pageKey('inventory'));return null;})+btn('Scanner',async()=>{const code=await scanCode();if(code){closeMenu();S.stockSearch=code;S.pages.delete(pageKey('inventory'));}}))+inventoryList(items,await deviceCommerce(items.find(i=>i.id===S.device))):'';
  if(owner()){
   if(mode==='stock'&&S.s){const alerts=await list('stock.alerts');html+=section('Stock minimum',table(['Produit','Disponible','Minimum'],alerts.map(x=>[esc(x.product_name),esc(x.available),esc(x.minimum)]))+form('Enregistrer seuil',field('name','Produit')+field('category','Catégorie')+field('minimum','Minimum','number',1,true,'min="0.001" step="0.001"'),(d,k)=>mutations('stock.threshold',{...context(),...d,minimum:Number(d.minimum)},k)));}
   if(mode==='purchase'&&(!S.p||partner)){
@@ -622,7 +706,8 @@ async function renderOnce(){
   $('main').querySelectorAll('[data-widget]').forEach(b=>b.onchange=()=>{setLayout(b.dataset.widget,b.checked);render();});
   $('main').querySelectorAll('[data-enterprise-open]').forEach(b=>b.onclick=()=>{S.e=b.dataset.enterpriseOpen;S.p='';S.s='';S.lot='';S.device='';S.stockSearch='';S.stockFilter='';S.stockDestination='';S.stockCategory='';goPage('Stock');});
   $('main').querySelectorAll('[data-partner-open]').forEach(b=>b.onclick=()=>{if(b.dataset.actingEnterprise){S.e=b.dataset.actingEnterprise;S.s='';}S.p=b.dataset.partnerOpen;tabState.set('Partenariats','Vue d’ensemble');S.lot='';S.device='';S.stockSearch='';S.stockFilter='';S.stockDestination='';S.stockCategory='';goPage('Partenariats');});
-  $('main').querySelectorAll('[data-device]').forEach(b=>b.onclick=()=>{S.device=b.dataset.device;render();});
+  $('main').querySelectorAll('output[data-deposit]').forEach(bindSalePreview);
+  $('main').querySelectorAll('[data-device]').forEach(b=>b.onclick=()=>{S.device=b.dataset.device;render().then(()=>$('device-close')?.closest('section')?.scrollIntoView({block:'start'}));});
   if($('device-close'))$('device-close').onclick=()=>{S.device='';render();};
   if($('stock-filter'))$('stock-filter').onchange=e=>{S.stockFilter=e.target.value;S.pages.delete(pageKey('inventory'));render();};
   if($('stock-destination'))$('stock-destination').onchange=e=>{S.stockDestination=e.target.value;S.pages.delete(pageKey('inventory'));render();};

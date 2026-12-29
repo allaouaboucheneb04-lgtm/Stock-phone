@@ -182,3 +182,11 @@ Les intervalles ci-dessous sont inclusifs. Chaque ID apparaît exactement dans u
 
 ### Révision transverse de présentation
 - Mutualiser les styles dans app/styles/premium.css et le composant de section/tables, compiler via node v2/ops/build-css.mjs. Les sous-sections sont locales, sans appels supplémentaires ; garder « Vue complète » pour toutes les opérations. Cache PWA shell-21. La recette automatisée DESIGN_AUDIT=1 de tests/ui_smoke.cjs couvre les 13 pages et complète la suite métier ; voir CHECKLIST.md. Ne pas considérer les critères maîtres non testés comme achevés.
+
+### Fiche téléphone et encaissements — branche de développement, 29 décembre 2026
+
+- [x] Depuis une fiche sérialisée, vendre au comptant ou à crédit, réserver avec ou sans acompte, afficher les versements et solder une vente. En Algérie, proposer uniquement les caisses DZD. Utiliser les écritures existantes.
+- [x] Lecture ciblée device.commerce par identifiant de stock, entreprise, magasin et partenariat. Test local sur données fictives avec rapprochement de caisse et refus pour un autre magasin.
+- [x] node v2/tests/design_render.cjs et node v2/tests/lab/run.mjs avec restauration locale. Le premier simule les formulaires et le second teste PostgreSQL.
+- [ ] Vérifier en préproduction la migration 030 après 029 avant de publier le nouveau client. Tester sur iPhone les droits vendeur, le changement de magasin, les réservations expirées et le rendu FR/AR.
+- [ ] Compléter la recherche client au-delà des 50 premiers résultats. La fiche affiche les versements de la vente active, pas les ventes annulées. Le prix est saisi à la vente. Le prix affiché avant la vente reste à développer.
