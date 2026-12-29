@@ -30,6 +30,7 @@ export async function openDraftVault(account,password,storage=localStorage){
  }
  async function journal(){const rows=await loadAt(journalName,account+':requests');if(!rows.every(x=>typeof x.key==='string'&&typeof x.id==='string'))throw Error('Journal de requêtes invalide.');return rows;}
  return {
+  async verify(){await journal();},
   async load(){const list=await loadAt(name,account);if(!list.every(safe))throw Error('Brouillons non valides.');return list;},
   async save(list){if(!list.every(safe))throw Error('Opération interdite hors ligne.');await saveAt(name,account,list);},
   async reserve(op,payload,proposedId){

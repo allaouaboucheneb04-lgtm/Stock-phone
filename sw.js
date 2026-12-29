@@ -9,6 +9,14 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
+  // GitHub Pages' main entry is V2; leave Firebase-hosted V1 untouched.
+  if (self.location.origin === 'https://allaouaboucheneb04-lgtm.github.io' && url.origin === self.location.origin) {
+    if (event.request.mode === 'navigate' && ['/Stock-phone/','/Stock-phone/index.html','/Stock-phone'].includes(url.pathname)) {
+      event.respondWith(Response.redirect(self.location.origin + '/Stock-phone/v2/app/',302));
+      return;
+    }
+    if (url.pathname.startsWith('/Stock-phone/v2/')) return;
+  }
   if (url.origin === location.origin && url.pathname.endsWith('/config.mjs')) {
     event.respondWith(fetch(event.request, {cache:'no-store'}).then(async response => {
       if (response.ok) await (await caches.open(CACHE_NAME)).put(event.request,response.clone());

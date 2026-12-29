@@ -113,3 +113,8 @@ Serveur local : `python -m http.server 8765 --directory v2/app`. Exécuter `node
 - [x] Accès propriétaire migré sur courriel vérifié et code individuel, 3 tests locaux PASS.
 - [x] PWA HTTPS servie depuis GitHub Pages.
 - [ ] Connexion des propriétaires réels, confirmation du contrat, validation des opérations dans la V2 et contrôle d'envoi des emails Auth. Pas de bascule automatique depuis Firebase.
+
+### Page principale et Google
+- [x] Entrée GitHub Pages dirigée vers V2 (V1 Firebase inchangée); traitement de l'ancien service worker.
+- [x] Bouton Google, OAuth Supabase PKCE, retour sécurisé, protection locale et connexion courriel conservée. Test navigateur avec fournisseur simulé et régression UI réussis.
+- [ ] Fournisseur Google Supabase à activer avec un client OAuth Web valide, URL de retour autorisée et recette de connexion réelle (Google désactivé lors du contrôle).

@@ -1,6 +1,7 @@
 import qrcode from './vendor/qrcode.mjs';
 import {extractPDF,suggestRows,parseInvoiceRows} from './invoice.mjs';
 import {openDraftVault} from './drafts.mjs';
+import {beginGoogle,consumeGoogle} from './oauth.mjs';
 import {loadZXing,decodeCanvas} from './scanner.mjs';
 import {applyPreferences,normalizePreferences} from './preferences.mjs';
 // Development client; no production Firebase writes, service keys or financial calculations.
@@ -35,10 +36,21 @@ async function fetchJson(path,body,token=null,method='POST'){
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),20000);
  try{const res=await fetch(URL_BASE+path,{method,headers:{apikey:KEY,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(method==='GET'?{}:{body:JSON.stringify(body)}),signal:ctl.signal,cache:'no-store'});const data=await res.json().catch(()=>({}));if(!res.ok){let err=Error(data.message||data.msg||data.error_description||'Erreur '+res.status);err.status=res.status;throw err;}return data;}finally{clearTimeout(timer);}
 }
+async function unlockVault(password){
+ const vault=await openDraftVault(S.home.account_id,password);const drafts=await vault.load();await vault.verify();
+ S.vault=vault;S.drafts=drafts;$('vault-panel').classList.add('hidden');$('vault-form').reset();renderDrafts();
+}
+async function startSession(result,password=null){
+ S.session=result;S.vault=null;S.drafts=[];
+ try{await refreshHome();S.profile=await read('account.profile');S.preferences=normalizePreferences(S.profile.preferences);S.lang=S.preferences.language;applyPreferences(S.preferences);lang(false);}catch(e){S.session=null;S.home=null;S.data.clear();throw e;}
+ $('login').classList.add('hidden');$('shell').classList.remove('hidden');$('logout').classList.remove('hidden');$('global-scan').classList.remove('hidden');$('vault-panel').classList.remove('hidden');
+ if(password)try{await unlockVault(password);}catch(e){notify('Brouillons locaux non accessibles ; aucune donnée chiffrée écrasée.',true);}
+ await render();
+}
 async function auth(email,password,signup=false){
- let result=await fetchJson(signup?'/auth/v1/signup':'/auth/v1/token?grant_type=password',{email,password});
+ const result=await fetchJson(signup?'/auth/v1/signup':'/auth/v1/token?grant_type=password',{email,password});
  if(!result.access_token){notify('Confirme ton courriel, puis connecte-toi avec ton compte Supabase.');return;}
- S.session=result;try{await refreshHome();S.profile=await read('account.profile');S.preferences=normalizePreferences(S.profile.preferences);S.lang=S.preferences.language;applyPreferences(S.preferences);lang(false);}catch(e){S.session=null;S.home=null;S.data.clear();throw e;}try{S.vault=await openDraftVault(S.home.account_id,password);S.drafts=await S.vault.load();}catch(e){S.vault=null;notify('Brouillons locaux non accessibles ; aucune donnée chiffrée écrasée.',true);}$('login').classList.add('hidden');$('shell').classList.remove('hidden');$('logout').classList.remove('hidden');$('global-scan').classList.remove('hidden');await render();
+ await startSession(result,password);
 }
 async function token(force=false){
  if(!S.session)throw Error('Connexion requise.');
@@ -61,7 +73,7 @@ async function read(op,d={}){
 const nonfinancialDrafts=new Set(['lot.receive','inventory.move']);
 async function write(op,d,requestId){
  if(!navigator.onLine&&!nonfinancialDrafts.has(op))throw Error('Cette opération doit être validée en ligne.');
- if(!S.vault)throw Error('Le journal de requêtes chiffré est indisponible. Reconnecte-toi avant de modifier des données.');
+ if(!S.vault)throw Error('Déverrouille la protection locale avant de modifier des données.');
  if(!navigator.onLine&&op==='lot.receive'&&d.all)throw Error('Hors ligne, sélectionne les articles individuellement.');
  if(!navigator.onLine&&op==='inventory.move'&&!d.expected_store_id)throw Error('Magasin d’origine requis pour le brouillon.');
  const id=await S.vault.reserve(op,d,requestId);
@@ -312,13 +324,20 @@ async function renderOnce(){
   for(const b of buttons){const el=$(b.id);if(!el)continue;el.onclick=async()=>{el.disabled=true;try{const r=await b.handler();if(r&&typeof r==='object')notify(r.status?'Statut : '+(statusMap[r.status]||r.status):'Enregistré.');if(navigator.onLine){S.data.clear();await refreshHome();}await render();}catch(e){notify(e.message,true);}finally{el.disabled=false;}};}
  }catch(err){if(generation===S.renderId)$('main').innerHTML='<h1>'+esc(t(S.page))+'</h1><div class="section"><p>'+esc(err.message)+'</p><button id="retry">'+esc(t('Actualiser'))+'</button></div>';if($('retry'))$('retry').onclick=render;}
 }
-function lang(rerender=true){S.preferences=normalizePreferences({...S.preferences,language:S.lang});applyPreferences(S.preferences);$('language').textContent=S.lang==='ar'?'Français':'العربية';$('environment').textContent=t('V2 — migration');$('login-title').textContent=t('Connexion');$('signin').textContent=t('Se connecter');$('signup').textContent=S.lang==='ar'?'إنشاء حساب':'Créer un compte';$('logout').textContent=t('Déconnexion');$('global-scan').textContent=t('Scanner');$('email-label').firstChild.textContent=t('Courriel');$('password-label').textContent=t('Mot de passe');$('password-toggle').textContent=$('auth-password').type==='password'?(S.lang==='ar'?'إظهار':'Afficher'):(S.lang==='ar'?'إخفاء':'Masquer');$('login-notice').textContent=S.lang==='ar'?'استخدم حساب Supabase منفصلاً عن حساب Firebase. البيانات المرحلة تتطلب تأكيد العقد.':"Compte Supabase distinct de Firebase. Les données migrées nécessitent la confirmation du contrat.";connection();if(rerender&&S.session)render();}
+function lang(rerender=true){S.preferences=normalizePreferences({...S.preferences,language:S.lang});applyPreferences(S.preferences);$('language').textContent=S.lang==='ar'?'Français':'العربية';$('environment').textContent='V2';$('login-title').textContent=t('Connexion');$('signin').textContent=t('Se connecter');$('signup').textContent=S.lang==='ar'?'إنشاء حساب':'Créer un compte';$('logout').textContent=t('Déconnexion');$('global-scan').textContent=t('Scanner');$('email-label').firstChild.textContent=t('Courriel');$('password-label').textContent=t('Mot de passe');$('password-toggle').textContent=$('auth-password').type==='password'?(S.lang==='ar'?'إظهار':'Afficher'):(S.lang==='ar'?'إخفاء':'Masquer');$('login-notice').textContent=S.lang==='ar'?'سجّل الدخول إلى Stock Phone. البيانات المرحلة تتطلب تأكيد العقد.':"Connecte-toi à ton espace Stock Phone. Les données migrées nécessitent la confirmation du contrat.";$('google-label').textContent=S.lang==='ar'?'المتابعة باستخدام Google':'Continuer avec Google';$('login-or').textContent=S.lang==='ar'?'أو بالبريد الإلكتروني':'ou par courriel';$('vault-title').textContent=S.lang==='ar'?'الحماية المحلية':'Protection locale';$('vault-description').textContent=S.lang==='ar'?'اختر عبارة سرية محلية من 15 حرفًا على الأقل أو أدخل العبارة الحالية. لا تُرسل إلى Google أو الخادم.':'Choisis une phrase secrète locale (15 caractères minimum) ou saisis celle déjà utilisée pour cet appareil. Elle n’est jamais envoyée à Google ou au serveur.';$('vault-label').textContent=S.lang==='ar'?'عبارة سرية محلية':'Phrase secrète locale';$('vault-submit').textContent=S.lang==='ar'?'فتح العمليات':'Déverrouiller les opérations';connection();if(rerender&&S.session)render();}
 $('language').onclick=()=>{S.lang=S.lang==='fr'?'ar':'fr';lang();};
 $('password-toggle').onclick=()=>{const input=$('auth-password');input.type=input.type==='password'?'text':'password';$('password-toggle').setAttribute('aria-pressed',String(input.type==='text'));lang(false);};
 globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change',()=>applyPreferences(S.preferences));
 $('global-scan').onclick=async()=>{const code=await scanCode();if(code){S.stockSearch=code;S.pages.delete(pageKey('inventory'));S.page='Stock';await render();}};
 $('auth-form').onsubmit=async e=>{e.preventDefault();let d=Object.fromEntries(new FormData(e.target));$('signin').disabled=true;try{await auth(d.email,d.password);}catch(err){notify(err.message,true);}finally{$('signin').disabled=false;}};
 $('signup').onclick=async()=>{let f=$('auth-form');if(!f.reportValidity())return;let d=Object.fromEntries(new FormData(f));if(d.password.length<15){notify('Pour un nouveau compte, utilise au moins 15 caractères.',true);return;}$('signup').disabled=true;try{await auth(d.email,d.password,true);}catch(e){notify(e.message,true);}finally{$('signup').disabled=false;}};
-$('logout').onclick=async()=>{if(S.drafts.length&&!confirm(S.vault?'Les brouillons non synchronisés resteront chiffrés sur cet appareil. Continuer ?':'Les brouillons non synchronisés seront perdus. Continuer ?'))return;let session=S.session;S.session=null;S.vault=null;S.home=null;S.profile=null;S.preferences=normalizePreferences({language:S.lang});applyPreferences(S.preferences);S.invoiceText=S.invoiceLines='';S.catalogChoice=null;S.transferTarget='';S.e=S.p=S.s=S.lot='';S.page='Accueil';S.data.clear();S.pages.clear();S.drafts=[];S.renderId++;$('main').replaceChildren();$('scope').replaceChildren();$('shell').classList.add('hidden');$('logout').classList.add('hidden');$('global-scan').classList.add('hidden');$('login').classList.remove('hidden');$('auth-form').reset();if(navigator.onLine&&session)try{await fetchJson('/auth/v1/logout',{},session.access_token);}catch(e){notify('Session locale fermée ; révocation distante non confirmée.',true);}};
+$('google-signin').onclick=async()=>{
+ const b=$('google-signin');b.disabled=true;
+ try{const settings=await fetchJson('/auth/v1/settings',null,null,'GET');if(!settings.external?.google){notify(S.lang==='ar'?'الاتصال عبر Google غير مفعل بعد.':'Connexion Google pas encore activée sur le serveur. Utilise le courriel en attendant.',true);return;}
+ location.assign(await beginGoogle(URL_BASE,location,sessionStorage));}catch(e){notify(S.lang==='ar'?'تعذر بدء تسجيل الدخول عبر Google.':'Impossible de démarrer la connexion Google. Réessaie dans Safari.',true);}finally{b.disabled=false;}
+};
+$('vault-form').onsubmit=async e=>{e.preventDefault();const p=$('vault-password').value;const b=$('vault-submit');b.disabled=true;try{const existing=localStorage.getItem('stock-phone-v2-drafts:'+S.home.account_id+':salt');if(!existing&&p.length<15)throw Error('15 caractères minimum.');await unlockVault(p);notify('Protection locale déverrouillée.');}catch(err){notify('Phrase locale incorrecte ou trop courte ; aucune donnée locale écrasée.',true);}finally{b.disabled=false;}};
+$('logout').onclick=async()=>{if(S.drafts.length&&!confirm(S.vault?'Les brouillons non synchronisés resteront chiffrés sur cet appareil. Continuer ?':'Les brouillons non synchronisés seront perdus. Continuer ?'))return;let session=S.session;S.session=null;S.vault=null;S.home=null;S.profile=null;S.preferences=normalizePreferences({language:S.lang});applyPreferences(S.preferences);S.invoiceText=S.invoiceLines='';S.catalogChoice=null;S.transferTarget='';S.e=S.p=S.s=S.lot='';S.page='Accueil';S.data.clear();S.pages.clear();S.drafts=[];S.renderId++;$('main').replaceChildren();$('scope').replaceChildren();$('shell').classList.add('hidden');$('logout').classList.add('hidden');$('global-scan').classList.add('hidden');$('login').classList.remove('hidden');$('auth-form').reset();$('vault-form').reset();$('vault-panel').classList.add('hidden');if(navigator.onLine&&session)try{await fetchJson('/auth/v1/logout',{},session.access_token);}catch(e){notify('Session locale fermée ; révocation distante non confirmée.',true);}};
 lang();
+(async()=>{try{const pending=consumeGoogle(location,history,sessionStorage);if(!pending)return;$('signin').disabled=$('google-signin').disabled=$('signup').disabled=true;const result=await fetchJson('/auth/v1/token?grant_type=pkce',pending);if(!result.access_token)throw Error('Session absente');await startSession(result);}catch(e){notify('Connexion Google non terminée. Relance-la depuis la même fenêtre Safari.',true);}finally{$('signin').disabled=$('google-signin').disabled=$('signup').disabled=false;}})();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(console.warn);

@@ -118,3 +118,9 @@ tbody tr:hover{background:var(--surface-alt)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 :root[data-reduced-motion="true"] *, :root[data-reduced-motion="true"] *::before,:root[data-reduced-motion="true"] *::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}
 @media print{header,aside,#notice,button,form{display:none!important}.shell{display:block}main{padding:0}.section{border:0;box-shadow:none}.metric:first-child{color:#000;background:#fff}.metric:first-child small{color:#000}}
+
+/* Primary sign-in choice; keep the email route available. */
+.google-button{width:100%;display:flex;align-items:center;justify-content:center;gap:12px;background:#fff;color:#26382f;border:1px solid #c9d5cc;min-height:48px;font-weight:650}
+.google-button:hover{background:#f1f6f2}.google-mark{font-size:22px;font-weight:800;color:#4285f4}
+.login-divider{display:flex;align-items:center;gap:12px;margin:20px 0;color:var(--muted,#728078);font-size:13px}.login-divider::before,.login-divider::after{content:"";height:1px;background:#c9d5cc;flex:1}
+#vault-panel{margin-top:16px;margin-bottom:16px}#vault-panel h2{margin-top:0}
