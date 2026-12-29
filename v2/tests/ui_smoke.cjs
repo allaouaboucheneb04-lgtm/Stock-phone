@@ -55,6 +55,15 @@ const assert=require('node:assert/strict');
  await page.waitForFunction(()=>document.querySelector('main').textContent.includes('177.50'));
  if(process.env.DESIGN_AUDIT){
  const fs=require('node:fs'),out=process.env.DESIGN_OUT||'/tmp/sp-design/after';fs.mkdirSync(out,{recursive:true});
+ // A previous language pass may already have the same lot open. Wait for
+ // the clicked control to be replaced before measuring the new layout.
+ const openDetail=async(selector,key)=>{
+  const control=page.locator(selector).first();
+  const previous=await control.elementHandle();
+  await control.click();
+  await page.waitForFunction(el=>!el.isConnected&&document.querySelector('main').getAttribute('aria-busy')==='false',previous);
+  await page.locator('section[data-section-key="'+key+'"]').waitFor({state:'visible'});
+ };
  const allPages=['Accueil','Entreprises','Partenariats','Lots','Stock','Achats','Ventes','Caisses','Rapports','Confirmations','Outils','Historique','Réglages'];
  const check=async(name,size,mode)=>{
    const issues=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth-innerWidth,unlabelled:[...document.querySelectorAll('main input,main select,main textarea')].filter(e=>e.offsetWidth&&(!e.labels?.length&&!e.getAttribute('aria-label'))).map(e=>e.id||e.name),small:[...document.querySelectorAll('main button')].filter(e=>e.offsetWidth&&(e.getBoundingClientRect().height<43||e.getBoundingClientRect().width<43)).map(e=>e.textContent.slice(0,30)),top:document.querySelector('main').getBoundingClientRect().top}));
@@ -76,10 +85,10 @@ const assert=require('node:assert/strict');
    await page.setViewportSize({width:375,height:812});await page.evaluate(()=>document.documentElement.style.fontSize='20px');await check(name,{width:375},mode+'-125pct');await page.evaluate(()=>document.documentElement.style.fontSize='');
   }
   await page.setViewportSize({width:375,height:812});
-  await navTo('Lots',{all:false});await page.locator('section[data-section-key="Lots"] button').first().click();await page.locator('section[data-section-key="LOT-TEST"]').waitFor();await page.waitForFunction(()=>document.querySelector('main').getAttribute('aria-busy')==='false');
+  await navTo('Lots',{all:false});await openDetail('section[data-section-key="Lots"] button','LOT-TEST');
   for(const width of [375,1440]){await page.setViewportSize({width,height:812});await check('Lot détaillé',{width},mode);await page.locator('section[data-section-key="LOT-TEST"]').scrollIntoViewIfNeeded();await page.screenshot({path:out+'/Lot-detail-'+mode+'-'+width+'.png'});}
   await page.setViewportSize({width:375,height:812});
-  await navTo('Stock',{all:false});await page.locator('[data-device]').first().click();await page.waitForFunction(()=>document.querySelector('main').getAttribute('aria-busy')==='false');
+  await navTo('Stock',{all:false});await openDetail('[data-device]','Fiche produit');
   for(const width of [375,1440]){await page.setViewportSize({width,height:812});await check('Fiche produit',{width},mode);await page.screenshot({path:out+'/Fiche-produit-'+mode+'-'+width+'.png'});}
   await page.setViewportSize({width:375,height:812});await page.locator('#mobile-bar [data-item=Scanner]').click();await page.locator('dialog[open]').waitFor();await page.screenshot({path:out+'/Scanner-'+mode+'-375.png'});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.keyboard.press('Escape');
  }
