@@ -25,11 +25,19 @@ const {createHash}=require('node:crypto');
  });
  await page.goto(url);
  await page.locator('#google-signin').click();await page.getByText('Connexion Google pas encore activée sur le serveur.',{exact:false}).waitFor();
- enabled=true;await page.locator('#google-signin').click();await page.locator('#vault-panel').waitFor({state:'visible'});
+ enabled=true;await page.locator('#google-signin').click();await page.getByRole('heading',{name:'Accueil',exact:true}).waitFor();assert(!await page.locator('#vault-panel').isVisible());
  assert(exchanged);assert.equal(page.url(),url);
+ // Reconnect with an old encrypted draft and journal. Only this one-time recovery may prompt.
+ await page.locator('#logout').click();await page.locator('#login').waitFor({state:'visible'});
+ await page.evaluate(async()=>{const {openDraftVault}=await import('./drafts.mjs');const v=await openDraftVault('mock-google','phrase locale test 12345');const d={ids:['fixture-id']},k=await v.reserve('lot.receive',d,crypto.randomUUID());await v.save([{op:'lot.receive',d,k}]);});
+ await page.locator('#google-signin').click();await page.locator('#vault-panel').waitFor({state:'visible'});
  await page.locator('#vault-password').fill('phrase locale test 12345');await page.locator('#vault-submit').click();await page.locator('#vault-panel').waitFor({state:'hidden'});
+ assert(await page.evaluate(()=>localStorage.getItem('stock-phone-v2-drafts:mock-google')===null));
+ page.on('dialog',d=>d.accept());await page.locator('#logout').click();await page.locator('#login').waitFor({state:'visible'});
+ await page.locator('#google-signin').click();await page.getByRole('heading',{name:'Accueil',exact:true}).waitFor();assert(!await page.locator('#vault-panel').isVisible());assert(await page.getByRole('button',{name:'Synchroniser (1)'}).count()===1);
+ 
  await page.locator('#logout').click();await page.locator('#login').waitFor({state:'visible'});
  await page.goto(url+'?code=unrequested');await page.getByText('Connexion Google non terminée.',{exact:false}).waitFor();assert.equal(page.url(),url);
- console.log('PASS Google: disabled provider, PKCE challenge/exchange, local protection, logout, unsolicited callback rejected (mock provider)');
+ console.log('PASS Google: disabled provider, PKCE challenge/exchange, automatic local protection, one-time legacy recovery and repeat login, logout, unsolicited callback rejected (mock provider)');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

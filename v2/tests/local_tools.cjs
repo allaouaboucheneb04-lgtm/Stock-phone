@@ -7,7 +7,7 @@ const assert=require('node:assert/strict');
  await page.goto('http://127.0.0.1:8765/');
  const result=await page.evaluate(async()=>{
   const {extractPDF,suggestRows,parseInvoiceRows}=await import('./invoice.mjs');
-  const {openDraftVault}=await import('./drafts.mjs');
+  const {openDraftVault,openDeviceVault,hasLegacyPending,migrateLegacyVault}=await import('./drafts.mjs');
   const {decodeCanvas}=await import('./scanner.mjs');
   const {default:qrcode}=await import('./vendor/qrcode.mjs');
   const stream='BT /F1 12 Tf 20 700 Td (iPhone Test 100000000000001 435.25) Tj ET';
@@ -30,9 +30,16 @@ const assert=require('node:assert/strict');
   const journalText=localStorage.getItem('stock-phone-v2-drafts:'+account+':requests');
   await reopened.complete(id);const next=await v.reserve('sale.create',{amount:'123456789',currency:'CAD'},crypto.randomUUID());await v.complete(next);
   const retrySafe=id===again&&next!==id&&!journalText.includes(id)&&!journalText.includes('123456789');
-  await v.save([]);return {extracted,rows,duplicate,pairSafe,decoded,restored,hidden:!ciphertext.includes('secret-fake-id'),wrong,financial,retrySafe,cleared:(await v.load()).length===0};
+  const initial=await openDeviceVault(account+'-auto');await initial.save([draft]);const autoID=await initial.reserve('sale.create',{amount:'12345'},crypto.randomUUID());
+  const same=await openDeviceVault(account+'-auto'),other=await openDeviceVault(account+'-other');
+  const autoSafe=(await same.load())[0].k===draft.k&&(await same.reserve('sale.create',{amount:'12345'},crypto.randomUUID()))===autoID&&(await other.load()).length===0;
+  const pending=await v.reserve('sale.create',{amount:'99999'},crypto.randomUUID());
+  let migrationWrong=false;try{await migrateLegacyVault(account,'wrong-password')}catch{migrationWrong=hasLegacyPending(account);}
+  const copy=await migrateLegacyVault(account,'testpassword');const migrationSafe=(await copy.load())[0].k===draft.k&&!hasLegacyPending(account)&&migrationWrong&&(await copy.reserve('sale.create',{amount:'99999'},crypto.randomUUID()))===pending;
+  await copy.complete(pending);
+  await copy.save([]);return {autoSafe,migrationSafe,extracted,rows,duplicate,pairSafe,decoded,restored,hidden:!ciphertext.includes('secret-fake-id'),wrong,financial,retrySafe,cleared:(await copy.load()).length===0};
  });
- assert.equal(result.rows.length,1);assert.equal(result.rows[0].purchase_cost_minor,'43525');assert.equal(result.rows[0].imei,'100000000000001');assert.equal(result.decoded,'100000000000001');assert.equal(result.restored[0].d.ids[0],'secret-fake-id');for(const k of ['duplicate','pairSafe','hidden','wrong','financial','retrySafe','cleared'])assert.equal(result[k],true,k);
- console.log('PASS: synthetic PDF extraction, verified invoice parsing, duplicate rejection, real QR image decode, encrypted draft round-trip/wrong password/financial draft rejection, encrypted request ID reuse and cleanup.');
+ assert.equal(result.rows.length,1);assert.equal(result.rows[0].purchase_cost_minor,'43525');assert.equal(result.rows[0].imei,'100000000000001');assert.equal(result.decoded,'100000000000001');assert.equal(result.restored[0].d.ids[0],'secret-fake-id');for(const k of ['duplicate','pairSafe','hidden','wrong','financial','retrySafe','cleared','autoSafe','migrationSafe'])assert.equal(result[k],true,k);
+ console.log('PASS: synthetic PDF extraction, verified invoice parsing, duplicate rejection, real QR image decode, encrypted draft round-trip/wrong password/financial draft rejection, encrypted request ID reuse and cleanup, automatic per-account vault, legacy migration preserving pending IDs and wrong-password protection.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

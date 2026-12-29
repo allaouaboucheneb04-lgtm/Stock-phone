@@ -149,3 +149,9 @@ Serveur local : `python -m http.server 8765 --directory v2/app`. Exécuter `node
 - [x] L'accueil reste accessible si le service des rappels échoue ; message localisé et actualisation existante. Suite navigateur avec erreur 42702 simulée et récupération réussie. Cache shell-22.
 - [x] Régression locale PostgreSQL : rappels des dettes à échéance après remboursement partiel, disparition après règlement complet, refus de lecture hors partenariat.
 - [ ] Recette Safari avec le compte réel par le propriétaire ; l'option de protection des mots de passe compromis Supabase est toujours désactivée (alerte préexistante).
+
+### Simplification du déverrouillage local
+- [x] Après authentification Google ou courriel, activation automatique du coffre local via une clé AES-GCM non exportable conservée par le navigateur dans IndexedDB, séparée par compte. Pas de code supplémentaire pour l'usage normal ; brouillons autorisés et journal d'idempotence toujours chiffrés. Aucun jeton d'authentification ni montant financier en clair ajouté au stockage.
+- [x] Ancienne phrase demandée seulement si des opérations ou identifiants de requêtes restent chiffrés par l'ancien système. Copie et vérification des brouillons/identifiants avant retrait des anciens enregistrements, refus en cas de conflit ou phrase erronée. Une fois récupérés, les connexions suivantes ne demandent plus la phrase.
+- [x] Tests navigateur : Google simulé, prochaine connexion sans phrase y compris après migration, sauvegarde/restauration chiffrée, idempotence, comptes séparés et régression métier. Cache shell-23.
+- [ ] Safari iPhone réel : stockage IndexedDB de la clé à vérifier. La protection automatique dépend du navigateur et de la connexion au compte ; elle ne procure plus la barrière indépendante d'une phrase secrète. Ne pas effacer les données du site en présence de brouillons non synchronisés.
