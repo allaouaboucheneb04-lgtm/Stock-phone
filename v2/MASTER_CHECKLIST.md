@@ -421,3 +421,81 @@ Validation globale C donnée par l'utilisateur; FIN03–FIN15 détaillées par s
 - [ ] **RAP15 — Architecture :** dictionnaire versionné des indicateurs et formules, moteur statistique partagé dashboard/finances/partenariats/rapports, agrégats incrémentaux reconstructibles et rapprochés au journal, index/pagination/cache cloisonné, chargement différé, synchronisation ciblée, pas de polling ni scan complet systématique, contrôles serveur/RLS, tests de cohérence, confidentialité, concurrence, corrections, multi-devises et volumes jusqu'à 100000 appareils, mesure réelle des coûts. V1 protégée.
 
 Validation globale C donnée par l'utilisateur; RAP02–RAP15 détaillées par synthèse des décisions existantes sans vote individuel. Conception uniquement, aucune implémentation ni test de performance réalisé. Définitions exactes des indicateurs, prévisions et performances à vérifier avant production.
+
+## X. Administration — 15 décisions C
+
+- [ ] **ADM01 :** centre multimagasin, recherche, filtres, synthèse des équipes et actions selon droits.
+- [ ] **ADM02 :** création magasin, pays, fuseau, devise, identité légale, modules, propriétaire et archivage sans perte historique.
+- [ ] **ADM03 :** identité unique, fiche employé, statut, affectations et historique; données personnelles minimisées.
+- [ ] **ADM04 :** rôles modèles et personnalisés, droits par action et périmètre, refus par défaut, contrôle serveur/RLS, aucune auto-élévation.
+- [ ] **ADM05 :** invitation à code obligatoire, expiration, usage unique, courriel vérifié correspondant, révocation; compte existant sans Google forcé.
+- [ ] **ADM06 :** affectations multiples et indépendantes par magasin/partenariat, changement de contexte sans déconnexion, aucune fuite inter-espace.
+- [ ] **ADM07 :** limites par montant/action/devise/période, approbation dépassement, prévention fractionnement artificiel.
+- [ ] **ADM08 :** délégation bornée en droits et durée, révocable, sans dépasser les droits du délégant, audit.
+- [ ] **ADM09 :** services, caisse initiale, clôture configurable, comptage et écarts justifiés, aucun prélèvement salarial automatique.
+- [ ] **ADM10 :** indicateurs employés autorisés, objectifs et contexte, réutilisation RAP07, aucune sanction automatique.
+- [ ] **ADM11 :** départ avec révocation immédiate serveur, sessions et invitations invalidées, transfert des tâches, historique conservé.
+- [ ] **ADM12 :** sessions/appareils, révocation individuelle/globale, verrouillage et MFA facultative selon politique; pas de confiance dans cache ancien.
+- [ ] **ADM13 :** modules par magasin avec dépendances, actif/clôture/désactivé, obligations réglables, historique conservé; accord commun si contrat affecté.
+- [ ] **ADM14 :** audit permanent des changements de droits, affectations, invitations et paramètres, auteur/date/motif/avant-après, accès limité.
+- [ ] **ADM15 :** moteur unique identité/permissions/configuration, transactions, RLS, invalidation ciblée, tests révocation/concurrence/isolation, aucun code dupliqué.
+
+## Y. Contrôle — 15 décisions C
+
+- [ ] **CTR01 :** centre unique urgent/à traiter/info, filtres, affectation et liens aux opérations autorisées.
+- [ ] **CTR02 :** file de validations avec état, échéance, responsable, version exacte et historique; lecture ne vaut pas approbation.
+- [ ] **CTR03 :** approbation des parties concernées selon contrat, séparation des données privées, aucun contournement par import ou API.
+- [ ] **CTR04 :** comparaison avant/après, conséquences stock/caisse/capital/bénéfices, justificatifs, extraits limités aux droits.
+- [ ] **CTR05 :** refus avec motif obligatoire et contre-proposition versionnée; nouvelle approbation si contenu modifié.
+- [ ] **CTR06 :** corrections par appareil ou groupe, scanner universel, prévisualisation, validations ciblées, écritures compensatoires et idempotence.
+- [ ] **CTR07 :** annulation selon état réel, pas de retour ou remboursement fictif, approbations communes, corrections après clôture/distribution selon règles validées.
+- [ ] **CTR08 :** litiges avec preuves, échanges, responsable, résolution tracée, blocage limité aux opérations affectées.
+- [ ] **CTR09 :** audit append-only non modifiable par utilisateurs, auteur/date/version/motif, accès et export autorisés, conservation conforme aux obligations.
+- [ ] **CTR10 :** notifications internes centralisées, préférences, regroupement, liens autorisés, statut lu distinct du traitement.
+- [ ] **CTR11 :** push facultatif, consentement et compatibilité PWA à tester, contenu discret sans montants sensibles sur écran verrouillé, révocation des jetons.
+- [ ] **CTR12 :** rappels événementiels et échéances, fréquence configurable, arrêt après résolution, pas de polling systématique ni spam.
+- [ ] **CTR13 :** anomalies OUT13, seuils et règles explicites, doublons, conflits, écarts, investigation humaine, aucune accusation ou sanction automatique.
+- [ ] **CTR14 :** contrôle serveur/RLS, accès temporaires audités, revalidation au téléchargement et retry, tests de fuite inter-entreprises et partenaires.
+- [ ] **CTR15 :** moteur commun workflow/approbation/audit/notifications, transactions atomiques, outbox idempotente, index et agrégats, tests concurrence et révocation.
+
+## Z. Paramètres — 15 décisions C
+
+- [ ] **PAR01 :** centre de réglages recherché par catégorie, portée utilisateur/magasin/partenariat/entreprise/plateforme explicite, héritage et valeurs par défaut.
+- [ ] **PAR02 :** profil personnel distinct des identités commerciales, coordonnées vérifiées, préférences et gestion des données personnelles.
+- [ ] **PAR03 :** français/arabe, RTL logique, formats dates/nombres/devises, traductions centralisées, anglais extensible.
+- [ ] **PAR04 :** clair/sombre/auto, densité, thèmes professionnels, accessibilité, tokens CSS communs, animations désactivables.
+- [ ] **PAR05 :** favoris, ordre des widgets, raccourcis, dernier espace, réinitialisation, scanner central et actions critiques toujours accessibles.
+- [ ] **PAR06 :** préférences internes/push par événement, horaires et regroupement, rappels critiques selon obligations, aucun secret dans notifications.
+- [ ] **PAR07 :** mot de passe, MFA facultative selon politique, récupération, sessions, verrouillage, révocation serveur, journal sécurité.
+- [ ] **PAR08 :** devises CAD/DZD et extensions, sources de taux, précision/arrondis, conversion d'affichage distincte des taux historiques; règles communes approuvées.
+- [ ] **PAR09 :** prix gros/détail/minimum, remises, grades, seuils stock, garanties, réservations et limites selon droits; obligations légales à vérifier.
+- [ ] **PAR10 :** logo, coordonnées, numérotation, taxes, langues, modèles A4/58/80, versions émises immuables, moteur documents commun.
+- [ ] **PAR11 :** profils imprimantes/scanners, tests matériel, sons/vibration, formats étiquettes, préférences locales et alternatives PWA.
+- [ ] **PAR12 :** fournisseurs API, budgets, quotas, clés exclusivement serveur, test connexion autorisé, aucune exposition de secret.
+- [ ] **PAR13 :** cache cloisonné, état synchronisation, brouillons protégés, conflits, nettoyage sans supprimer brouillons non synchronisés, révocation et purge selon politique.
+- [ ] **PAR14 :** export autorisé, sauvegarde distincte, restauration testée en environnement isolé, prévisualisation et rapprochement, aucune restauration écrasant silencieusement production.
+- [ ] **PAR15 :** registre de configuration typé/versionné, validation serveur, dépendances et précédence explicites, audit et approbations communes, cache invalidé à la modification, composants réutilisables.
+
+## AA. Super-administration — 15 décisions C
+
+- [ ] **SUP01 :** tableau global agrégé entreprises actives, santé technique, consommation, incidents et coûts, sans données commerciales privées par défaut.
+- [ ] **SUP02 :** gestion des tenants isolés, cycle création/activation/suspension/archivage, export et obligations de conservation, pas de suppression arbitraire.
+- [ ] **SUP03 :** inscription privée initiale par invitation/approbation, ouverture publique future configurable, contrôle identité et abus, notifications.
+- [ ] **SUP04 :** catalogue universel versionné marques/modèles/variantes, catalogue privé séparé, suggestions et validation, pas de réécriture historique des ventes.
+- [ ] **SUP05 :** catégories IMEI/série/quantité, activation par entreprise/magasin, dépendances et archivage sans perte.
+- [ ] **SUP06 :** champs personnalisés typés, requis/optionnels, validations, visibilité et traduction, limites/index sélectifs; aucun code arbitraire exécuté ni contournement métier.
+- [ ] **SUP07 :** feature flags par tenant/module, déploiement progressif, dépendances, actif/clôture/désactivé, retour arrière et audit, droits serveur indépendants des flags UI.
+- [ ] **SUP08 :** plans et abonnements futurs, droits et quotas configurables, essai/facturation/webhooks idempotents à intégrer ultérieurement, aucun paiement activé sans décision, export et obligations préservés.
+- [ ] **SUP09 :** quotas utilisateurs/stockage/API/export selon plan et espace, alertes 50/75/90/100, réservation atomique budgets, restriction non essentielle sans bloquer sécurité ou accès légitime aux données.
+- [ ] **SUP10 :** métriques DB/stockage/bande passante/compute/API, coûts réels vs estimés, alertes et budgets, agrégats, aucun engagement de gratuité.
+- [ ] **SUP11 :** adaptateurs fournisseurs, secrets serveur, rotation clés, limites, cache autorisé, circuit breaker et secours sans double facturation, audit.
+- [ ] **SUP12 :** maintenance annoncée, migrations versionnées et testées, staging séparé, sauvegarde avant mise à jour, déploiement progressif, rollback compatible, V1 protégée.
+- [ ] **SUP13 :** assistance sur demande avec consentement, périmètre et durée limités, accès minimal et révocable, audit, pas d'accès permanent aux finances privées ni usurpation silencieuse.
+- [ ] **SUP14 :** sauvegardes quotidiennes et avant mises à jour, chiffrement, rétention et accès restreints, tests restauration, supervision erreurs/latence et alertes sans secrets, objectifs de reprise à définir.
+- [ ] **SUP15 :** isolation multi-tenant/RLS, identité plateforme distincte des rôles commerciaux, moteurs et configurations communs, tests sécurité/charge/coûts/restauration, architecture cible PostgreSQL/Supabase sous réserve de validation technique.
+
+## AB. Bilan de conception et passage au développement
+
+240 décisions sur 16 modules validées (60 dernières par choix global C explicite). Les détails ADM01–SUP15 sont une synthèse de conception des règles précédemment approuvées et de choix techniques proposés, sans vote individuel. Les cases restent non cochées tant que l'implémentation et les tests ne sont pas réalisés.
+
+Avant développement : auditer V2 existante et écarts avec cette checklist, cartographier dépendances et sources de vérité, prioriser fondations sécurité/données/finance/design system, définir critères d'acceptation et tests, protéger main/V1. Aucun changement de production ni migration avant audit, sauvegarde intégrale, rapprochement et validation. Vérifier faisabilité PWA, fournisseurs, coûts, obligations légales et fiscales. Ne pas confondre validation de conception et disponibilité fonctionnelle.
