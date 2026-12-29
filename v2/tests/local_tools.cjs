@@ -22,9 +22,14 @@ const assert=require('node:assert/strict');
   await v.save([draft]);const ciphertext=localStorage.getItem('stock-phone-v2-drafts:'+account);const reopened=await openDraftVault(account,'testpassword');const restored=await reopened.load();
   let wrong=false,financial=false;try{await (await openDraftVault(account,'wrong-password')).load()}catch{wrong=true;}
   try{await v.save([{op:'approval.request',d:{},k:'wrong'}])}catch{financial=true;}
-  await v.save([]);return {extracted,rows,duplicate,decoded,restored,hidden:!ciphertext.includes('secret-fake-id'),wrong,financial,cleared:(await v.load()).length===0};
+  const id=await v.reserve('sale.create',{currency:'CAD',amount:'123456789'},crypto.randomUUID());
+  const again=await reopened.reserve('sale.create',{amount:'123456789',currency:'CAD'},crypto.randomUUID());
+  const journalText=localStorage.getItem('stock-phone-v2-drafts:'+account+':requests');
+  await reopened.complete(id);const next=await v.reserve('sale.create',{amount:'123456789',currency:'CAD'},crypto.randomUUID());await v.complete(next);
+  const retrySafe=id===again&&next!==id&&!journalText.includes(id)&&!journalText.includes('123456789');
+  await v.save([]);return {extracted,rows,duplicate,decoded,restored,hidden:!ciphertext.includes('secret-fake-id'),wrong,financial,retrySafe,cleared:(await v.load()).length===0};
  });
- assert.equal(result.rows.length,1);assert.equal(result.rows[0].purchase_cost_minor,'43525');assert.equal(result.rows[0].imei,'100000000000001');assert.equal(result.decoded,'100000000000001');assert.equal(result.restored[0].d.ids[0],'secret-fake-id');for(const k of ['duplicate','hidden','wrong','financial','cleared'])assert.equal(result[k],true,k);
- console.log('PASS: synthetic PDF extraction, verified invoice parsing, duplicate rejection, real QR image decode, encrypted draft round-trip/wrong password/financial draft rejection.');
+ assert.equal(result.rows.length,1);assert.equal(result.rows[0].purchase_cost_minor,'43525');assert.equal(result.rows[0].imei,'100000000000001');assert.equal(result.decoded,'100000000000001');assert.equal(result.restored[0].d.ids[0],'secret-fake-id');for(const k of ['duplicate','hidden','wrong','financial','retrySafe','cleared'])assert.equal(result[k],true,k);
+ console.log('PASS: synthetic PDF extraction, verified invoice parsing, duplicate rejection, real QR image decode, encrypted draft round-trip/wrong password/financial draft rejection, encrypted request ID reuse and cleanup.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

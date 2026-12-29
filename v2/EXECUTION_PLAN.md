@@ -125,11 +125,16 @@ Cette checklist est le **seul ordre de développement et de validation**. Les 24
 
 ## 5. Critères de clôture et journal
 
-| Lot | État au 29/12/2026 | Commit / preuve | Recette / blocage |
+| Lot | État au 29/12/2026 | Preuve / code | Recette / blocage |
 |---|---|---|---|
-| 00 Audit | À faire (lecture initiale effectuée) | 53/53 RLS et 0 accès direct vérifiés | Baseline complète à produire |
-| 01–11 | Conception validée; écarts à inventorier | Code existant 001–016 et PWA, preuves historiques dans CHECKLIST | Pas de statut livré sur la seule conception |
-| 12 Recette | Copie test historique existante, validation en attente | Rapprochement final et vrais comptes à vérifier | V1 protégée |
+| 00 Audit | P/T | [AUDIT_BASELINE.md](AUDIT_BASELINE.md) ; 37/37 réexécutés, 53/53 RLS et 0 accès direct vérifiés | Base vide et restauration à prouver |
+| 01 Identité | P/D/T | 017_access_workflow.sql, access_workflow.sql : 3/3 scénarios fictifs ; L03/L04/L09/L11/L12/L15, ADM04/05/11, CTR14 partiels | 017 testé en rollback, pas intégré ; Auth réel et administration à terminer |
+| 02 Design system | P/D/T | styles/*.css, générateur CSS, preferences.mjs, interface ; Chromium 390px et RTL PASS | Contraste, toutes tailles, iPhone, FR/AR intégral et autres critères CSS restent à vérifier |
+| 03 Workflow | P/D/T | C14 partiel, journal chiffré des identifiants ; validation du replay serveur ; 37/37 sans régression en rollback | Outbox, notifications et synchronisation delta à compléter ; pas d'intégration réelle |
+| 04–11 | E/P | Réemploi et écarts documentés dans AUDIT_BASELINE.md ; MASTER_CHECKLIST intact | Pas de statut livré sur la seule conception |
+| 12 Recette | B | Copie historique réelle déjà présente, préservée | Base isolée et restauration vérifiée requises avant intégration ; rapprochement réel et V1 protégée |
+
+Dernière intervention : une seule série de changements (migration 017 + PWA + tests), sans redéfinir les calculs financiers historiques. Les 37 anciens scénarios et les 3 nouveaux sont distincts. Les tests navigateur utilisent des réponses API simulées. Aucun changement persistant de Supabase, Firebase, main ou données migrées. Les cases du plan restent ouvertes lorsque le lot n'a pas satisfait tous ses critères.
 
 **À mettre à jour à chaque lot :** ajouter ligne ID / statut / commit / test+résultat / date / limites / validation utilisateur. Utiliser cette checklist pour le développement, et garder le master comme décision de référence, non comme deuxième liste à cocher. Si un critère a déjà une preuve compatible avec la nouvelle règle, le retester de manière ciblée et réutiliser son code.
 

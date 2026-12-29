@@ -1,0 +1,35 @@
+# Audit d'exécution — Stock Phone V2
+29 décembre 2026 — périmètre stock-phone-v2, référence 036bd84b1571c6c615e01cefaedbe2c2a85805ea.
+Document de preuve et de réemploi; le backlog unique reste EXECUTION_PLAN.md.
+
+## Inventaire de l'existant
+| Lot | Réemploi constaté | Écart / état |
+|---|---|---|
+| 00 | 001–016, 53 tables privées RLS forcée, 0 accès direct anon/authenticated; tests historiques présents | Partiel : restauration et base vide dédiée non vérifiées |
+| 01 | accounts/memberships/store_permissions, invitations, acteur vérifié, API/RLS | 017 ajoute profil, inscription privée, filtrage de données et contrôle des replays; approbation admin, délégations, Auth Google/MFA/récupération à compléter |
+| 02 | PWA, vues et CSS | Tokens et composants regroupés, thèmes/densité, navigation et scan global; traduction intégrale et accessibilité élargie à compléter |
+| 03 | command_results, approvals, audit, draft vault | Journal chiffré d'identifiants persistants et contrôle de relecture; centre d'action, push, différences et conflits complets à faire |
+| 04 | inventory, products, serial/quantity tracking, scanner local, stock alerts, recherche | Double IMEI, pays commercial explicite, diagnostics et prix à compléter |
+| 05 | ledger, wallets, coûts, taux moyens, allocations, dettes, avances, contrats | C01–C04/C06 restent à vérifier et modifier selon nouvelle spécification, ne pas remplacer les calculs déjà testés à l'aveugle |
+| 06 | import facture PDF local, QR et reçu imprimable | Document original mixte, accès/export filtré, formats et API IMEI à compléter |
+| 07 | lot, achats, réception partielle, transport, import, fournisseur | Commande/facture unifiée, panier et réception physique par ligne à compléter |
+| 08 | ventes, paiements, échéancier, clients, réservations, acomptes | C08, facture multi-lignes et allocation mixte à développer |
+| 09 | pertes, incident, correction montant, retour fournisseur, transfert partenariat, clôture | C05/C07 et clôtures déficitaires/réouverture selon nouvelles règles |
+| 10 | lecture rapports et tableaux de bord, registre finance | Dictionnaire d'indicateurs, agrégats/BI/filtres et isolation de facture mixte à compléter |
+| 11 | PWA, script backup, index, cron, pagination existante partielle | C15, tests de charge, isolation et restauration démontrée, pipeline de déploiement |
+| 12 | Copie historique réelle déjà présente dans Supabase | Rapprochement et bascule non autorisés; aucune donnée réelle écrite par cette intervention |
+
+## Preuves de recette
+- Supabase PostgreSQL : 37/37 scénarios de business_phase2_regression.sql sur le schéma 001–016; ROLLBACK.
+- Migration 017 : exécutée uniquement à l'intérieur d'une transaction de test; trois scénarios access_workflow.sql (inscription privée/profil sans élévation; relecture après révocation, confidentialité attributs, noyau interne non accessible; invitation partenaire avec email correspondant). ROLLBACK effectué.
+- 37/37 scénarios historiques également reproduits avec 017 dans la transaction annulée. Les fixtures de cette suite activent temporairement l'inscription publique uniquement dans la transaction de test.
+- Chromium réel : ui_smoke.cjs, local_tools.cjs PASS. 390px, 9 pages, parcours d'opération et profil/thème, RTL, QR généré/décodé, PDF synthétique, coffre chiffré, réutilisation d'UUID sur nouvelle instance de coffre; réseau Supabase simulé pour les tests d'interface.
+- CSS : fichiers source dans app/styles, style.css généré par ops/build-css.mjs. Une modification commune ne demande plus de recopier chaque page.
+
+## Limites et portes de sécurité
+- Pas de DDL persistant ni de publication UI vers un environnement en service. La nouvelle PWA dépend de 017, appliquer ensemble uniquement en recette isolée lorsque la restauration a été vérifiée.
+- Supabase Auth réel, OAuth, MFA, caméra iPhone, push, accessibilité sur toutes tailles et montée en charge non testés. Politique de 15 caractères sur nouvelle inscription seulement côté formulaire à ce stade, pas une politique Auth serveur.
+- L'approbation propriétaire n'a pas encore d'interface superadmin ni de procédure support consentie; aucune identité réelle ou approbation fictive persistée.
+- Les scénarios SQL simulent des claims vérifiés, ils ne prouvent pas la configuration du fournisseur d'identité.
+- Journal local chiffré et Web Locks si disponible : ne garantit pas la synchronisation entre appareils. Les erreurs métier définitives doivent encore être gérées dans le centre de rapprochement des requêtes.
+- Pas de numéro de progression artificiel : le master comporte 255 décisions; les critères ne sont pas tous terminés. Les états partiels sont conservés dans EXECUTION_PLAN.md.

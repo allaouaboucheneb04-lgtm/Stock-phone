@@ -1,0 +1,11 @@
+*{box-sizing:border-box}
+body{margin:0;min-width:0}
+h1{font-size:clamp(1.5rem,3vw,1.9rem);letter-spacing:-.025em;margin:0 0 12px}
+h2{font-size:1.2rem;margin:0 0 14px}h3{font-size:1rem;margin:0 0 10px}
+p{color:var(--muted);margin:0 0 12px;line-height:1.5;overflow-wrap:anywhere}
+.hidden,[hidden]{display:none!important}
+strong,.metric{font-variant-numeric:tabular-nums}
+pre{overflow:auto;font-size:.8rem;background:var(--surface-alt);padding:10px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+details{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+summary{cursor:pointer;font-weight:650;color:var(--accent);min-height:32px}
+:focus-visible{outline:2px solid var(--focus);outline-offset:3px}

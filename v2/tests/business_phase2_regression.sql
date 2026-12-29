@@ -1,5 +1,7 @@
 -- Isolated integration test; all fixtures are rolled back.
 BEGIN;
+-- Legacy fixtures intentionally use open enrollment only during this rollback test.
+DO $$ BEGIN IF to_regclass('stock_v2.platform_access_policy') IS NOT NULL THEN EXECUTE 'UPDATE stock_v2.platform_access_policy SET registration_mode=''public'''; END IF; END $$;
 CREATE FUNCTION pg_temp.login(who text) RETURNS void LANGUAGE plpgsql AS $$
  BEGIN PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub','test-'||who,'email',who||'@example.invalid','email_verified',true,'iss','https://securetoken.google.com/stock-phone-8179e','aud','stock-phone-8179e')::text,true); END
 $$;

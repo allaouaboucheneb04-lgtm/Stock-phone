@@ -1,0 +1,22 @@
+header{min-height:var(--header-height);display:flex;align-items:center;justify-content:space-between;background:var(--nav);color:white;padding:8px 24px;position:sticky;top:0;z-index:3;gap:12px}
+.brand,.header-tools{display:flex;align-items:center;gap:10px;min-width:0}
+.brand-icon{display:grid;place-items:center;width:42px;height:42px;flex-shrink:0;border-radius:12px;background:var(--sage);color:var(--nav);border:1px solid var(--gold);font-weight:900}
+.brand strong{font-size:1.15rem;display:block}.brand small{color:var(--gold);font-size:.75rem;display:block}
+.header-tools button{background:#29483a;color:white;padding:8px 12px;font-size:.85rem}
+.shell{display:grid;grid-template-columns:258px minmax(0,1fr);min-height:calc(100vh - var(--header-height))}
+aside{background:var(--surface);border-inline-end:1px solid var(--line);padding:18px 14px;position:sticky;top:var(--header-height);height:calc(100vh - var(--header-height));overflow:auto}
+#scope{display:grid;gap:10px;padding:6px 6px 18px;border-bottom:1px solid var(--line)}
+nav{display:grid;gap:4px;margin-top:16px}
+nav button{text-align:start;color:var(--label);font-weight:650;background:transparent;padding:12px;border-radius:8px;white-space:nowrap}
+nav button.active{background:var(--accent-soft);color:var(--accent);box-shadow:inset 0 0 0 1px var(--sage)}
+nav button:hover{background:var(--accent-soft)}
+.nav-group{font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:10px 12px 4px}
+main{padding:28px;max-width:1440px;width:100%;margin:auto;align-self:start;min-width:0}
+.login-panel{max-width:448px;background:var(--surface);margin:70px auto;border:1px solid var(--line);border-radius:var(--radius-lg);padding:30px;box-shadow:var(--shadow)}
+.login-panel form{display:grid;gap:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:var(--gap)}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:var(--gap);align-items:end}
+.form-grid .full{grid-column:1/-1}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#drafts{margin-top:12px}

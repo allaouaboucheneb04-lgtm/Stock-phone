@@ -2,14 +2,14 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#172e3e"><meta name="description" content="Stock Phone — environnement de développement">
+<meta name="theme-color" content="#142c23"><meta name="description" content="Stock Phone — environnement de développement">
 <link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="style.css"><title>Stock Phone V2</title>
 </head>
 <body>
-<header><div class="brand"><span class="brand-icon">SP</span><div><strong>Stock Phone</strong><small id="environment">Environnement de test</small></div></div><div class="header-tools"><span id="connection" role="status"></span><button id="language" type="button">العربية</button><button id="logout" class="hidden" type="button">Déconnexion</button></div></header>
+<header><div class="brand"><span class="brand-icon">SP</span><div><strong>Stock Phone</strong><small id="environment">Environnement de test</small></div></div><div class="header-tools"><span id="connection" role="status"></span><button id="global-scan" class="hidden" type="button" aria-label="Scanner">Scanner</button><button id="language" type="button">العربية</button><button id="logout" class="hidden" type="button">Déconnexion</button></div></header>
 <section id="login" class="login-panel">
 <h1 id="login-title">Connexion</h1><p id="login-notice">Compte de test Supabase uniquement. N'utilise pas les identifiants de production.</p>
-<form id="auth-form"><label id="email-label">Courriel<input name="email" type="email" autocomplete="email" required></label><label id="password-label">Mot de passe<input name="password" type="password" autocomplete="current-password" minlength="8" required></label><button type="submit" id="signin">Se connecter</button><button type="button" class="secondary" id="signup">Créer un compte test</button></form>
+<form id="auth-form"><label id="email-label">Courriel<input name="email" type="email" autocomplete="email" required></label><label id="password-label" for="auth-password">Mot de passe</label><div class="password-row"><input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="8" required aria-labelledby="password-label"><button id="password-toggle" type="button" class="secondary" aria-pressed="false">Afficher</button></div><button type="submit" id="signin">Se connecter</button><button type="button" class="secondary" id="signup">Demander un compte test</button></form>
 </section>
 <div id="shell" class="shell hidden">
 <aside><div id="scope"></div><nav id="nav" aria-label="Menu"></nav><div id="drafts"></div></aside><main id="main" aria-live="polite"></main>
