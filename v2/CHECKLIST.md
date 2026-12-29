@@ -190,6 +190,7 @@ Serveur local : `python -m http.server 8765 --directory v2/app`. Exécuter `node
 - [x] Protection SQL contre la double signature par le même compte pour les deux parties ; les votes historiques ne sont pas modifiés.
 - [x] Confirmations en attente prioritaires par rapport à l'historique.
 - [x] Recette SQL : 39 scénarios métier principaux, plus 46 autres scénarios, répétition sur restauration ; vues rendues localement avec API simulée.
-- [ ] Publication et vérification sur la base réelle, sans nouvelles écritures comptables.
-- [ ] Recette navigateur et iPhone réel à confirmer.
+- [x] Migration 028 appliquée en Supabase : 61 empreintes identiques avant/après, 40 téléphones inchangés. Session réelle existante du compte magasin : montants et soldes du journal vérifiés ; accès du compte 04 aux deux parties confirmé dans les adhésions, session réelle à renouveler.
+- [x] Recette navigateur GitHub Actions 52588551260 : 13 vues × 2 thèmes/langues × 5 tailles, agrandissement du texte et parcours simulés.
+- [ ] Vérification de la session Google du compte 04 et Safari iPhone réel (aucune session Supabase active pour ce compte lors du contrôle).
 
