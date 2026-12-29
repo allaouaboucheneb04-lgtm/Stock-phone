@@ -24,8 +24,8 @@ try{
   if(n.startsWith('020_')){await sql(await readFile(new URL('tests/lab/legacy_imei_fixture.sql',root),'utf8'));console.log('FIXTURE legacy IMEI before migration');}
   await sql(await readFile(new URL('db/'+n,root),'utf8'));console.log('MIGRATION',n);
  }
- const suites=['business_phase2_regression.sql','access_workflow.sql','cash_sales.sql','commercial_destination.sql','dual_imei.sql','fx_history.sql'];
- const expected={'business_phase2_regression.sql':37,'access_workflow.sql':3,'cash_sales.sql':4,'commercial_destination.sql':4,'dual_imei.sql':6,'fx_history.sql':3};
+ const suites=['business_phase2_regression.sql','access_workflow.sql','cash_sales.sql','commercial_destination.sql','dual_imei.sql','fx_history.sql','fifo_recovery.sql'];
+ const expected={'business_phase2_regression.sql':37,'access_workflow.sql':3,'cash_sales.sql':4,'commercial_destination.sql':4,'dual_imei.sql':6,'fx_history.sql':3,'fifo_recovery.sql':8};
  async function tests(persistCash=false){for(const name of suites){
   let script=await readFile(new URL('tests/'+name,root),'utf8');
   // Only this isolated local lab commits synthetic fixtures for the restore proof.

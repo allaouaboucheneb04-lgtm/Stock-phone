@@ -100,3 +100,8 @@ Serveur local : `python -m http.server 8765 --directory v2/app`. Exécuter `node
 - Les retraits ordinaires et le réinvestissement restent fondés sur les droits des lots clôturés, nets des avances déjà versées. Les avances sur bénéfice sont possibles après récupération du coût complet du lot (et non téléphone par téléphone), unanimité, contrôle du cash disponible et, pour CAD, récupération suffisante au taux courant. Une avance n’est pas un bénéfice définitif : la réserve de change est commune et non réservée par lot avant clôture, et une régularisation peut être nécessaire après une hausse du taux ou un retour. Le calcul est conservateur en arrondissant chaque part provisoire vers le bas.
 - L'absence de politique RLS sur les tables privées est volontaire : refus par défaut. Le point d'entrée RPC effectue l'autorisation et n'accorde pas de droits bruts sur les tables. Ne pas exposer le schéma privé au Data API.
 - Le script de sauvegarde couvre le schéma Stock Phone SQL, pas le système Auth ni Firebase : ces exports sont à planifier et tester séparément.
+
+
+### Dernière preuve — moteur FIFO (022)
+- [x] Journal d'allocation isolé, montants exacts, priorité par lot, confidentialité, 8 scénarios locaux réussis.
+- [ ] Activation utilisateur après intégration C01–C06, calcul définitif des bénéfices, clôture déficitaire, et recette de migration réelle. Voir [EXECUTION_PLAN.md](./EXECUTION_PLAN.md), lot 05.
