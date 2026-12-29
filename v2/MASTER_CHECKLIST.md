@@ -156,3 +156,33 @@ Décisions techniques encore à vérifier : architecture définitive après audi
 - Ne pas étendre automatiquement les anciennes fonctions de réparation : module réparation reporté; incidents et frais restent suivis.
 - Ordre : sécurité et modèle de données → moteur financier → commerce/stock/logistique → interface/offline → tests → migration.
 - Chaque ticket référence les ID concernés et la preuve de test; aucune case cochée sur la seule base d’une ancienne déclaration.
+
+## M. Design System CSS — 15 décisions validées
+Référence unique pour l'implémentation visuelle de D01–D15; ne pas dupliquer les styles dans chaque page. Choix utilisateur approuvés; cases réservées à l'implémentation et aux tests.
+- [ ] CSS01 Cartes Premium : métriques vert profond/or, valeurs blanches, tendances sauge; cartes secondaires sobres.
+- [ ] CSS02 Boutons partagés : scanner vert, confirmation or, secondaire contour, destructif rouge; icônes, focus, états désactivé/chargement.
+- [ ] CSS03 Listes/grilles réutilisables, recherche/filtres, prix selon droits.
+- [ ] CSS04 Formulaires : essentiels visibles, sections facultatives repliables, préremplissage connu, brouillons et validation accessible.
+- [ ] CSS05 Confirmation contextuelle : panneau bas mobile, modal desktop, résumé des opérations sensibles, erreurs explicites et notifications discrètes.
+- [ ] CSS06 Typographie adaptative FR/AR, chiffres tabulaires, hiérarchie des montants, taille ajustable; polices système compatibles.
+- [ ] CSS07 Statuts sémantiques : couleur + icône + texte; disponible, transit, réservé, vendu, incident et autres états métier; version compacte.
+- [ ] CSS08 Graphiques interactifs, périodes comparées, filtres et détails; réutiliser les données chargées, respecter permissions.
+- [ ] CSS09 Thèmes clair/sombre/auto, identité Premium et contrastes accessibles.
+- [ ] CSS10 Densité compact/normal (défaut)/confort, cibles tactiles préservées.
+- [ ] CSS11 Thèmes professionnels prédéfinis et logo entreprise/documents; identité Stock Phone conservée; préférences isolées par espace/utilisateur selon leur portée.
+- [ ] CSS12 Transitions 150–200 ms, skeletons, retours visuels; désactivation et prefers-reduced-motion.
+- [ ] CSS13 Tableaux : en-têtes fixes, colonnes personnalisables, tri, filtres, sélection, pagination et export autorisé; préférences mémorisées.
+- [ ] CSS14 Scanner Premium : cadre, lampe si disponible, compteur, résultats continus, doublons, sons/vibrations, saisie manuelle et validation finale.
+- [ ] CSS15 Architecture modulaire et composants partagés; un seul point d'entrée CSS en production.
+
+### Règle de maintenance : modifier une seule fois
+- [ ] Source unique des valeurs : tokens.css (palette #142c23, #8dbda1, #d6ad70, #f5f6f8; couleurs sémantiques, tailles, rayons, espacements, ombres, typographie, durées, niveaux de superposition). Utiliser des variables CSS sémantiques dans les composants; aucune couleur de marque répétée dans les pages.
+- [ ] Modules : base.css, layout.css, components.css, tables.css, themes.css, responsive.css, scanner.css, animations.css, print.css, rtl.css. Chaque règle a un propriétaire unique; composants spécialisés seulement si nécessaire.
+- [ ] Composants HTML/JS réutilisables (cartes, boutons, champs, tableaux, statuts, modals, notifications, skeletons, navigation) avec variantes et états standardisés. Les pages composent ces éléments, sans recopier leurs styles ou leur logique visuelle.
+- [ ] Thèmes et densités via attributs racine et surcharge de tokens; propriétés logiques CSS pour RTL; pas de duplication intégrale par thème, langue ou appareil. Préférences locales sans lecture réseau à chaque rendu.
+- [ ] Conserver style.css comme point d'entrée stable; assembler/minifier les modules en un bundle de production reproductible, sans dépendance lourde inutile. Versionner le cache PWA avec les ressources livrées; vérifier mise à jour et retour arrière.
+- [ ] Migrer progressivement les styles existants vers les composants; supprimer une règle héritée uniquement après vérification de tous ses usages. Préserver les fonctions, droits, calculs, données et V1.
+- [ ] Créer une galerie de composants avec variantes, états, thèmes, densités et RTL; tester les composants une fois puis vérifier leur intégration sur les pages. Tests de régression visuelle, clavier, contraste, zoom, mobile/tablette/desktop, impression A4/58/80 et scanner réel. Ne pas confondre masquage CSS et autorisation serveur.
+- [ ] Pour chaque modification : identifier le token/composant propriétaire, modifier sa source unique, reconstruire le bundle, exécuter tests ciblés et régressions concernées, mettre à jour la checklist avec commit et preuves. Éviter les correctifs page par page, les !important non justifiés et les styles inline répétés.
+
+État initial : palette CSS partiellement intégrée précédemment; architecture et composants complets non vérifiés. Aucune case CSS cochée avant preuve.
