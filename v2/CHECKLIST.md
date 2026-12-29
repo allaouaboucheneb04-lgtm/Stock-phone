@@ -1,5 +1,7 @@
 # Stock Phone V2 — état de livraison (28 décembre 2026)
 
+**Suivi actuel :** [EXECUTION_PLAN.md](./EXECUTION_PLAN.md) est la checklist d'exécution unique (255 IDs, 11 lots de développement et 2 portes). Le présent fichier conserve les preuves historiques ; le [MASTER_CHECKLIST.md](./MASTER_CHECKLIST.md) conserve les décisions. Ne pas redévelopper les éléments historiquement testés sans vérifier les écarts. Une copie de migration de test existe déjà : ne pas réinitialiser cette base.
+
 **Développement uniquement**. Ne pas connecter des données réelles ni fusionner avec `main` avant les étapes bloquantes ci-dessous. L'ancien PWA reste en production sur Firebase. Les migrations 001–016 sont dans la branche `stock-phone-v2`.
 
 ## Implémenté et vérifié sur PostgreSQL de test

@@ -1,4 +1,6 @@
 # Stock Phone V2 — Checklist maîtresse consolidée
+
+**Exécution :** utiliser [EXECUTION_PLAN.md](./EXECUTION_PLAN.md), la checklist de développement unique. Ce document reste le cahier des décisions de conception. Les 240 décisions des 16 modules + les 15 corrections C01–C15 (255 IDs au total) y sont attribuées une seule fois. Une case cochée de conception (notamment LOG01–LOG15) n'est pas une preuve de livraison.
 29 décembre 2026 | Branche stock-phone-v2 | V1 protégée
 
 **Suivi :** chaque ligne doit être développée, testée, validée puis intégrée. Les cases non cochées ne signifient pas nécessairement que le code est absent. Aucun nouveau test ni déploiement confirmé à cette date. Conserver le commit, le résultat du test et la date de validation pour chaque élément.
