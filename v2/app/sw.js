@@ -1,5 +1,5 @@
-const CACHE='stock-phone-v2-shell-1';
-const SHELL=['./','./index.html','./style.css','./app.js','./manifest.webmanifest','./icon.png'];
+const CACHE='stock-phone-v2-shell-3';
+const SHELL=['./','./index.html','./style.css','./app.js','./manifest.webmanifest','./icon.png','./vendor/qrcode.mjs','./vendor/code128.js'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('stock-phone-v2-shell-')&&k!==CACHE).map(k=>caches.delete(k))))));
 self.addEventListener('fetch',e=>{
