@@ -26,7 +26,7 @@ const assert=require('node:assert/strict');
    item.status='reserved';values.testReservation={customer_id:C,customer:'Test',wallet_id:W,deposit_minor:body.d.deposit_minor,currency:'DZD',expires_at:body.d.expires_at};
    return route.fulfill({json:{id:I}});
   }
-  if(body.op==='sale.create'){
+  if(body.op==='sale.create'&&values.testReservation){
    item.status='sold';values.testSale={id:C,customer:'Test',currency:'DZD',total_minor:body.d.amount_minor,written_off_minor:'0',payments:[{minor:'2000000'},{minor:body.d.paid_minor}]};
    return route.fulfill({json:{id:C}});
   }
@@ -150,7 +150,7 @@ const assert=require('node:assert/strict');
  }
  assert.equal(calls.filter(x=>x.op==='payment.add'&&x.d.sale_id===C&&x.d.amount_minor==='4000000'&&x.k).length,2);
  assert.equal(await devicePanel('Enregistrer un versement').count(),0);
- item.status='available';delete values.testReservation;delete values.testSale;
+ item.status='available';delete values.testReservation;delete values.testSale;delete values.testPrice;
  await page.locator('#stock-group').click();await page.locator('.stock-group').first().waitFor();
  await navTo('Achats');await page.getByRole('heading',{name:'Achats',exact:true,level:1}).waitFor();
  const invoice=page.locator('form').filter({has:page.locator('[name=invoice_reference]')});
@@ -193,9 +193,10 @@ const assert=require('node:assert/strict');
  await cash.locator('[name=inventory_id]').selectOption(I);
  await cash.locator('[name=wallet_id]').selectOption(W);
  await cash.locator('[name=amount]').fill('1500');await cash.locator('[name=paid]').fill('1000');
+ const beforeAnonymousCredit=calls.length;
  await cash.getByRole('button',{name:'Enregistrer la vente'}).click();
  await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('client identifié'));
- assert(!calls.some(x=>x.op==='sale.create'));
+ assert(!calls.slice(beforeAnonymousCredit).some(x=>x.op==='sale.create'));
  await cash.locator('[name=paid]').fill('1500');
  const oldCash=await cash.elementHandle();
  await Promise.all([page.waitForResponse(r=>r.url().includes('/rest/v1/rpc/')&&r.request().postDataJSON().op==='sale.create'),cash.getByRole('button',{name:'Enregistrer la vente'}).click()]);
