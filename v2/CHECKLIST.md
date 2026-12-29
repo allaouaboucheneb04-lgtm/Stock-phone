@@ -1,6 +1,6 @@
 # Stock Phone V2 — état de livraison (28 décembre 2026)
 
-**Développement uniquement**. Ne pas connecter des données réelles ni fusionner avec `main` avant les étapes bloquantes ci-dessous. L'ancien PWA reste en production sur Firebase. Les migrations 001–010 sont dans la branche `stock-phone-v2`.
+**Développement uniquement**. Ne pas connecter des données réelles ni fusionner avec `main` avant les étapes bloquantes ci-dessous. L'ancien PWA reste en production sur Firebase. Les migrations 001–016 sont dans la branche `stock-phone-v2`.
 
 ## Implémenté et vérifié sur PostgreSQL de test
 
@@ -15,7 +15,7 @@
 - [x] Transfert CAD/DZD avec choix de destination : récupération du coût, capital, bénéfices, autre. Seule la récupération du coût entre dans la moyenne.
 - [x] Moyenne pondérée, valeur indicative du stock, coûts originaux conservés, fermeture après paiement et financement complet, bénéfices par téléphone et lot, bénéfices/pertes répartis, taux verrouillé, recalcul du fonds restant. Lots DZD seuls sans incidence sur le taux CAD.
 - [x] Journal d'opérations et écritures financières append-only pour les chemins applicatifs ; protections contre mutations ordinaires, sans prétendre qu'un administrateur de base ne pourrait jamais intervenir.
-- [x] 45 tables : toutes RLS activées/forcées, aucun accès direct anon/authenticated aux tables privées. RPC anonyme interdit, identité validée et autorisation par portée. 29 scénarios d'intégration SQL réussis et annulés (fixtures fictives, aucune donnée de test conservée).
+- [x] 53 tables : toutes RLS activées/forcées, aucun accès direct anon/authenticated aux tables privées. RPC anonyme interdit, identité validée et autorisation par portée. 37 scénarios d'intégration SQL réussis et annulés (fixtures fictives, aucune donnée de test conservée).
 - [x] Pages de 50 lignes côté API, index principaux, pas de synchronisation par interrogation répétitive, aucune clé de service incorporée au client.
 
 ## Phase 2 — ajouts vérifiés
@@ -28,12 +28,12 @@
 - [x] Reprise privée : vente normale entièrement encaissée dans la caisse du partenariat, achat du téléphone repris payé depuis la caisse personnelle du magasin ; opération atomique ; le partenaire ne voit ni le téléphone repris ni son coût. Test d'isolation.
 - [x] Recherche exacte IMEI/série et recherche par nom dans la base paginée, seuils de stock minimum par magasin/nom/catégorie avec alerte à la consultation.
 - [x] Rapport mensuel de flux de caisse par devise et type d'écriture. Ce n'est pas un bilan comptable complet.
-- [~] Clôture de partenariat : garde et clôture finale si toute la caisse, les droits, les avances, les lots, les réserves de change, les dettes et les demandes sont réglés. Liquidation active des pertes et reprise de stock non soldé à développer.
-- [~] Étiquettes Code128/QR imprimables avec les bibliothèques déjà présentes dans le dépôt. Scanner caméra via BarcodeDetector si pris en charge ; saisie manuelle sinon. Pas de validation caméra iPhone.
-- [x] Réservation avec acompte : cash reçu réservé, application au paiement sans double encaissement, remboursement confirmé après annulation/expiration, blocage des doubles remboursements. Expiration libérée à la nouvelle réservation ou vente ; pas de tâche planifiée.
+- [~] Clôture de partenariat : garde et clôture finale si toute la caisse, les droits, les avances, les lots, les réserves de change, les dettes et les demandes sont réglés. Liquidation avec versements convenus et renonciation explicite aux droits non versés : réalisée ; reprise en nature du stock non soldé à développer.
+- [~] Étiquettes Code128/QR imprimables avec les bibliothèques déjà présentes dans le dépôt. Scanner caméra via BarcodeDetector ou ZXing local ; décodage QR vérifié sur image réelle générée. Caméra physique iPhone/Android non testée.
+- [x] Réservation avec acompte : cash reçu réservé, application au paiement sans double encaissement, remboursement confirmé après annulation/expiration, blocage des doubles remboursements. Expiration libérée à la nouvelle réservation ou vente et tâche pg_cron toutes les 15 minutes ; acompte réservé jusqu’au remboursement ou à son application.
 - [x] Impayés : constatation de la dette résiduelle après confirmation, chiffre d’affaires du lot réduit à la recette réelle, pertes réparties selon le contrat, pas de paiement fictif. Recouvrement ultérieur après clôture non prévu.
 - [x] Clôture finale d’un partenariat entièrement réglé : scénario positif testé.
-- [x] Tests SQL de bout en bout : 29 scénarios, y compris les 12 précédents, dettes, échéanciers, retraits, reprise, avances sur bénéfices, variation défavorable de change, transferts entre partenariats, retours fournisseurs, corrections de vente et confidentialité ; transaction avec ROLLBACK.
+- [x] Tests SQL de bout en bout : 37 scénarios, y compris les 12 précédents, dettes, échéanciers, retraits, reprise, avances sur bénéfices, variation défavorable de change, transferts entre partenariats, retours fournisseurs, corrections de vente et confidentialité ; transaction avec ROLLBACK.
 
 - [x] Bénéfices progressifs : coût total du lot (achat, transport, réparations et frais affectés), montant réellement encaissé, dette restante, part estimée par propriétaire. Avance DZD possible après financement et récupération du coût, avec unanimité ; réserve CAD/DZD et taux moyen courant requis pour les coûts CAD. Écritures distinctes, déduction automatique des avances des droits définitifs, solde négatif visible si le taux change, remboursement confirmé. Scénarios DZD et CAD testés, y compris double avance, dépassement et régularisation. La trésorerie commune et les acomptes réservés sont protégés.
 - [x] Transfert sérialisé entre deux partenariats chez le même commerçant algérien : prix convenu DZD, lot local de destination et caisses du commerçant, demandes de confirmation indépendantes et unanimité de chaque contrat. Aucune écriture avant toutes les confirmations, vente et achat atomiques et financés, refus annule les deux demandes, aucun accès à l’identité ou à la caisse de l’autre partenaire. Annulation unilatérale interdite. Scénario intégral à trois identités testé.
@@ -44,14 +44,27 @@
 - [x] Correction de prix d’une vente commune à un article dans un lot ouvert : ancienne valeur et versions conservées, montant déjà encaissé inchangé, nouvel échéancier simple ou multi-dates, confirmation unanime. Prix inférieur à l’encaissement refusé (remboursement distinct nécessaire), demande devenue obsolète après paiement refusée, dette, impayé et bénéfice recalculés à partir du prix corrigé. Annulation unilatérale du transfert et correction des lots clôturés toujours interdites.
 - [~] Retours et corrections : traitement des achats personnels, des quantités, des retours avec une dette fournisseur encore ouverte, des remplacements avec différence de prix et des corrections après clôture à compléter. Les modifications de vente autres que le prix et l’échéancier restent à développer.
 
+## Phase 2 — migrations 014–016 et modules locaux
+
+- [x] Dépenses générales communes DZD : confirmation des propriétaires, attribution des pertes selon contrat et contrôle du solde ; rapport distinct des coûts de lot.
+- [x] Perte exceptionnelle par incident : quote-part convenue par entreprise, séparée du résultat ordinaire ; calcul par article et clôture testés. Avances de bénéfice bloquées si exception non réglée.
+- [x] Liquidation finale par versements convenus avec consentement unanime : tous les lots et obligations doivent être soldés ; instantané des droits et des caisses, renonciation explicite aux droits résiduels avant clôture. Pas de distribution automatique d’un stock non vendu.
+- [x] Rapports mensuels opérationnels : cash, ventes, encaissements, lots clôturés, parts et charges générales ; clôture manuelle unanime d'un mois passé avec instantané conservé. Ce n'est pas une comptabilité réglementaire.
+- [x] Import atomique de facture fournisseur : 1–100 lignes revues, référence unique par fournisseur/contexte, historique, suivi sérialisé ou quantité. Lecture locale de PDF texte et CSV ; aucun fichier transmis à Supabase. OCR des factures scannées et extraction garantie de tous les formats non réalisés.
+- [x] Catalogue réutilisable, catégories suggérées et personnalisables, stock disponible agrégé et coût d'achat moyen pondéré par devise.
+- [x] Réception employé par autorisation magasin, accès aux lots/items sans coûts, sélection et scan ; revalidation serveur des articles sélectionnés et du magasin d'origine des déplacements avant application.
+- [x] Préférences de rappels dans l'application, confirmations, échéances clients et fournisseurs ; notifications push serveur non intégrées.
+- [x] Expiration automatique des réservations : fonction testée et tâche active pg_cron toutes les 15 minutes dans le projet Supabase de développement. Acompte non remboursé automatiquement.
+- [x] Tests réels SQL 37 scénarios transactionnels annulés, 53/53 tables RLS forcée, zéro accès direct anon/authenticated. Test navigateur mobile avec API simulée, plus lecture d'un PDF fictif, QR décodé, contrôle des doublons et chiffrement/relecture des brouillons dans Chromium.
+
 ## Interface écrite (à valider en situation réelle)
 
 - [x] PWA séparée `v2/app/`, pages Accueil, Entreprises, Partenariats, Lots, Stock, Ventes, Caisses, Confirmations, Historique, Réglages. Formulaires sur RPC réel, pas une application de démonstration statique.
 - [x] Connexion native Supabase de test par courriel/mot de passe, déconnexion. Les comptes de production Firebase ne sont pas automatiquement migrés.
 - [~] Français et arabe : sélection de langue, direction RTL et traduction de nombreux libellés. Reste à compléter la traduction des états, erreurs et libellés secondaires.
 - [~] Reçu imprimable minimal. PDF/partage natif et facture détaillée non finalisés.
-- [~] Hors ligne : shell PWA statique, lectures déjà consultées conservées en mémoire, brouillons réception/déplacement en mémoire + synchronisation manuelle avec ID de requête. Aucun état financier finalisé hors ligne. Pas de stockage durable des brouillons hors session ni de résolution avancée de conflits.
-- [~] La liste est paginée sur stock/lots/ventes ; sélection et recherche globale de grandes quantités à compléter. Interface employés à compléter notamment la découverte de leurs partenariats, les permissions de réception et la navigation.
+- [~] Hors ligne : shell PWA statique, lectures déjà consultées conservées en mémoire, brouillons réception/déplacement chiffrés localement + synchronisation manuelle avec ID de requête. Aucun état financier finalisé hors ligne. Brouillons de réception et déplacement stockés durablement chiffrés AES-GCM après connexion, sans jetons ni données financières ; revalidation du magasin d’origine et des articles. Réauthentification en ligne nécessaire après fermeture.
+- [~] La liste est paginée sur stock/lots/ventes ; sélection et recherche globale de grandes quantités à compléter. Découverte des partenariats et réception des employés selon permissions du magasin, sans coûts financiers ; navigation et autres droits encore à approfondir.
 - [x] Test navigateur automatisé réussi sur écran mobile 390 px : connexion simulée, 9 pages, détail lot, montant 100,25 converti en 10 025 centimes, demande d'approbation, avance sur bénéfice, choix de destination et demande de transfert, demande de remplacement fournisseur et correction de vente, arabe RTL, absence de débordement horizontal et d'erreur JavaScript, déconnexion. Réseau simulé ; pas de preuve de connexion réelle.
 
 ## À terminer avant mise en service
@@ -59,22 +72,22 @@
 - [ ] Intégration Firebase Auth tierce (projet `stock-phone-8179e`, rôle authenticated avec custom claim administrateur, jeton, configuration Supabase, tests Google et iPhone) OU migration d'identités explicitement autorisée. Tester MFA facultative et sessions réelles.
 - [ ] Sauvegarde Firebase intégrale avant migration, export comptes/auth, règles et données, déduplication IMEI, mapping source → destination, rapprochement vente/lot/caisse, validation manuelle des incohérences. Aucune migration réelle exécutée. Script `ops/backup.sh` pour schéma SQL fourni, pas de planification active ou d'essai de restauration.
 - [ ] Étendre les retours/remplacements fournisseur aux achats personnels, quantités, dette ouverte et différence de prix ; étendre le transfert entre partenariats aux quantités, autres commerçants/devises et retour coordonné. Transfert sérialisé DZD chez le même commerçant, apports marchandises, dettes fournisseurs et réinvestissement clôturé : réalisés (voir Phase 2).
-- [ ] Clôture complète d'un partenariat (liquidation ou reprise), répartition exceptionnelle des pertes/indemnités par incident, règles de contrat plus fines, dépenses générales hors lot. Les pourcentages nouveaux peuvent être appliqués aux lots **sans vente** ; répartition du reliquat d'un lot partiellement vendu à développer.
+- [ ] Reprise en nature à la liquidation, autres devises de dépenses générales, règles de contrat plus fines et cas d’indemnités avancés. Liquidation des droits en cash, répartition exceptionnelle par incident et dépenses générales DZD réalisées. Les pourcentages nouveaux peuvent être appliqués aux lots **sans vente** ; répartition du reliquat d'un lot partiellement vendu à développer.
 - [ ] Ventes à crédit : rappels push. Distribution progressive par avance confirmée avec régularisation du taux : réalisée. Calendrier multi-échéances et créances irrécouvrables confirmées réalisés ; récupération d’une créance déjà passée en perte à développer.
-- [ ] Libération automatique en arrière-plan des réservations expirées (réservation avec acompte réalisée), échange/reprise avec affectation au stock partagé (reprise privée intégrée), retour après clôture par ajustement comptable, modifications de vente au-delà du prix et de l’échéancier (correction financière avant clôture réalisée).
+- [ ] Échange/reprise avec affectation au stock partagé (reprise privée intégrée), retour après clôture par ajustement comptable, modifications de vente au-delà du prix et de l’échéancier (correction financière avant clôture réalisée).
 - [ ] Frais en EUR et autres devises : le coût est enregistré, mais la clôture refuse les devises sans conversion convenue. Pas de conversion arbitraire. DZD/CAD seuls fonctionnent pour clôturer.
-- [ ] Scan caméra fiable iPhone et Android, import PDF fournisseurs multi-fournisseurs, vérification IMEI existante à réintégrer. Recherche, seuils d’alerte et étiquettes imprimables intégrés.
-- [ ] Catégories prédéfinies et catalogue réutilisable, coût moyen des stocks non sérialisés agrégés ; aujourd'hui les catégories sont saisies au niveau produit et le coût est au niveau de chaque ligne de quantité.
-- [ ] Rappels, notifications push configurables, rapports mensuels complets (flux de caisse réalisé), clôture comptable manuelle, tableaux de rentabilité consolidés et relevés de caisse.
+- [ ] Validation caméra physique iPhone et Android, OCR / formats de facture complexes, vérification IMEI externe à réintégrer. PDF texte, CSV et révision des lignes réalisés. Recherche, seuils d’alerte et étiquettes imprimables intégrés.
+- [ ] Caractéristiques personnalisées structurées par catégorie et enrichissement du catalogue ; catégories suggérées, catalogue réutilisable et coût d’achat pondéré par devise réalisés.
+- [ ] Notifications push serveur, amélioration des rappels multi-échéances, tableaux de rentabilité consolidés et relevés de caisse. Rappels paramétrables en application, rapport mensuel et clôture mensuelle opérationnelle réalisés.
 - [ ] Administration technique et tickets d'accès temporaire consentis (aucun superadmin applicatif financier exposé actuellement), audit complet des modifications de valeur.
 - [ ] Déploiement HTTPS de test distinct, test navigateur réel avec deux comptes et téléphones, tests de charge et concurrence, test de restauration et revue de sécurité indépendante avant publication.
 - [ ] Sauvegardes quotidiennes vérifiées sur un stockage protégé, politique de rétention, sauvegarde avant chaque publication, aucun coût d'hébergement supplémentaire sans décision du propriétaire.
 
 ## Réexécution des tests
 
-Appliquer les migrations dans l'ordre à une base de développement vide Supabase (PG17). Exécuter `tests/business_phase2_regression.sql` avec le compte administrateur du projet **de test** : le script simule des JWT dans une transaction, passe au rôle authenticated, appelle l'API publique puis ROLLBACK. Le résultat attendu est 29 scénarios réussis.
+Appliquer les migrations dans l'ordre à une base de développement vide Supabase (PG17). Exécuter `tests/business_phase2_regression.sql` avec le compte administrateur du projet **de test** : le script simule des JWT dans une transaction, passe au rôle authenticated, appelle l'API publique puis ROLLBACK. Le résultat attendu est 37 scénarios réussis. Vérifier aussi que la tâche `stock-phone-v2-expire-reservations` est active dans `cron.job` et que toutes les tables du schéma privé ont RLS forcée.
 
-Serveur local : `python -m http.server 8765 --directory v2/app`. Exécuter `node v2/tests/ui_smoke.cjs` avec Playwright et Chromium installés (`CHROMIUM_PATH` facultatif). Ce test intercepte le réseau : il vérifie l'interface, pas la configuration réelle de connexion.
+Serveur local : `python -m http.server 8765 --directory v2/app`. Exécuter `node v2/tests/ui_smoke.cjs` avec Playwright et Chromium installés (`CHROMIUM_PATH` facultatif). Ce test intercepte le réseau : il vérifie l'interface, pas la configuration réelle de connexion. Exécuter aussi `node v2/tests/local_tools.cjs` pour les tests PDF, QR et chiffrement dans Chromium (sans données réelles).
 
 ## Décisions provisoires explicites
 
