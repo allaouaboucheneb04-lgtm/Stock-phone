@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
  const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
- const page=await context.newPage();const errors=[],calls=[];
+ const page=await context.newPage();const errors=[],calls=[];let remindersUnavailable=false;
  const navTo=async(name,{all=true}={})=>{if(name==='Accueil'){await page.locator('#mobile-bar [data-item=Accueil]').click();}else{const group=['Stock','Achats','Ventes','Lots'].includes(name)?'Commerce':['Partenariats','Caisses','Confirmations','Rapports'].includes(name)?'Finance':'Plus';await page.locator('#mobile-bar [data-item='+group+']').click();await page.locator('#nav .nav-section:not(.favorites) [data-page="'+name+'"]').click();}await page.waitForFunction(()=>document.querySelector('main').getAttribute('aria-busy')==='false');if(all&&await page.locator('[data-section-tab=all]').count())await page.locator('[data-section-tab=all]').click();};
 
  page.on('pageerror',e=>errors.push(e.message));
@@ -20,6 +20,7 @@ const assert=require('node:assert/strict');
   if(path.includes('/auth/v1/token'))return route.fulfill({json:{access_token:'mock',refresh_token:'mock',expires_at:Math.floor(Date.now()/1000)+3600}});
   if(path.includes('/auth/v1/logout'))return route.fulfill({json:{}});
   const body=route.request().postDataJSON();calls.push(body);
+  if(remindersUnavailable&&body.op==='reminders')return route.fulfill({status:400,json:{message:'column reference "id" is ambiguous',code:'42702'}});
   return route.fulfill({json:values[body.op]??{id:I,status:'pending'}});
  });
  await page.goto(process.env.TEST_URL||'http://127.0.0.1:8765/');
@@ -71,6 +72,7 @@ const assert=require('node:assert/strict');
  assert.equal(errors.length,0,errors.join('\n'));console.log('PASS design: 13 screens x 2 themes/languages x 5 widths + 125% text; all section tabs reveal their content without RPC.');
  await browser.close();return;
  }
+ remindersUnavailable=true;await page.getByRole('button',{name:'Actualiser',exact:true}).click();await page.getByText('Rappels temporairement indisponibles. Actualise pour réessayer.').waitFor();assert(await page.getByRole('heading',{name:'Accueil',exact:true}).isVisible());assert(await page.getByRole('button',{name:'Voir le stock',exact:true}).isVisible());remindersUnavailable=false;await page.getByRole('button',{name:'Actualiser',exact:true}).click();await page.getByText('Confirmations en attente',{exact:true}).waitFor();
  await navTo('Achats',{all:false});
  const newProduct=page.locator('section[data-section-key="Ajouter un produit"]');await newProduct.waitFor();
  await newProduct.locator('input[name=name]').fill('Brouillon test');

@@ -160,16 +160,25 @@ BEGIN
  i1:=(pg_temp.cmd('inventory.add',d||'{"imei":"100000000000005"}')->>'id')::uuid;
  i2:=(pg_temp.cmd('inventory.add',d||'{"imei":"100000000000006"}')->>'id')::uuid;
  PERFORM pg_temp.fin(p,ca,dz,'goods_capital',jsonb_build_object('party_id',dz,'inventory_id',i1));
- j:=pg_temp.fin(p,ca,dz,'supplier_credit',jsonb_build_object('party_id',dz,'inventory_id',i2,'supplier','Test supplier','due_date','2027-02-01'));
+ j:=pg_temp.fin(p,ca,dz,'supplier_credit',jsonb_build_object('party_id',dz,'inventory_id',i2,'supplier','Test supplier','due_date',current_date+3));
  r:=(j->'result'->>'id')::uuid;
  denied:=false; BEGIN PERFORM pg_temp.fin(p,ca,dz,'fund_item',jsonb_build_object('wallet_id',wd,'party_id',dz,'inventory_id',i2,'cost_kind','purchase','payment_source','common')); EXCEPTION WHEN OTHERS THEN denied:=true; END;
  IF NOT denied THEN RAISE EXCEPTION 'Supplier credit double financed'; END IF;
  PERFORM pg_temp.fin(p,ca,dz,'supplier_payment',jsonb_build_object('wallet_id',wd,'party_id',dz,'debt_id',r,'amount_minor','40000'));
  j:=pg_temp.cmd('finance.details',jsonb_build_object('partnership_id',p));
  IF (j->'goods'->0->>'amount_minor')::bigint<>100000 OR (j->'debts'->0->>'paid_minor')::bigint<>40000 THEN RAISE EXCEPTION 'Incorrect goods/debt'; END IF;
+ -- Regression: reminders must resolve supplier_debts.id, not PL/pgSQL variable id.
+ j:=pg_temp.cmd('reminders',jsonb_build_object('partnership_id',p));
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(j->'supplier_due') x WHERE x->>'id'=r::text AND x->>'due_minor'='60000') THEN RAISE EXCEPTION 'Missing supplier reminder or incorrect residual amount'; END IF;
+ PERFORM pg_temp.login('other');
+ denied:=false; BEGIN PERFORM pg_temp.cmd('reminders',jsonb_build_object('partnership_id',p)); EXCEPTION WHEN OTHERS THEN denied:=true; END;
+ IF NOT denied THEN RAISE EXCEPTION 'Foreign partnership reminder exposed'; END IF;
+ PERFORM pg_temp.login('dz');
  denied:=false; BEGIN PERFORM pg_temp.fin(p,ca,dz,'supplier_payment',jsonb_build_object('wallet_id',wd,'party_id',dz,'debt_id',r,'amount_minor','60001')); EXCEPTION WHEN OTHERS THEN denied:=true; END;
  IF NOT denied THEN RAISE EXCEPTION 'Supplier overpayment'; END IF;
  PERFORM pg_temp.fin(p,ca,dz,'supplier_payment',jsonb_build_object('wallet_id',wd,'party_id',dz,'debt_id',r,'amount_minor','60000'));
+ j:=pg_temp.cmd('reminders',jsonb_build_object('partnership_id',p));
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(j->'supplier_due') x WHERE x->>'id'=r::text) THEN RAISE EXCEPTION 'Paid supplier debt still in reminders'; END IF;
  INSERT INTO test_results VALUES('Goods capital and supplier credit, partial repayment, double financing and overpayment denied');
  PERFORM pg_temp.login('dz');
  d:=jsonb_build_object('enterprise_id',dz,'partnership_id',p,'store_id',s,'customer_id',customer,'wallet_id',wd,'quantity',1,'amount_minor','180000','paid_minor','80000');
