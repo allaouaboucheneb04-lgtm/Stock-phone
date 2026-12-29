@@ -1,0 +1,39 @@
+name: Stock Phone V2 - recette isolée
+on:
+  push:
+    branches: [stock-phone-v2]
+    paths:
+      - 'v2/**'
+      - '.github/workflows/stock-phone-v2-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: stock-phone-v2-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Tests métier et restauration de données fictives
+        run: |
+          node v2/tests/cart_unit.mjs
+          node v2/tests/design_render.cjs
+          cd v2/tests/lab
+          npm ci
+          npm test
+      - name: Installer le navigateur de test
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.57.0
+          npx playwright install --with-deps chromium
+      - name: Recette navigateur avec API simulée
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory v2/app > /tmp/stock-phone-http.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          export CHROMIUM_PATH="$(node -p "require('playwright').chromium.executablePath()")"
+          node v2/tests/google_oauth.cjs
+          node v2/tests/local_tools.cjs
+          node v2/tests/ui_smoke.cjs
+          DESIGN_AUDIT=1 node v2/tests/ui_smoke.cjs

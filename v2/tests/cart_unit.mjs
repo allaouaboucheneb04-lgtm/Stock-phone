@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {minor,planCart} from '../app/cart.mjs';
+const line=(id,price)=>({id,price,quantity:'1',tracking:'serial',remaining:1});
+assert.equal(minor('1000,99'),100099n);
+assert.throws(()=>minor('1.001'));
+const x=planCart([line('a','10.01'),line('b','20.02'),line('c','30.03')],'25.01');
+assert.equal(x.total,6006n);assert.equal(x.paid,2501n);assert.equal(x.due,3505n);
+assert.equal(x.lines.reduce((a,b)=>a+BigInt(b.paid_minor),0n),2501n);
+assert(x.lines.every(l=>BigInt(l.paid_minor)<=BigInt(l.amount_minor)));
+assert.deepEqual(planCart([line('b','0.01'),line('a','0.01')],'0.01').lines.map(l=>l.paid_minor),['0','1']);
+assert.throws(()=>planCart([line('a','1'),line('a','2')],'1'));
+assert.throws(()=>planCart([line('a','1')],'2'));
+assert.throws(()=>planCart([{...line('a','1'),quantity:'2'}],'1'));
+assert.throws(()=>planCart([],'0'));
+const hundred=planCart(Array.from({length:100},(_,i)=>line(String(i),'1.01')),'99.99');
+assert.equal(hundred.lines.reduce((a,b)=>a+BigInt(b.paid_minor),0n),9999n);
+assert.equal(hundred.due,101n);
+console.log('PASS exact-cent allocation, duplicate/quantity/overpayment checks and 100-line cart');
