@@ -18,6 +18,18 @@ BEGIN
  d:=jsonb_build_object('enterprise_id',e,'store_id',s,'wallet_id',w,'name','Fixture device','category','Phone','tracking','serial','quantity',1,'purchase_currency','DZD','purchase_cost_minor','1000');
  i:=(pg_temp.cmd('inventory.add',d||'{"imei":"200000000000051"}')->>'id')::uuid;
  d:=jsonb_build_object('enterprise_id',e,'store_id',s,'inventory_id',i);
+ r:=pg_temp.cmd('device.price.set',d||'{"currency":"DZD","amount_minor":"15500000"}',k);
+ IF pg_temp.cmd('device.price.set',d||'{"currency":"DZD","amount_minor":"15500000"}',k) IS DISTINCT FROM r OR
+ pg_temp.cmd('device.commerce',d)#>>'{price,amount_minor}' IS DISTINCT FROM '15500000' THEN RAISE EXCEPTION 'Bad price replay';END IF;
+ k:=gen_random_uuid();
+ INSERT INTO cash_results VALUES('Suggested price and replay');
+ denied:=false;BEGIN PERFORM pg_temp.cmd('device.price.set',d||'{"currency":"DZD","amount_minor":"1"}');EXCEPTION WHEN raise_exception THEN denied:=true;END;
+ IF NOT denied THEN RAISE EXCEPTION 'Stale price edit accepted';END IF;
+ PERFORM pg_temp.cmd('device.price.set',d||jsonb_build_object('revision',r->>'revision','currency','DZD','amount_minor','15200000'));
+ INSERT INTO cash_results VALUES('Concurrent edit refused, new revision accepted');
+ denied:=false;BEGIN PERFORM pg_temp.cmd('device.price.set',d||'{"currency":"CAD","amount_minor":"1"}');EXCEPTION WHEN raise_exception THEN denied:=true;END;
+ IF NOT denied THEN RAISE EXCEPTION 'Wrong currency accepted';END IF;
+ INSERT INTO cash_results VALUES('Currency mismatch denied');
  cid:=(pg_temp.cmd('customer.create',d||'{"name":"Test"}')->>'id')::uuid;
  PERFORM pg_temp.cmd('reservation.create',d||jsonb_build_object('id',i,'wallet_id',w,'customer_id',cid,'deposit_minor','2000000','expires_at',now()+interval '1 day'));
  r:=pg_temp.cmd('device.commerce',d);

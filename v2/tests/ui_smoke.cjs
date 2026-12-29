@@ -20,6 +20,17 @@ const assert=require('node:assert/strict');
   if(path.includes('/auth/v1/token'))return route.fulfill({json:{access_token:'mock',refresh_token:'mock',expires_at:Math.floor(Date.now()/1000)+3600}});
   if(path.includes('/auth/v1/logout'))return route.fulfill({json:{}});
   const body=route.request().postDataJSON();calls.push(body);
+  if(body.op==='device.price.set'){values.testPrice={...body.d,revision:'test'};return route.fulfill({json:values.testPrice});}
+  if(body.op==='device.commerce')return route.fulfill({json:{price:values.testPrice,status:item.status,wallets:[wallet,{id:'cad',currency:'CAD',name:'Canada'}],reservation:values.testReservation,sale:values.testSale}});
+  if(body.op==='reservation.create'){
+   item.status='reserved';values.testReservation={customer_id:C,customer:'Test',wallet_id:W,deposit_minor:body.d.deposit_minor,currency:'DZD',expires_at:body.d.expires_at};
+   return route.fulfill({json:{id:I}});
+  }
+  if(body.op==='sale.create'){
+   item.status='sold';values.testSale={id:C,customer:'Test',currency:'DZD',total_minor:body.d.amount_minor,written_off_minor:'0',payments:[{minor:'2000000'},{minor:body.d.paid_minor}]};
+   return route.fulfill({json:{id:C}});
+  }
+  if(body.op==='payment.add'){values.testSale.payments.push({minor:body.d.amount_minor});return route.fulfill({json:{id:C}});}
   if(body.op==='invite.create'){const code='12345678-1234-4234-8234-123456789abc';values['invitations.sent']=[{email:body.d.email,status:'pending',expires_at:'2027-01-05T12:00:00Z',code}];return route.fulfill({json:{code}});}
   if(body.op==='sale.batch')return route.fulfill({json:{id:I,total_minor:'150000',paid_minor:'150000',currency:'DZD',due_minor:'0',sales:[]}});
   if(body.op==='invitations.sent')return route.fulfill({json:values['invitations.sent']||[]});
@@ -118,6 +129,28 @@ const assert=require('node:assert/strict');
  await page.waitForFunction(el=>!el.isConnected,previousSearchForm);
  await page.locator('[data-device]').first().click();await page.getByRole('heading',{name:'Fiche produit',exact:true}).waitFor();
  assert(await page.getByText('310000000000001',{exact:true}).count()>0);
+ const devicePanel=label=>page.locator('details.device-action').filter({has:page.getByText(label,{exact:true}).and(page.locator('summary'))});
+ const openDevicePanel=async label=>{const p=devicePanel(label);await p.locator('summary').click();return p.locator('form');};
+ const submitDevice=async f=>{const old=await f.elementHandle();await f.locator('[type=submit]').click();await page.waitForFunction(el=>!el.isConnected,old,{timeout:5000});};
+ const priceEditor=await openDevicePanel('Fixer le prix');
+ await priceEditor.locator('[name=suggested]').fill('155000');await submitDevice(priceEditor);
+ assert(calls.some(x=>x.op==='device.price.set'&&x.d.amount_minor==='15500000'&&x.d.currency==='DZD'));
+ const reserve=await openDevicePanel('Réserver');
+ await reserve.locator('[name=customer_id]').selectOption(C);await reserve.locator('[name=expires]').fill('2099-12-31T14:00');
+ await reserve.locator('[name=deposit]').fill('20000');await submitDevice(reserve);
+ assert(calls.some(x=>x.op==='reservation.create'&&x.d.id===I&&x.d.deposit_minor==='2000000'&&x.k));
+ const credit=await openDevicePanel('Vendre par tranches');
+ assert.equal(await credit.locator("[name=amount]").inputValue(),"155000.00");
+ assert.equal(await credit.locator('option[value=cad]').count(),0);
+ await credit.locator('[name=amount]').fill('150000');await credit.locator('[name=paid]').fill('50000');await credit.locator('[name=due_date]').fill('2099-12-31');await submitDevice(credit);
+ assert(calls.some(x=>x.op==='sale.create'&&x.d.customer_id===C&&x.d.inventory_id===I&&x.d.paid_minor==='5000000'&&x.d.wallet_id===W&&x.k));
+ for(let n=0;n<2;n++){
+  const pay=await openDevicePanel('Enregistrer un versement');
+  await pay.locator('[name=amount]').fill('40000');await submitDevice(pay);
+ }
+ assert.equal(calls.filter(x=>x.op==='payment.add'&&x.d.sale_id===C&&x.d.amount_minor==='4000000'&&x.k).length,2);
+ assert.equal(await devicePanel('Enregistrer un versement').count(),0);
+ item.status='available';delete values.testReservation;delete values.testSale;
  await page.locator('#stock-group').click();await page.locator('.stock-group').first().waitFor();
  await navTo('Achats');await page.getByRole('heading',{name:'Achats',exact:true,level:1}).waitFor();
  const invoice=page.locator('form').filter({has:page.locator('[name=invoice_reference]')});

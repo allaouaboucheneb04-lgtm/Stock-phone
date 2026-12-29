@@ -189,4 +189,11 @@ Les intervalles ci-dessous sont inclusifs. Chaque ID apparaît exactement dans u
 - [x] Lecture ciblée device.commerce par identifiant de stock, entreprise, magasin et partenariat. Test local sur données fictives avec rapprochement de caisse et refus pour un autre magasin.
 - [x] node v2/tests/design_render.cjs et node v2/tests/lab/run.mjs avec restauration locale. Le premier simule les formulaires et le second teste PostgreSQL.
 - [ ] Vérifier en préproduction la migration 030 après 029 avant de publier le nouveau client. Tester sur iPhone les droits vendeur, le changement de magasin, les réservations expirées et le rendu FR/AR.
-- [ ] Compléter la recherche client au-delà des 50 premiers résultats. La fiche affiche les versements de la vente active, pas les ventes annulées. Le prix est saisi à la vente. Le prix affiché avant la vente reste à développer.
+- [ ] Compléter la recherche client au-delà des 50 premiers résultats. La fiche affiche les versements de la vente active, pas les ventes annulées. Le prix proposé est désormais disponible dans la fiche.
+
+### Prix proposé et présentation mobile
+
+- [x] Fiche avec identité, montant proposé par magasin, prix final modifiable, aperçu de l’encaissement, solde et historique de la vente active. Édition du prix proposé réservée au propriétaire de l’entreprise qui détient le téléphone. Aucun prix déduit du coût d’achat.
+- [x] Migrations 030 et 031 appliquées ensemble sur Supabase. Vérification avant et après de 40 fiches, 14 ventes et 14 paiements. Aucun prix renseigné automatiquement.
+- [x] 94 scénarios PostgreSQL locaux, restauration, rendu simulé et panier.
+- [ ] Essai réel sur Safari iPhone. Les tests Chromium automatisés sont prévus dans la recette GitHub, leur résultat doit être vérifié.

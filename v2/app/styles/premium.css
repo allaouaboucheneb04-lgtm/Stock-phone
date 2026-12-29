@@ -279,3 +279,32 @@ td button{white-space:normal}
 .funding-currency .funding-primary{font-size:1rem}.funding-primary dd{color:var(--accent);font-weight:800}.funding-advance dd{font-weight:800}
 .contract-terms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:10px;margin:12px 0}
 .contract-notes{border-top:1px solid var(--line);padding-block:12px}.contract-notes h3{font-size:.9rem;margin:0 0 8px}.contract-note-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem}
+
+/* Phone details and point of sale */
+[data-section-key="Fiche produit"]{scroll-margin-top:calc(var(--header-height) + 18px);border:1px solid var(--line);padding:clamp(10px,2vw,22px);border-radius:18px;min-width:0;overflow-wrap:anywhere}
+.device-head,.device-price{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.device-head{padding:18px;background:#142c23;color:#fff;border-radius:16px;align-items:flex-start}
+.device-head>div{flex:1;min-width:min(130px,100%)}.device-head h3{font-size:1.24rem;line-height:1.2;margin:10px 0 4px;color:#fff}
+.device-head small,.device-head bdi{color:#d2e5da;display:block}.device-head bdi{font: .86rem/1.6 ui-monospace,monospace;letter-spacing:.04em;margin-top:6px}
+.device-head #device-close{background:transparent;border:1px solid #8dbda1;color:white;min-height:44px}
+.device-price,.device-totals{background:var(--accent-soft);border-radius:14px;padding:14px;margin:10px 0}
+.device-price strong{display:block;font-size:1.25rem;line-height:1.5;color:var(--accent);font-variant-numeric:tabular-nums}
+.device-action{padding:0;margin:9px 0;border:1px solid var(--line);border-radius:14px;background:var(--surface);min-width:0}
+.device-action summary{min-height:52px;display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;font-weight:700;list-style:none;color:var(--text)}
+.device-action summary::-webkit-details-marker{display:none}.device-action summary:after{content:'+';font-size:1.25rem;margin-inline-start:auto;color:var(--accent)}
+.device-action[open] summary:after{content:'−'}.device-action[open]{border-color:var(--sage)}
+.device-action summary .ui-icon{color:var(--accent);width:21px;height:21px;flex-shrink:0}
+.device-action>.form-grid,.device-action>p,.device-action>dl{padding:0 14px 14px;margin:0}
+.device-action output:not(:empty){padding:12px;background:var(--accent-soft);border-radius:10px;color:var(--accent);font-weight:650;grid-column:1/-1}
+.device-price details{margin:0}.device-price details[open]{flex-basis:100%}.device-price summary{min-height:44px}
+.device-totals,.device-specs dl{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+.device-totals dt,.device-specs dt,.device-price small{font-size:.83rem;color:var(--muted)}
+.device-totals dd,.device-specs dd{margin:3px 0 0;font-weight:700;font-variant-numeric:tabular-nums}
+.device-totals dd{font-size:1.12rem}.device-totals div:last-child dd{color:var(--accent)}
+@media(max-width:760px){
+ .device-action input,.device-action select{font-size:16px;min-width:0;width:100%;max-width:100%;min-height:46px}
+ .device-action .form-grid{grid-template-columns:minmax(0,1fr)}
+ .device-head{padding:13px}.device-head h3{font-size:1.12rem}
+ .device-totals{grid-template-columns:1fr}.device-totals div{display:flex;flex-wrap:wrap;gap:5px;align-items:center;justify-content:space-between}
+ .device-price details{width:100%}
+}

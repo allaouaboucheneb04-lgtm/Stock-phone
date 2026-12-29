@@ -393,6 +393,8 @@ function printLabel(item){
 }
 
 Object.assign(AR,{
+ 'Prix proposé':'السعر المقترح','Fixer le prix':'تحديد السعر','Modifier le prix':'تعديل السعر',
+ 'Enregistrer le prix':'حفظ السعر','Non défini':'غير محدد','Détails du téléphone':'تفاصيل الهاتف',
  'Vendre au comptant':'بيع نقدًا','Vendre par tranches':'بيع بالتقسيط','Réserver':'حجز',
  'Enregistrer un versement':'تسجيل دفعة','Reste à payer':'المبلغ المتبقي','Versements':'الدفعات',
  'Créer un client':'إنشاء زبون','Choisis le magasin de ce téléphone.':'اختر متجر هذا الهاتف.',
@@ -416,14 +418,14 @@ async function deviceCommerce(i){
  }catch{return msg('Vente indisponible dans cet espace.');}
  const check=()=>{if(cartScope()!==scope||S.device!==i.id)throw Error(t('Actualise la fiche.'));};
  const invalid=()=>{throw Error(t('Montant incorrect.'));};
- const panel=(title,body)=>'<details class="stock-group"><summary>'+esc(t(title))+'</summary>'+body+'</details>';
+ const panel=(title,body,icon='Ventes')=>'<details class="device-action" name="device-actions"><summary>'+uiIcon(icon)+'<span>'+esc(t(title))+'</span></summary>'+body+'</details>';
  const r=data.reservation,s=data.sale;
  if(i.status==='sold'){
   if(!s)return msg('Vente indisponible dans cet espace.');
   const paid=s.payments.reduce((v,p)=>v+BigInt(p.minor),0n),due=BigInt(s.total_minor)-paid-BigInt(s.written_off_minor);
   const money=v=>esc(fmt(v,s.currency));
   return '<h3>'+esc(s.customer)+' · '+esc(date(s.created_at))+'</h3>'+
-   table(['Prix de vente','Encaissé','Reste à payer'],[[money(s.total_minor),money(paid),money(due)]])+
+   '<dl class="device-totals">'+[['Prix de vente',s.total_minor],['Encaissé',paid],['Reste à payer',due]].map(([label,n])=>'<div><dt>'+esc(t(label))+'</dt><dd>'+money(n)+'</dd></div>').join('')+'</dl>'+
    (BigInt(s.written_off_minor)?msg('Créance irrécouvrable')+money(s.written_off_minor):'')+
    (due>0n&&s.due_date?msg('Échéance')+esc(s.due_date):'')+
    panel('Versements',table(['Date','Montant'],s.payments.map(p=>[esc(date(p.at)),money(p.minor)])))+
@@ -437,21 +439,32 @@ async function deviceCommerce(i){
  const wallet=(required=true)=>selectMarkup('wallet_id',store.country==='DZ'?'Espèces DZD':'Caisse',walletOpts(wallets),wallets.length===1?wallets[0].id:'',required);
  const client=required=>selectMarkup('customer_id',required?'Client':'Client (facultatif si payé intégralement)',options(customers),'',required);
  const deposit=BigInt(r?.deposit_minor||0);
+ const currency=({DZ:'DZD',CA:'CAD'})[store.country],price=data.price?.currency===currency?data.price:null;
+ const suggested=price?(BigInt(price.amount_minor)/100n)+'.'+price.amount_minor.padStart(2,'0').slice(-2):'';
+ const priceBox=()=>'<div class="device-price"><div><small>'+esc(t('Prix proposé'))+'</small><strong>'+esc(price?fmt(price.amount_minor,currency):t('Non défini'))+'</strong></div>'+
+  (owner()&&currency?panel(price?'Modifier le prix':'Fixer le prix',form('Enregistrer le prix',
+   coin('suggested',t('Prix proposé')+' ('+currency+')',suggested),(d,k)=>{
+    check();const value=amount(d.suggested);
+    if(BigInt(value)<=0n||BigInt(value)>99999999999999n)invalid();
+    return mutations('device.price.set',{...ctx,inventory_id:i.id,currency,amount_minor:value,revision:price?.revision},k);
+   }),'Caisses'):'')+'</div>';
  let html=r?'<p>'+esc(r.customer)+' · '+esc(date(r.expires_at))+' · '+esc(t('Acompte'))+' '+esc(fmt(deposit,r.currency||''))+'</p>':'';
  const sell=credit=>panel(credit?'Vendre par tranches':'Vendre au comptant',form('Confirmer la vente',
-  (r?'':client(credit))+wallet()+coin('amount','Prix de vente','')+
+  (r?'':client(credit))+wallet()+coin('amount','Prix de vente',suggested)+
   (credit?coin('paid','Nouvel encaissement (hors acompte)')+field('due_date','Échéance','date'):deposit?msg('Prix après déduction de l’acompte à encaisser intégralement.'):'')+
   field('warranty','Garantie','text','',false)+'<output class="full" data-deposit="'+deposit+'" aria-live="polite"></output>',(d,k)=>{
    check();if(r&&Date.parse(r.expires_at)<=Date.now())throw Error(t('Actualise la fiche.'));
+   if(price&&amount(d.amount)===price.amount_minor&&wallets.find(w=>w.id===d.wallet_id)?.currency!==currency)throw Error(t('Caisse'));
    const total=BigInt(amount(d.amount)),paid=credit?BigInt(amount(d.paid)):total-deposit;
    if(total<=0n||paid<0n||paid+deposit>total||(credit&&paid+deposit===total))invalid();
    return mutations('sale.create',{...ctx,inventory_id:i.id,quantity:1,customer_id:r?.customer_id||d.customer_id,wallet_id:d.wallet_id,
     amount_minor:String(total),paid_minor:String(paid),due_date:d.due_date,warranty:d.warranty},k);
   }));
  html+=wallets.length?sell(false)+sell(true):msg('Aucune caisse compatible.');
- if(r)return html+panel('Annuler réservation',(deposit?msg('Annuler ne rembourse pas automatiquement l’acompte.'):'')+
+ const priceHeader=priceBox();
+ if(r)return priceHeader+html+panel('Annuler réservation',(deposit?msg('Annuler ne rembourse pas automatiquement l’acompte.'):'')+
   form('Annuler réservation','',(_,k)=>{check();return mutations('reservation.cancel',{...ctx,id:i.id},k);}));
- return html+panel('Réserver',form('Confirmer la réservation',client(true)+field('expires','Date expiration','datetime-local')+coin('deposit','Acompte')+wallet(false),(d,k)=>{
+ return priceHeader+html+panel('Réserver',form('Confirmer la réservation',client(true)+field('expires','Date expiration','datetime-local')+coin('deposit','Acompte')+wallet(false),(d,k)=>{
   check();const v=amount(d.deposit);
   if(Date.parse(d.expires)<=Date.now())throw Error(t('Date expiration'));
   if(BigInt(v)&&!d.wallet_id)throw Error(t('Caisse'));
@@ -474,7 +487,7 @@ function bindSalePreview(out){
    out.textContent=t('Nouvel encaissement (hors acompte)')+' '+fmt(paid,cur)+' · '+t('Reste à payer')+' '+fmt(due,cur);
   }catch{out.textContent=t('Montant incorrect.');}
  };
- f.addEventListener('input',update);
+ f.addEventListener('input',update);update();
 }
 function inventoryList(items,commerce=''){
  const filter=S.stockFilter||'',destination=S.stockDestination||'',grouped=S.stockGrouped===true,visible=items.filter(i=>(!filter||i.status===filter)&&(!destination||i.commercial_country===destination)&&(!S.stockCategory||i.category?.toLowerCase()===S.stockCategory.toLowerCase())),groups=new Map();
@@ -484,7 +497,15 @@ function inventoryList(items,commerce=''){
  const body=grouped?[...groups.values()].map(rows=>'<details class="stock-group"><summary>'+esc(rows[0].name)+' · '+esc([rows[0].attributes?.storage,rows[0].attributes?.color].filter(Boolean).join(' · '))+' — '+rows.length+' '+esc(t('Produit'))+'</summary>'+rows.map(one).join('')+'</details>').join(''):visible.map(one).join('');
  const selected=items.find(i=>i.id===S.device);
  let passport='';
- if(selected){const i=selected;passport=section('Fiche produit','<div class="toolbar"><h3>'+esc(i.name)+'</h3>'+status(i.status)+'<button type="button" class="secondary" id="device-close">'+esc(t('Fermer'))+'</button></div>'+table(['Produit','Résultat'],[['IMEI 1',i.imei],['IMEI 2',i.imei2],['Numéro de série',i.serial],['Catégorie',i.category],['Stockage',i.attributes?.storage],['Couleur',i.attributes?.color],['Pays de vente',i.commercial_country],['Quantité',i.remaining],...(owner()&&i.purchase_cost_minor!=null?[['Achat',fmt(i.purchase_cost_minor,i.purchase_currency)]]:[])].map(([k,v])=>[esc(t(k)),esc(v??'—')]))+commerce+(i.imei?btn('Étiquette',()=>printLabel(i)):'')+'<button type="button" class="secondary" data-quick-page="Lots">'+esc(t('Lots'))+'</button>');}
+ if(selected){
+  const i=selected,store=stores.find(x=>x.id===(i.store_id||S.s));
+  const specs=[['IMEI 1',i.imei],['IMEI 2',i.imei2],['Numéro de série',i.serial],['Catégorie',i.category],['Stockage',i.attributes?.storage],['Couleur',i.attributes?.color],['Pays de vente',i.commercial_country],['Quantité',i.remaining]];
+  if(owner()&&i.purchase_cost_minor!=null)specs.push(['Achat',fmt(i.purchase_cost_minor,i.purchase_currency)]);
+  passport=section('Fiche produit','<div class="device-head"><div>'+status(i.status)+'<h3>'+esc(i.name)+'</h3><small>'+esc([store?.name,i.attributes?.storage,i.attributes?.color].filter(Boolean).join(' · '))+'</small><bdi>'+esc(i.imei||i.serial||i.id)+'</bdi></div><button type="button" class="secondary" id="device-close">'+esc(t('Fermer'))+'</button></div>'+
+   commerce+'<details class="device-action device-specs"><summary>'+uiIcon('Stock')+'<span>'+esc(t('Détails du téléphone'))+'</span></summary>'+
+   '<dl>'+specs.filter(([,v])=>v!=null&&v!=='').map(([k,v])=>'<div><dt>'+esc(t(k))+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl></details>'+
+   '<div class="toolbar">'+(i.imei?btn('Étiquette',()=>printLabel(i)):'')+'<button type="button" class="secondary" data-quick-page="Lots">'+esc(t('Lots'))+'</button></div>');
+ }
  return section('Stock',controls+'<p class="muted">'+visible.length+' / '+items.length+' · '+esc(t('Page actuelle uniquement'))+'</p>'+passport+(body||'<div class="empty">'+esc(t('Aucune donnée'))+'</div>')+pager('inventory',items));
 }
 function viewTools(){
