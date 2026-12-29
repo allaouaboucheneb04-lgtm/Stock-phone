@@ -25,7 +25,7 @@ try{
   await sql(await readFile(new URL('db/'+n,root),'utf8'));console.log('MIGRATION',n);
  }
  const suites=['business_phase2_regression.sql','access_workflow.sql','cash_sales.sql','commercial_destination.sql','dual_imei.sql','fx_history.sql','fifo_recovery.sql','fifo_settlement.sql','import_owner_claim.sql','cart_checkout.sql'];
- const expected={'business_phase2_regression.sql':37,'access_workflow.sql':3,'cash_sales.sql':4,'commercial_destination.sql':4,'dual_imei.sql':6,'fx_history.sql':3,'fifo_recovery.sql':8,'fifo_settlement.sql':8,'import_owner_claim.sql':3,'cart_checkout.sql':7};
+ const expected={'business_phase2_regression.sql':39,'access_workflow.sql':3,'cash_sales.sql':4,'commercial_destination.sql':4,'dual_imei.sql':6,'fx_history.sql':3,'fifo_recovery.sql':8,'fifo_settlement.sql':8,'import_owner_claim.sql':3,'cart_checkout.sql':7};
  async function tests(persistCash=false){for(const name of suites){
   let script=await readFile(new URL('tests/'+name,root),'utf8');
   // Only this isolated local lab commits synthetic fixtures for the restore proof.

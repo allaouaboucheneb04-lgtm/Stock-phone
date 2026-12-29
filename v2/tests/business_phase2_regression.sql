@@ -23,6 +23,12 @@ BEGIN
 END $$;
 CREATE FUNCTION pg_temp.expire_test_reservations() RETURNS integer LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$ SELECT stock_v2.expire_reservations(clock_timestamp()+interval '2 days') $$;
 GRANT EXECUTE ON FUNCTION pg_temp.expire_test_reservations() TO authenticated;
+CREATE FUNCTION pg_temp.dual_owner(e uuid,enabled boolean) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+ IF enabled THEN INSERT INTO stock_v2.memberships(enterprise_id,account_id,role) SELECT e,a.id,'owner' FROM stock_v2.accounts a WHERE a.firebase_uid='test-ca';
+ ELSE DELETE FROM stock_v2.memberships WHERE enterprise_id=e AND account_id=(SELECT id FROM stock_v2.accounts WHERE firebase_uid='test-ca'); END IF;
+END $$;
+GRANT EXECUTE ON FUNCTION pg_temp.dual_owner(uuid,boolean) TO authenticated;
 CREATE TEMP TABLE test_results(name text PRIMARY KEY);
 GRANT ALL ON test_results TO authenticated;
 SET LOCAL ROLE authenticated;
@@ -66,6 +72,27 @@ BEGIN
  PERFORM pg_temp.fin(p,ca,dz,'capital',jsonb_build_object('wallet_id',wc,'party_id',ca,'amount_minor','2000000'));
  PERFORM pg_temp.fin(p,ca,dz,'capital',jsonb_build_object('wallet_id',wd,'party_id',dz,'amount_minor','400000000'));
  INSERT INTO test_results VALUES('Capital and cash only after second confirmation');
+ -- Both enterprise owners must see the same confirmed amounts, independently of wallet holder.
+ PERFORM pg_temp.login('ca');
+ j:=pg_temp.cmd('finance.overview',jsonb_build_object('enterprise_id',ca,'partnership_id',p));
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(j->'parties') x WHERE x->>'party_id'=ca::text AND x->>'currency'='CAD' AND x->>'paid_capital_minor'='2000000' AND x->>'advance_due_minor'='0') THEN RAISE EXCEPTION 'Missing confirmed capital';END IF;
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(j->'wallets') x WHERE x->>'id'=wc::text AND x->>'ledger_balance'='2000000') THEN RAISE EXCEPTION 'Wallet ledger mismatch';END IF;
+ PERFORM pg_temp.login('dz');
+ IF pg_temp.cmd('finance.overview',jsonb_build_object('enterprise_id',dz,'partnership_id',p))<>j THEN RAISE EXCEPTION 'Different financial amounts per party'; END IF;
+ denied:=false;BEGIN PERFORM pg_temp.cmd('finance.overview',jsonb_build_object('enterprise_id',ca,'partnership_id',p));EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Wrong acting enterprise accepted'; END IF;
+ PERFORM pg_temp.login('other');denied:=false;BEGIN PERFORM pg_temp.cmd('finance.overview',jsonb_build_object('enterprise_id',outsider,'partnership_id',p));EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Finance exposed to outsider';END IF;
+ INSERT INTO test_results VALUES('Both financial sides agree; wrong role and outsider denied');
+ PERFORM pg_temp.login('ca');PERFORM pg_temp.dual_owner(dz,true);
+ j:=pg_temp.cmd('home');IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(j->'partnerships') x WHERE x->>'id'=p::text AND jsonb_array_length(x->'acting_enterprise_ids')=2) THEN RAISE EXCEPTION 'Dual role missing';END IF;
+ r:=(pg_temp.cmd('approval.request',jsonb_build_object('partnership_id',p,'operation','advance','payload',jsonb_build_object('party_id',ca,'wallet_id',wc,'amount_minor','1')))->>'id')::uuid;
+ IF (pg_temp.cmd('approval.vote',jsonb_build_object('partnership_id',p,'enterprise_id',ca,'id',r,'approved',true))->>'status')<>'pending' THEN RAISE EXCEPTION 'First vote applied';END IF;
+ denied:=false;BEGIN PERFORM pg_temp.cmd('approval.vote',jsonb_build_object('partnership_id',p,'enterprise_id',dz,'id',r,'approved',true));EXCEPTION WHEN raise_exception THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Same person signed both sides';END IF;
+ j:=pg_temp.cmd('approvals.inbox',jsonb_build_object('enterprise_id',ca,'partnership_id',p));
+ IF j->0->>'id'<>r::text OR j->0->>'status'<>'pending' OR j->0->'votes'->0->>'signed_by_me'<>'true' THEN RAISE EXCEPTION 'Pending request not at top';END IF;
+ PERFORM pg_temp.dual_owner(dz,false);PERFORM pg_temp.login('dz');
+ PERFORM pg_temp.cmd('approval.vote',jsonb_build_object('partnership_id',p,'enterprise_id',dz,'id',r,'approved',false,'reason','test rollback'));
+ INSERT INTO test_results VALUES('Dual-role selection, distinct signatures and pending inbox');
+
  PERFORM pg_temp.login('ca');
  lot:=(pg_temp.cmd('lot.create',jsonb_build_object('enterprise_id',ca,'partnership_id',p,'destination_enterprise_id',dz))->>'id')::uuid;
  d:=jsonb_build_object('enterprise_id',ca,'partnership_id',p,'lot_id',lot,'name','Test phone','category','Phone','tracking','serial','quantity',1,'purchase_currency','CAD','purchase_cost_minor','500000','transport_currency','DZD','transport_cost_minor','800000');

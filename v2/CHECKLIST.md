@@ -182,3 +182,14 @@ Serveur local : `python -m http.server 8765 --directory v2/app`. Exécuter `node
 - [x] Sauvegarde logique privée des 61 tables stock_v2 + définitions des deux fonctions remplacées avant migration (40 téléphones ; empreinte SHA256 7a266b7d0bd955bab0a56d31f935b6dd53b216be4b75b81ad0e1e5dbf8bbadf5). Auth et stockage externes hors périmètre.
 - [x] Migration 027 appliquée à Supabase V2 après réussite de la recette. Comparaison des empreintes avant/après : 61 tables inchangées, 40 téléphones conservés. RPC activée, rôle anon refusé. Aucun changement Firebase ni import de données.
 - [ ] Vérification de l'app principale déployée et Safari réel.
+### Correctif espaces / mises de fonds (migration 028, 29 décembre 2026)
+- [x] Audit des deux comptes propriétaires : un partenariat actif avec 40 téléphones ; les espaces brouillons sont conservés et séparés.
+- [x] Sélecteur limité aux entreprises parties au partenariat ; rôle explicite pour un compte multi-entreprises.
+- [x] Mise de fonds versée, marchandises, capital retiré, bénéfices réinvestis, avances et droits nets par partie et devise ; caisses séparées avec rapprochement du journal.
+- [x] Version active du contrat et répartition bénéfices/pertes visibles sur la page partenaires.
+- [x] Protection SQL contre la double signature par le même compte pour les deux parties ; les votes historiques ne sont pas modifiés.
+- [x] Confirmations en attente prioritaires par rapport à l'historique.
+- [x] Recette SQL : 39 scénarios métier principaux, plus 46 autres scénarios, répétition sur restauration ; vues rendues localement avec API simulée.
+- [ ] Publication et vérification sur la base réelle, sans nouvelles écritures comptables.
+- [ ] Recette navigateur et iPhone réel à confirmer.
+

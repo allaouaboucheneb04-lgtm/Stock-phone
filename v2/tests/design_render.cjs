@@ -16,8 +16,8 @@ vm.runInContext(source,sandbox);
    const v=fixture.values;
    S.home=v.home;S.profile=v['account.profile'];S.e=fixture.E;S.p=fixture.P;S.s=fixture.ST;stores=v.stores;partner=v.partnership;
    const seen=[];
-   read=async(op,d)=>{seen.push(op);return v[op]??[];};
-   const home=await viewHome();assert(home.includes('177.50'));assert(home.includes('Fiches disponibles'));assert(home.includes('Confirmations en attente'));assert(home.includes('Trésorerie DZD'));
+   read=async(op,d)=>{seen.push(op);return v[op==='approvals.inbox'?'approvals':op]??[];};
+   const home=await viewHome();assert(home.includes('Magasin test ↔ Canada test'));assert(home.includes('data-acting-enterprise'));const finance=await viewWallets();assert(finance.includes('Mise de fonds versée'));assert(finance.includes('Avances à rembourser'));assert(home.includes('177.50'));assert(home.includes('Fiches disponibles'));assert(home.includes('Confirmations en attente'));assert(home.includes('Trésorerie DZD'));
    for(const [name,render] of [['Entreprises',viewEnterprises],['Partenariats',viewPartners],['Lots',viewLots],['Stock',()=>viewStock('stock')],['Achats',()=>viewStock('purchase')],['Ventes',viewSales],['Caisses',viewWallets],['Rapports',viewReports],['Confirmations',viewApprovals],['Outils',viewTools],['Historique',viewAudit],['Réglages',viewSettings]]){
       moduleSummary='';const html=await render();assert(typeof html==='string'&&html.length>0,name);
       if(['Entreprises','Partenariats','Lots','Stock','Achats','Ventes','Caisses','Rapports'].includes(name))assert(moduleSummary.includes('hub-tile'),name+' missing summary');
