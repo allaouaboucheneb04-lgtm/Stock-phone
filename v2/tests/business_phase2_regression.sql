@@ -69,7 +69,15 @@ BEGIN
  PERFORM pg_temp.login('ca');
  lot:=(pg_temp.cmd('lot.create',jsonb_build_object('enterprise_id',ca,'partnership_id',p,'destination_enterprise_id',dz))->>'id')::uuid;
  d:=jsonb_build_object('enterprise_id',ca,'partnership_id',p,'lot_id',lot,'name','Test phone','category','Phone','tracking','serial','quantity',1,'purchase_currency','CAD','purchase_cost_minor','500000','transport_currency','DZD','transport_cost_minor','800000');
- i1:=(pg_temp.cmd('inventory.add',d||'{"imei":"100000000000001"}')->>'id')::uuid;
+ i1:=(pg_temp.cmd('inventory.add',d||'{"imei":"100000000000001","attributes":{"imei2":"310000000000001"}}')->>'id')::uuid;
+ -- Same partnership, another destination enterprise: the live alias cannot be duplicated.
+ denied:=false;
+ BEGIN
+  j:=pg_temp.cmd('store.create',jsonb_build_object('enterprise_id',ca,'name','Temporary CA shop','country','CA'));
+  l2:=(pg_temp.cmd('lot.create',jsonb_build_object('enterprise_id',ca,'partnership_id',p,'destination_enterprise_id',ca))->>'id')::uuid;
+  PERFORM pg_temp.cmd('inventory.add',d||jsonb_build_object('lot_id',l2,'imei','310000000000001','attributes',jsonb_build_object('commercial_country','CA')));
+ EXCEPTION WHEN unique_violation THEN denied:=true;END;
+ IF NOT denied THEN RAISE EXCEPTION 'Cross-enterprise partnership alias accepted';END IF;
  i2:=(pg_temp.cmd('inventory.add',d||'{"imei":"100000000000002"}')->>'id')::uuid;
  PERFORM pg_temp.cmd('lot.ship',jsonb_build_object('partnership_id',p,'lot_id',lot));
  PERFORM pg_temp.login('dz');
@@ -111,6 +119,8 @@ BEGIN
  IF (j->'fx'->>'rate')::numeric<>185 THEN RAISE EXCEPTION 'Remaining pool incorrect'; END IF;
  j:=pg_temp.cmd('lot_detail',jsonb_build_object('partnership_id',p,'lot_id',lot));
  IF (j->'closure'->>'rate')::numeric<>177.5 THEN RAISE EXCEPTION 'Historic closure changed'; END IF;
+ j:=pg_temp.cmd('fx.history',jsonb_build_object('partnership_id',p));
+ IF (j->>'historical_recovery_rate')::numeric<>182 OR (j->>'current_recovery_rate')::numeric<>185 OR jsonb_array_length(j->'rows')<>3 THEN RAISE EXCEPTION 'History and current reserve were not separated: %',j;END IF;
  INSERT INTO test_results VALUES('Close fully paid lot, item profits, historical rate 177.5, new rate 185');
  -- Local lot in DZD, reservation, approved repair/loss, cancellation and settlement.
  PERFORM pg_temp.login('dz');
@@ -341,7 +351,7 @@ BEGIN
  PERFORM pg_temp.cmd('approval.vote',jsonb_build_object('partnership_id',p2,'enterprise_id',outsider,'id',r,'approved',true));
  PERFORM pg_temp.login('dz');
  lot:=(pg_temp.cmd('lot.create',jsonb_build_object('enterprise_id',dz,'partnership_id',p,'destination_enterprise_id',dz))->>'id')::uuid;
- i1:=(pg_temp.cmd('inventory.add',jsonb_build_object('enterprise_id',dz,'partnership_id',p,'lot_id',lot,'store_id',s,'name','Transfer phone','category','Phone','tracking','serial','imei','100000000000014','quantity',1,'purchase_currency','DZD','purchase_cost_minor','100000'))->>'id')::uuid;
+ i1:=(pg_temp.cmd('inventory.add',jsonb_build_object('enterprise_id',dz,'partnership_id',p,'lot_id',lot,'store_id',s,'name','Transfer phone','category','Phone','tracking','serial','imei','100000000000014','attributes',jsonb_build_object('imei2','310000000000014'),'quantity',1,'purchase_currency','DZD','purchase_cost_minor','100000'))->>'id')::uuid;
  PERFORM pg_temp.fin(p,ca,dz,'goods_capital',jsonb_build_object('party_id',dz,'inventory_id',i1));
  d:=jsonb_build_object('partnership_id',p,'enterprise_id',dz,'inventory_id',i1,'target_partnership_id',p2,'target_lot_id',l2,'wallet_id',wd,'target_wallet_id',w2,'amount_minor','150000');
  j:=pg_temp.cmd('transfer.create',d); r1:=(j->>'source_request')::uuid; r2:=(j->>'target_request')::uuid;
@@ -370,7 +380,7 @@ BEGIN
  j:=pg_temp.cmd('approval.vote',jsonb_build_object('partnership_id',p2,'enterprise_id',outsider,'id',r2,'approved',true));
  IF j->>'status'<>'applied' THEN RAISE EXCEPTION 'Transfer did not apply'; END IF;
  j:=pg_temp.cmd('inventory',jsonb_build_object('partnership_id',p2,'search','100000000000014'));
- IF jsonb_array_length(j)<>1 OR j->0->>'status'<>'available' OR (j->0->>'purchase_cost_minor')::bigint<>150000 THEN RAISE EXCEPTION 'Destination purchase wrong: %',j; END IF;
+ IF jsonb_array_length(j)<>1 OR j->0->>'status'<>'available' OR j->0->>'imei2'<>'310000000000014' OR (j->0->>'purchase_cost_minor')::bigint<>150000 THEN RAISE EXCEPTION 'Destination purchase wrong: %',j; END IF;
  SELECT (q->>'balance')::bigint INTO balance_after FROM jsonb_array_elements(pg_temp.cmd('wallets',jsonb_build_object('partnership_id',p2))) q WHERE q->>'id'=w2::text;
  IF balance_after<>350000 THEN RAISE EXCEPTION 'Target cash not debited'; END IF;
  PERFORM pg_temp.login('ca');
@@ -387,7 +397,7 @@ BEGIN
  PERFORM pg_temp.login('dz');
  lot:=(pg_temp.cmd('lot.create',jsonb_build_object('enterprise_id',dz,'partnership_id',p,'destination_enterprise_id',dz))->>'id')::uuid;
  i1:=(pg_temp.cmd('inventory.add',jsonb_build_object('enterprise_id',dz,'partnership_id',p,'lot_id',lot,'store_id',s,'name','Supplier refund phone','category','Phone','tracking','serial','imei','100000000000015','quantity',1,'purchase_currency','CAD','purchase_cost_minor','10000','transport_currency','DZD','transport_cost_minor','1000'))->>'id')::uuid;
- i2:=(pg_temp.cmd('inventory.add',jsonb_build_object('enterprise_id',dz,'partnership_id',p,'lot_id',lot,'store_id',s,'name','Supplier replacement phone','category','Phone','tracking','serial','imei','100000000000016','quantity',1,'purchase_currency','DZD','purchase_cost_minor','100000'))->>'id')::uuid;
+ i2:=(pg_temp.cmd('inventory.add',jsonb_build_object('enterprise_id',dz,'partnership_id',p,'lot_id',lot,'store_id',s,'name','Supplier replacement phone','category','Phone','tracking','serial','imei','100000000000016','attributes',jsonb_build_object('imei2','310000000000016'),'quantity',1,'purchase_currency','DZD','purchase_cost_minor','100000'))->>'id')::uuid;
  PERFORM pg_temp.fin(p,ca,dz,'fund_item',jsonb_build_object('wallet_id',wc,'party_id',ca,'inventory_id',i1,'cost_kind','purchase','payment_source','common'));
  PERFORM pg_temp.fin(p,ca,dz,'fund_item',jsonb_build_object('wallet_id',wd,'party_id',dz,'inventory_id',i1,'cost_kind','transport','payment_source','common'));
  PERFORM pg_temp.fin(p,ca,dz,'goods_capital',jsonb_build_object('party_id',dz,'inventory_id',i2));
@@ -405,12 +415,16 @@ BEGIN
  j:=pg_temp.cmd('lot.cash_profit',jsonb_build_object('partnership_id',p,'lot_id',lot));
  IF (j->>'cost_minor')::bigint<>101000 THEN RAISE EXCEPTION 'Refund omitted from cash cost: %',j; END IF;
  INSERT INTO test_results VALUES('Supplier CAD cash refund, original cost retained, net cost, shipping cost and double-refund guard');
- d:=jsonb_build_object('inventory_id',i2,'party_id',dz,'decision','replacement','supplier','Test supplier','reason','Supplier warranty replacement','new_imei','100000000000017');
+ d:=jsonb_build_object('inventory_id',i2,'party_id',dz,'decision','replacement','supplier','Test supplier','reason','Supplier warranty replacement','new_imei','100000000000017','new_imei2','310000000000017');
  PERFORM pg_temp.fin(p,ca,dz,'supplier_resolve',d);
  j:=pg_temp.cmd('inventory',jsonb_build_object('partnership_id',p,'search','100000000000017'));
  IF jsonb_array_length(j)<>1 OR j->0->>'id'<>i2::text OR (j->0->>'purchase_cost_minor')::bigint<>100000 THEN RAISE EXCEPTION 'Replacement stock or original cost incorrect'; END IF;
  j:=pg_temp.cmd('supplier.history',jsonb_build_object('partnership_id',p));
  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(j) q WHERE q->>'inventory_id'=i2::text AND q->>'old_imei'='100000000000016' AND q->>'new_imei'='100000000000017' AND (q->>'refund_minor')::bigint=0) THEN RAISE EXCEPTION 'Replacement history missing'; END IF;
+ j:=pg_temp.cmd('inventory',jsonb_build_object('partnership_id',p,'search','310000000000017'));
+ IF jsonb_array_length(j)<>1 OR j->0->>'id'<>i2::text THEN RAISE EXCEPTION 'Replacement secondary IMEI not searchable';END IF;
+ j:=pg_temp.cmd('supplier.history',jsonb_build_object('partnership_id',p));
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(j) x WHERE x->>'inventory_id'=i2::text AND x->>'old_imei2'='310000000000016' AND x->>'new_imei2'='310000000000017') THEN RAISE EXCEPTION 'Replacement secondary history absent';END IF;
  INSERT INTO test_results VALUES('Supplier replacement preserves funded cost and old/new IMEI without cash movement');
  sale1:=(pg_temp.cmd('sale.create',jsonb_build_object('enterprise_id',dz,'partnership_id',p,'store_id',s,'customer_id',customer,'wallet_id',wd,'inventory_id',i2,'quantity',1,'amount_minor','180000','paid_minor','80000','schedule',jsonb_build_array(jsonb_build_object('due_date','2027-02-01','amount_minor','100000'))))->>'id')::uuid;
  d:=jsonb_build_object('sale_id',sale1,'party_id',dz,'new_amount_minor','160000','reason','Price corrected by agreement','schedule',jsonb_build_array(jsonb_build_object('due_date','2027-02-01','amount_minor','40000'),jsonb_build_object('due_date','2027-03-01','amount_minor','40000')));

@@ -29,7 +29,8 @@ export function suggestRows(text,currency=''){
   const imei=line.match(/(?:^|\D)(\d{15})(?!\d)/),price=line.trim().match(/(?:^|\s)(\d+(?:[.,]\d{1,2})?)\s*(?:CAD|DZD|USD|EUR|\$|DA)?\s*$/i);
   if(!imei||!price||price[1]===imei[1])return [];
   const name=line.slice(0,imei.index).trim().replace(/[;\r\n]/g,' ')||'Téléphone';
-  return [[name,'Téléphone',imei[1],'','1',price[1],currency,'0','DZD'].join(';')];
+  const secondary=line.match(/\bIMEI\s*2\s*[:#-]?\s*(\d{15})(?!\d)/i)?.[1];
+  return [[name,'Téléphone',imei[1],'','1',price[1],currency,'0','DZD',...(secondary&&secondary!==imei[1]?[secondary]:[])].join(';')];
  }).join('\n');
 }
 const minor=v=>{if(!/^\d+(?:[.,]\d{1,2})?$/.test(v))throw Error('Montant invalide : '+v);const [n,f='']=v.replace(',','.').split('.');return (BigInt(n)*100n+BigInt((f+'00').slice(0,2))).toString();};
@@ -38,11 +39,12 @@ export function parseInvoiceRows(text){
  if(!lines.length||lines.length>100)throw Error('Entre 1 et 100 lignes à vérifier.');
  const serials=new Set();
  return lines.map((line,index)=>{
-  const cols=line.split(';').map(x=>x.trim());if(cols.length!==9)throw Error('Ligne '+(index+1)+' : 9 champs séparés par ; requis.');
-  const [name,category,imei,serial,quantity,cost,currency,transport,transportCurrency]=cols;
+  const cols=line.split(';').map(x=>x.trim());if(![9,10].includes(cols.length))throw Error('Ligne '+(index+1)+' : 9 champs, plus IMEI2 facultatif, séparés par ; requis.');
+  const [name,category,imei,serial,quantity,cost,currency,transport,transportCurrency,imei2='']=cols;
   if(!name||!category||!/^\d+(?:\.\d{1,3})?$/.test(quantity)||Number(quantity)<=0||!/^[A-Z]{3}$/.test(currency)||!/^[A-Z]{3}$/.test(transportCurrency))throw Error('Ligne '+(index+1)+' : produit, quantité ou devise invalide.');
   if(imei&&!/^\d{15}$/.test(imei)||(imei||serial)&&Number(quantity)!==1)throw Error('Ligne '+(index+1)+' : IMEI/série invalide.');
-  for(const id of [imei,serial].filter(Boolean)){if(serials.has(id))throw Error('Identifiant en double : '+id);serials.add(id);}
-  return {name,category,imei,serial,quantity,tracking:imei||serial?'serial':'quantity',purchase_currency:currency,purchase_cost_minor:minor(cost),transport_currency:transportCurrency,transport_cost_minor:minor(transport),attributes:{}};
+  if(imei2&&(!imei||!/^\d{15}$/.test(imei2)||imei2===imei||Number(quantity)!==1))throw Error('Ligne '+(index+1)+' : IMEI2 distinct et IMEI1 requis.');
+  for(const id of [imei,imei2,serial].filter(Boolean)){if(serials.has(id))throw Error('Identifiant en double : '+id);serials.add(id);}
+  return {name,category,imei,serial,quantity,tracking:imei||serial?'serial':'quantity',purchase_currency:currency,purchase_cost_minor:minor(cost),transport_currency:transportCurrency,transport_cost_minor:minor(transport),attributes:imei2?{imei2}:{}};
  });
 }

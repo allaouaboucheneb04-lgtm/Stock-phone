@@ -16,6 +16,9 @@ const assert=require('node:assert/strict');
   pdf+='xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+x+'\n%%EOF\n';
   const extracted=await extractPDF(new File([pdf],'invoice.pdf',{type:'application/pdf'}));
   const rows=parseInvoiceRows(suggestRows(extracted,'CAD'));
+  const pair=parseInvoiceRows('Device;Téléphone;100000000000001;;1;100;CAD;0;DZD;310000000000001');
+  let aliasCollision=false;try{parseInvoiceRows('Device;Téléphone;100000000000001;;1;100;CAD;0;DZD;310000000000001\nDevice;Téléphone;310000000000001;;1;100;CAD;0;DZD')}catch{aliasCollision=true;}
+  const pairSafe=pair[0].attributes.imei2==='310000000000001'&&aliasCollision;
   let duplicate=false;try{const r=suggestRows(extracted,'CAD');parseInvoiceRows(r+'\n'+r)}catch{duplicate=true;}
   const qr=qrcode(0,'M');qr.addData('100000000000001');qr.make();const img=new Image();img.src=qr.createDataURL(8,32);await img.decode();const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;canvas.getContext('2d').drawImage(img,0,0);const decoded=await decodeCanvas(canvas);
   const account='test-'+crypto.randomUUID(),v=await openDraftVault(account,'testpassword'),draft={op:'lot.receive',d:{ids:['secret-fake-id']},k:'test-id'};
@@ -27,9 +30,9 @@ const assert=require('node:assert/strict');
   const journalText=localStorage.getItem('stock-phone-v2-drafts:'+account+':requests');
   await reopened.complete(id);const next=await v.reserve('sale.create',{amount:'123456789',currency:'CAD'},crypto.randomUUID());await v.complete(next);
   const retrySafe=id===again&&next!==id&&!journalText.includes(id)&&!journalText.includes('123456789');
-  await v.save([]);return {extracted,rows,duplicate,decoded,restored,hidden:!ciphertext.includes('secret-fake-id'),wrong,financial,retrySafe,cleared:(await v.load()).length===0};
+  await v.save([]);return {extracted,rows,duplicate,pairSafe,decoded,restored,hidden:!ciphertext.includes('secret-fake-id'),wrong,financial,retrySafe,cleared:(await v.load()).length===0};
  });
- assert.equal(result.rows.length,1);assert.equal(result.rows[0].purchase_cost_minor,'43525');assert.equal(result.rows[0].imei,'100000000000001');assert.equal(result.decoded,'100000000000001');assert.equal(result.restored[0].d.ids[0],'secret-fake-id');for(const k of ['duplicate','hidden','wrong','financial','retrySafe','cleared'])assert.equal(result[k],true,k);
+ assert.equal(result.rows.length,1);assert.equal(result.rows[0].purchase_cost_minor,'43525');assert.equal(result.rows[0].imei,'100000000000001');assert.equal(result.decoded,'100000000000001');assert.equal(result.restored[0].d.ids[0],'secret-fake-id');for(const k of ['duplicate','pairSafe','hidden','wrong','financial','retrySafe','cleared'])assert.equal(result[k],true,k);
  console.log('PASS: synthetic PDF extraction, verified invoice parsing, duplicate rejection, real QR image decode, encrypted draft round-trip/wrong password/financial draft rejection, encrypted request ID reuse and cleanup.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
