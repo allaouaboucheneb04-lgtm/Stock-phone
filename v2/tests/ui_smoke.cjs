@@ -20,6 +20,8 @@ const assert=require('node:assert/strict');
   if(path.includes('/auth/v1/token'))return route.fulfill({json:{access_token:'mock',refresh_token:'mock',expires_at:Math.floor(Date.now()/1000)+3600}});
   if(path.includes('/auth/v1/logout'))return route.fulfill({json:{}});
   const body=route.request().postDataJSON();calls.push(body);
+  if(body.op==='invite.create'){const code='12345678-1234-4234-8234-123456789abc';values['invitations.sent']=[{email:body.d.email,status:'pending',expires_at:'2027-01-05T12:00:00Z',code}];return route.fulfill({json:{code}});}
+  if(body.op==='invitations.sent')return route.fulfill({json:values['invitations.sent']||[]});
   if(remindersUnavailable&&body.op==='reminders')return route.fulfill({status:400,json:{message:'column reference "id" is ambiguous',code:'42702'}});
   return route.fulfill({json:values[body.op]??{id:I,status:'pending'}});
  });
@@ -73,6 +75,15 @@ const assert=require('node:assert/strict');
  await browser.close();return;
  }
  remindersUnavailable=true;await page.getByRole('button',{name:'Actualiser',exact:true}).click();await page.getByText('Rappels temporairement indisponibles. Actualise pour réessayer.').waitFor();assert(await page.getByRole('heading',{name:'Accueil',exact:true}).isVisible());assert(await page.getByRole('button',{name:'Voir le stock',exact:true}).isVisible());remindersUnavailable=false;await page.getByRole('button',{name:'Actualiser',exact:true}).click();await page.getByText('Confirmations en attente',{exact:true}).waitFor();
+ const initialPartner=values.partnership;
+ values.partnership={...initialPartner,status:'draft',contracts:[]};
+ await navTo('Partenariats',{all:false});await page.getByRole('heading',{name:'Inviter un partenaire',exact:true}).waitFor();
+ const invitation=page.locator('section[data-section-key="Inviter un partenaire"]');
+ await invitation.locator('[name=email]').fill('partner@example.invalid');
+ await invitation.getByRole('button',{name:'Générer le code'}).click();
+ await page.locator('.invitation-code').waitFor();assert.equal(await page.locator('.invitation-code').inputValue(),'12345678-1234-4234-8234-123456789abc');
+ await navTo('Stock',{all:false});await navTo('Partenariats',{all:false});assert(await page.locator('.invitation-code').isVisible());
+ values.partnership=initialPartner;values['invitations.sent']=[];
  await navTo('Achats',{all:false});
  const newProduct=page.locator('section[data-section-key="Ajouter un produit"]');await newProduct.waitFor();
  await newProduct.locator('input[name=name]').fill('Brouillon test');

@@ -16,6 +16,8 @@ DO $$
 DECLARE e uuid; s uuid; p uuid; i uuid; code uuid; emp uuid; er jsonb; j jsonb; req uuid:=gen_random_uuid(); c uuid; denied boolean; payload jsonb; shop uuid; cp uuid; invite uuid; item uuid; w uuid;
 BEGIN
  PERFORM pg_temp.login('stranger');
+ denied:=false;BEGIN PERFORM pg_temp.cmd('invitations.sent',jsonb_build_object('enterprise_id',e,'partnership_id',p),NULL);EXCEPTION WHEN OTHERS THEN denied:=true;END;
+ IF NOT denied THEN RAISE EXCEPTION 'Foreign sender invitation exposed';END IF;
  denied:=false;BEGIN PERFORM pg_temp.cmd('enterprise.create','{"name":"Unauthorised"}');EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;
  IF NOT denied THEN RAISE EXCEPTION 'Private owner gate failed'; END IF;
  j:=pg_temp.cmd('account.access.request', '{}');
@@ -54,13 +56,21 @@ BEGIN
  PERFORM pg_temp.login('owner');
  p:=(pg_temp.cmd('partnership.create',jsonb_build_object('enterprise_id',e,'name','TEST deal','currency','CAD'))->>'id')::uuid;
  invite:=(pg_temp.cmd('invite.create',jsonb_build_object('enterprise_id',e,'partnership_id',p,'kind','partner','email','invited@example.invalid'))->>'code')::uuid;
+ j:=pg_temp.cmd('invitations.sent',jsonb_build_object('enterprise_id',e,'partnership_id',p),NULL);
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(j) x WHERE x->>'code'=invite::text AND x->>'status'='pending') THEN RAISE EXCEPTION 'Sender cannot recover invitation code';END IF;
+
  PERFORM pg_temp.login('stranger');
  denied:=false;BEGIN PERFORM pg_temp.cmd('enterprise.create',jsonb_build_object('name','Wrong email','invitation_code',invite));EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;
  IF NOT denied THEN RAISE EXCEPTION 'Invitation bypass with wrong email';END IF;
  PERFORM pg_temp.login('invited');
+ j:=pg_temp.cmd('invitations','{}',NULL);
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(j) x WHERE x->>'kind'='partner') OR EXISTS(SELECT 1 FROM jsonb_array_elements(j) x WHERE x ? 'id' OR x ? 'code') THEN RAISE EXCEPTION 'Incoming invitation missing or disclosed the secret';END IF;
  shop:=(pg_temp.cmd('enterprise.create',jsonb_build_object('name','TEST partner','invitation_code',invite))->>'id')::uuid;
  j:=pg_temp.cmd('invite.accept',jsonb_build_object('enterprise_id',shop,'code',invite));
  IF j->>'partnership_id'<>p::text THEN RAISE EXCEPTION 'Invitation flow failed';END IF;
+ PERFORM pg_temp.login('owner');
+ j:=pg_temp.cmd('invitations.sent',jsonb_build_object('enterprise_id',e,'partnership_id',p),NULL);
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(j) x WHERE x->>'status'='accepted' AND x->>'code' IS NULL) THEN RAISE EXCEPTION 'Accepted code still exposed';END IF;
  INSERT INTO access_results VALUES('Valid partner code and verified matching email permit onboarding, wrong email refused');
 END $$;
 RESET ROLE;
