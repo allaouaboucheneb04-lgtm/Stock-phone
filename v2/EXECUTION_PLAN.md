@@ -174,3 +174,8 @@ Les intervalles ci-dessous sont inclusifs. Chaque ID apparaît exactement dans u
 
 ### Refonte Premium Business
 - Couche CSS unique, connexion responsive, trois groupes de navigation, scanner central, tableau de bord avec soldes réels autorisés, thème et RTL conservés. Tests navigateur simulés des parcours existants et contrôle responsive réussis. Les exigences détaillées D01–D15 et DB01–DB15 restent à compléter selon la checklist maîtresse; pas de validation générale anticipée.
+
+### Correction de recette du 29 décembre 2026 — état partiel
+- Le contrôle du magasin importé a révélé un doublon de nom avec des appartenances distinctes : autorisation explicitement demandée de partager le magasin importé, ajout ciblé et audité de l'appartenance manquante du second compte vérifié. Deux propriétaires du magasin et deux accès au partenariat vérifiés ; 40 fiches inchangées. Le magasin homonyme vide n'a pas été supprimé ; aucun contrat approuvé ni édité.
+- D02 : navigation groupée, recherche du menu, favoris mémorisés sur l'appareil pour le compte et l'espace. D03/DB04–05 : blocs masquables et indicateurs mensuels autorisés ; placement/redimensionnement et synchronisation des préférences non intégrés. D04/D11 : cartes, filtre et groupement dans la page courante, fiche produit partielle, pas de sélection de masse. D07/D13 : rapport mensuel séparé et opérations financières existantes préservées. OUT03/OUT08 : contrôle de format Luhn et simulation de change locaux uniquement. Les autres critères détaillés restent ouverts.
+- Ne pas confondre les tests navigateur à réseau simulé avec une validation en production. Aucun test destructif sur la base importée. Voir CHECKLIST.md pour les preuves et les limites.

@@ -194,3 +194,20 @@ table{white-space:nowrap}th{font-weight:700;font-size:.75rem;letter-spacing:.025
 }
 @media(max-width:360px){.brand strong{font-size:.99rem}.header-tools button{font-size:.66rem}.brand-icon{width:32px;height:32px}.login-brand strong{font-size:1.6rem}.quick-action{font-size:.76rem}.mobile-bar button{font-size:.62rem}}
 @media print{.mobile-bar,.menu-overlay,.nav-surface,.login-layout{display:none!important}}
+/* Inventory cards, tools and adjustable dashboard. */
+.inventory-controls{display:flex;align-items:center;gap:10px;margin-bottom:14px}.inventory-controls select{flex:1;min-width:0}
+.inventory-card{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.inventory-icon{background:var(--accent-soft);color:var(--accent);width:44px;height:44px;border-radius:12px;display:grid;place-items:center}
+.inventory-info{display:flex;flex-direction:column;gap:5px;min-width:0;align-items:flex-start}.inventory-info strong{overflow-wrap:anywhere}.inventory-info small{color:var(--muted);font-size:.76rem;overflow-wrap:anywhere}.inventory-info .device-id{font-variant-numeric:tabular-nums}
+.inventory-end{display:grid;gap:6px;justify-items:end;text-align:end;min-width:0}.inventory-end strong{font-size:.87rem}.inventory-end button{font-size:.8rem;min-height:44px}
+.stock-group{padding:12px;border:1px solid var(--line);border-radius:12px;margin-top:10px}
+.widget-options{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px}.layout-settings{background:var(--surface);padding:14px;border:1px solid var(--line);border-radius:12px}
+#imei-tool,#fx-tool{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}#imei-tool label,#fx-tool label{flex:1;min-width:130px}#imei-result,#fx-result{display:block;margin-top:14px;font-weight:700;color:var(--accent)}
+@media(min-width:1100px){.quick-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:380px){.inventory-card{grid-template-columns:34px minmax(0,1fr);gap:9px}.inventory-icon{width:34px;height:34px}.inventory-end{grid-column:2;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center}}
+.workspace-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.workspace-card{display:flex;align-items:center;gap:12px;text-align:start;min-height:72px;background:var(--surface-alt);color:var(--text);border:1px solid var(--line);min-width:0;padding:12px}.workspace-card span{min-width:0}.workspace-card .ui-icon{color:var(--accent)}.workspace-card strong,.workspace-card small{display:block;overflow-wrap:anywhere}.workspace-card small{color:var(--muted);font-size:.74rem}.workspace-card.selected-space{border-color:var(--accent);background:var(--accent-soft)}
+@media(max-width:480px){.workspace-grid{grid-template-columns:1fr}}
+#scope-panel{border:0;padding:0;margin:0}#scope-summary{display:flex;align-items:center;gap:8px;justify-content:space-between;list-style:none;min-height:44px;color:var(--text);text-align:start}#scope-summary::-webkit-details-marker{display:none}#scope-title{font-size:.76rem;color:var(--muted)}#scope-caption{font-size:.85rem;overflow-wrap:anywhere;max-width:72%;text-align:end}#scope-summary:after{content:"⌄";color:var(--accent);font-size:1.15rem}#scope-panel[open] #scope-summary:after{transform:rotate(180deg)}.page-actions{display:flex;gap:6px;align-items:center}#favorite-current{font-size:1.3rem;color:var(--accent);padding:5px 10px;min-width:44px}.favorites{border-bottom:1px solid var(--line);padding-bottom:8px}main[aria-busy=true]{opacity:.65;pointer-events:none}.toolbar h1{min-width:0;overflow-wrap:anywhere}
+@media(min-width:761px){#scope-caption{display:none}#scope-summary{font-weight:750;min-height:35px}#scope-summary:after{display:none}}
+@media(max-width:760px){#scope-summary{border:1px solid var(--line);background:var(--surface);padding:9px 12px;border-radius:12px}#scope-panel[open] #scope-summary{margin-bottom:6px}#scope-title{max-width:35%}.header-tools #global-scan{padding:5px}.page-actions #favorite-current{min-width:40px}.page-actions button{font-size:.86rem}main{padding-top:14px}}

@@ -90,7 +90,7 @@ Source : [ancienne checklist GitHub du 28 décembre](https://github.com/allaouab
 
 ## G. Design et expérience (15 décisions validées)
 - [ ] D01 Scanner central permanent, caméra directe, actions contextuelles.
-- [ ] D02 Menu moderne par espaces Commerce/Finance/Administration, favoris et recherche.
+- [x] D02 Menu moderne par espaces Commerce/Finance/Administration, favoris locaux par compte/espace et recherche du menu. Recette navigateur simulée du 29/12/2026 ; voir CHECKLIST.md.
 - [ ] D03 Tableau de bord par rôle, widgets personnalisables.
 - [ ] D04 Inventaire groupé/individuel, filtres et opérations multiples.
 - [ ] D05 Panier intelligent achats/ventes.
