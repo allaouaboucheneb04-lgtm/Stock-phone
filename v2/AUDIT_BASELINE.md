@@ -69,3 +69,8 @@ Document de preuve et de réemploi; le backlog unique reste EXECUTION_PLAN.md.
 - 8 scénarios nouveaux PASS, 73 SQL au total ; deux exécutions, dont après restauration froide de sept encaissements fictifs et trois clôtures avec preuves identiques. Mode FIFO privé, aucun accès réel à Supabase, Firebase ou données migrées.
 - Chromium réel, viewport mobile, API simulée : état FIFO récupéré avec stock restant, clôture masquée, puis autorisée avec requête correcte, aucune requête de lecture additionnelle, ancien affichage/avance préservés ; ui_smoke et local_tools PASS.
 - Limites : C01 provenance et taux de repli, C03 droits et réinvestissement, C05 compensations, C06 allocations multi-lignes, test concurrence multi-session, Auth/pg_cron réels et activation restent à terminer. L'ancien moteur reste inchangé pour les partenariats existants.
+
+
+## 024 — mise en service progressive
+- Sauvegarde logique privée, rapprochement par article/vente et intégralité des identifiants d'événements importés ; aucune donnée source dans GitHub. Mise à jour du schéma hébergé, sans réimporter les écritures financières.
+- Trois tests supplémentaires de revendication de propriété : mauvais courriel refusé, code correct sur identité vérifiée, replay et révocation; 76 au total avant/après restauration locale. Contrat historique non approuvé automatiquement, FIFO non activé pour données anciennes. Inscription Auth avec email confirmé nécessaire; livraison d'email réel non testée. Auth Google et protection des mots de passe compromis restent à configurer.

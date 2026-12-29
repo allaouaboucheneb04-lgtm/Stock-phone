@@ -160,3 +160,9 @@ Les intervalles ci-dessous sont inclusifs. Chaque ID apparaît exactement dans u
 | 10 — Rapports, tableaux de bord et indicateurs | 01,02,03,04,05,06,07,08,09 | D03, D10, D13, DB01-DB08, DB10, DB12, DB14-DB15, P02, P14, V11, LOG12, FIN13, RAP01-RAP15, ADM10 | 36 |
 | 11 — Plateforme, coûts, sauvegardes, qualité et déploiement | 01,02,03,04,05,06,07,08,09,10 | C15, P15, OUT14, PAR14, SUP01, SUP08-SUP10, SUP12, SUP14-SUP15 | 11 |
 | **Total** | | **Aucun ID manquant ou attribué deux fois** | **255** |
+
+
+### Mise en service progressive (024)
+- V2 publiée via GitHub Pages sous /v2/app/; schéma 017–024 appliqué à la cible autorisée après sauvegarde logique privée. V1 conservée. Les données déjà migrées sont rapprochées avant tout ajout; les historiques de vérification manquants sont ajoutés sans doubler les écritures.
+- Revendication d'une entreprise importée : code aléatoire individuel haché, expiration, courriel Supabase vérifié, journal, idempotence et refus de réactivation après révocation. Les codes et identités ne sont jamais dans le dépôt. Contrat importé toujours en attente des véritables confirmations; jamais d'approbation fictive. FIFO privé, aucune activation sur l'historique.
+- 76 scénarios SQL locaux distincts réussis et réexécutés après restauration (3 supplémentaires pour les droits de migration). Vérifications hébergées : RLS sur toutes les tables métier, aucun accès brut anon/authenticated, RPC anon refusé. Recette de connexion et de contrat par les propriétaires réels encore nécessaire.

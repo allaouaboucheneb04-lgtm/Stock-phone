@@ -106,3 +106,10 @@ Serveur local : `python -m http.server 8765 --directory v2/app`. Exécuter `node
 - [x] Journal d'allocation isolé, montants exacts, priorité par lot, confidentialité, 8 scénarios locaux réussis.
 - [x] Clôture isolée bénéficiaire ou déficitaire, résultat par article/lot, taux verrouillé, partage selon contrat et preuve de restauration de trois clôtures fictives (023, 8 scénarios).
 - [ ] Activation utilisateur après intégration C01–C06, droits de retrait et réinvestissement, compensations, factures multi-lignes et recette de migration réelle. Voir [EXECUTION_PLAN.md](./EXECUTION_PLAN.md), lot 05.
+
+
+### Mise en service 024
+- [x] Rapprochement de la sauvegarde importée, sauvegarde logique privée avant mise à jour, schéma 017–024, historique des contrôles récupéré sans doublon.
+- [x] Accès propriétaire migré sur courriel vérifié et code individuel, 3 tests locaux PASS.
+- [x] PWA HTTPS servie depuis GitHub Pages.
+- [ ] Connexion des propriétaires réels, confirmation du contrat, validation des opérations dans la V2 et contrôle d'envoi des emails Auth. Pas de bascule automatique depuis Firebase.
