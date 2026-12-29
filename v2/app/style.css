@@ -399,3 +399,5 @@ td button{white-space:normal}
 .funding-currency dl{margin:0}.funding-currency dl>div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:.82rem}
 .funding-currency dt{min-width:0;overflow-wrap:anywhere;color:var(--muted)}.funding-currency dd{margin:0;text-align:end;font-weight:650;overflow-wrap:anywhere;min-width:0}
 .funding-currency .funding-primary{font-size:1rem}.funding-primary dd{color:var(--accent);font-weight:800}.funding-advance dd{font-weight:800}
+.contract-terms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:10px;margin:12px 0}
+.contract-notes{border-top:1px solid var(--line);padding-block:12px}.contract-notes h3{font-size:.9rem;margin:0 0 8px}.contract-note-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem}

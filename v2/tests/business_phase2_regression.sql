@@ -42,10 +42,16 @@ BEGIN
  denied:=false; BEGIN PERFORM pg_temp.cmd('enterprise.create','{"name":"different"}',k); EXCEPTION WHEN OTHERS THEN denied:=true; END;
  IF NOT denied THEN RAISE EXCEPTION 'Request conflict accepted'; END IF;
  INSERT INTO test_results VALUES('Idempotence and request conflict');
+ PERFORM pg_temp.cmd('store.create',jsonb_build_object('enterprise_id',ca,'name','Fixture inviting store','country','CA'));
  p:=(pg_temp.cmd('partnership.create',jsonb_build_object('enterprise_id',ca,'name','TEST CA-DZ','currency','CAD'))->>'id')::uuid;
  code:=(pg_temp.cmd('invite.create',jsonb_build_object('enterprise_id',ca,'partnership_id',p,'kind','partner','email','dz@example.invalid'))->>'code')::uuid;
  PERFORM pg_temp.login('other');
  outsider:=(pg_temp.cmd('enterprise.create','{"name":"TEST Other"}')->>'id')::uuid;
+ p2:=(pg_temp.cmd('partnership.create',jsonb_build_object('enterprise_id',outsider,'name','Storeless draft','currency','CAD'))->>'id')::uuid;
+ denied:=false;BEGIN PERFORM pg_temp.cmd('invite.create',jsonb_build_object('enterprise_id',outsider,'partnership_id',p2,'kind','partner','email','ca@example.invalid'));EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;
+ IF NOT denied THEN RAISE EXCEPTION 'Storeless owner invited a partner';END IF;
+ INSERT INTO test_results VALUES('Partner invitation requires a registered store');
+
  denied:=false; BEGIN PERFORM pg_temp.cmd('invite.accept',jsonb_build_object('enterprise_id',outsider,'code',code)); EXCEPTION WHEN OTHERS THEN denied:=true; END;
  IF NOT denied THEN RAISE EXCEPTION 'Wrong email accepted'; END IF;
  denied:=false; BEGIN PERFORM pg_temp.cmd('partnership',jsonb_build_object('partnership_id',p)); EXCEPTION WHEN OTHERS THEN denied:=true; END;
@@ -58,7 +64,8 @@ BEGIN
  s2:=(pg_temp.cmd('store.create',jsonb_build_object('enterprise_id',dz,'name','TEST Branch','country','DZ'))->>'id')::uuid;
  PERFORM pg_temp.login('ca');
  IF pg_temp.cmd('stores',jsonb_build_object('enterprise_id',dz)) <> '[]'::jsonb THEN RAISE EXCEPTION 'Partner can see branches'; END IF;
- d:=jsonb_build_object('partnership_id',p,'shares',jsonb_build_array(jsonb_build_object('enterprise_id',ca,'profit_bps',5000,'loss_bps',5000),jsonb_build_object('enterprise_id',dz,'profit_bps',5000,'loss_bps',5000)),'terms',jsonb_build_object('approval_count',2,'stock_policy','keep'));
+ d:=jsonb_build_object('partnership_id',p,'shares',jsonb_build_array(jsonb_build_object('enterprise_id',ca,'profit_bps',5000,'loss_bps',5000),jsonb_build_object('enterprise_id',dz,'profit_bps',5000,'loss_bps',5000)),'terms',jsonb_build_object('approval_count',2,'stock_policy','keep','commercial_notes','Fixture local purchase and transport terms'));
+ denied:=false;BEGIN PERFORM pg_temp.cmd('contract.propose',jsonb_set(d,'{terms,commercial_notes}','null'::jsonb));EXCEPTION WHEN raise_exception THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Invalid notes accepted';END IF;
  PERFORM pg_temp.cmd('contract.propose',d);
  j:=pg_temp.cmd('contract.approve',jsonb_build_object('partnership_id',p,'enterprise_id',ca,'version',1));
  IF (j->>'active')::boolean THEN RAISE EXCEPTION 'First owner activated contract'; END IF;
@@ -66,6 +73,16 @@ BEGIN
  j:=pg_temp.cmd('contract.approve',jsonb_build_object('partnership_id',p,'enterprise_id',dz,'version',1));
  IF NOT (j->>'active')::boolean THEN RAISE EXCEPTION 'Both owners did not activate'; END IF;
  INSERT INTO test_results VALUES('Contract percentages and two-party activation; branches hidden');
+ j:=pg_temp.cmd('partnership.center',jsonb_build_object('enterprise_id',dz,'partnership_id',p));
+ IF j->>'active_version'<>'1' OR j->'contracts'->0->'terms'->>'commercial_notes'<>'Fixture local purchase and transport terms' OR j->>'can_invite'<>'true' THEN RAISE EXCEPTION 'Current contract notes not visible';END IF;
+ PERFORM pg_temp.login('ca');
+ j2:=pg_temp.cmd('partnership.center',jsonb_build_object('enterprise_id',ca,'partnership_id',p));
+ IF j2->'contracts'->0->'terms'<>j->'contracts'->0->'terms' OR j2->'stock'<>j->'stock' THEN RAISE EXCEPTION 'Partner summaries differ';END IF;
+ PERFORM pg_temp.login('other');
+ denied:=false;BEGIN PERFORM pg_temp.cmd('partnership.center',jsonb_build_object('enterprise_id',outsider,'partnership_id',p));EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Other partnership center exposed';END IF;
+ PERFORM pg_temp.login('dz');
+ INSERT INTO test_results VALUES('Contract terms versioned, both sides agree and outsiders denied');
+
  wd:=(pg_temp.cmd('wallet.create',jsonb_build_object('enterprise_id',dz,'partnership_id',p,'name','DZD cash','currency','DZD'))->>'id')::uuid;
  PERFORM pg_temp.login('ca');
  wc:=(pg_temp.cmd('wallet.create',jsonb_build_object('enterprise_id',ca,'partnership_id',p,'name','CAD cash','currency','CAD'))->>'id')::uuid;

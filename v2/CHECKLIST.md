@@ -193,4 +193,13 @@ Serveur local : `python -m http.server 8765 --directory v2/app`. Exécuter `node
 - [x] Migration 028 appliquée en Supabase : 61 empreintes identiques avant/après, 40 téléphones inchangés. Session réelle existante du compte magasin : montants et soldes du journal vérifiés ; accès du compte 04 aux deux parties confirmé dans les adhésions, session réelle à renouveler.
 - [x] Recette navigateur GitHub Actions 52588551260 : 13 vues × 2 thèmes/langues × 5 tailles, agrandissement du texte et parcours simulés.
 - [ ] Vérification de la session Google du compte 04 et Safari iPhone réel (aucune session Supabase active pour ce compte lors du contrôle).
+### Centre partenaires (migration 029)
+- [x] Navigation séparée : vue d'ensemble, mes partenariats, mises de fonds, contrats, confirmations, invitations, historique et création.
+- [x] Création depuis un magasin propriétaire ; invitation partenaire refusée par PostgreSQL sans magasin enregistré. Invitations déjà émises conservées.
+- [x] Contrat actuel et proposition en attente différenciés ; parts, seuil, politique de stock et conditions textuelles préremplis ; total de 100 % vérifié ; confirmation indépendante de toutes les parties.
+- [x] Conditions commerciales documentaires versionnées (4000 caractères) ; aucune condition n'est inventée pour les contrats existants et le texte libre ne déclenche pas de règles automatiques.
+- [x] Synthèse par devise : stock, encaissements, créances, dettes fournisseurs et caisses ; accès borné au partenariat et rôle sélectionné.
+- [x] Historique replié, dernière version active toujours visible et 50 dernières versions consultables.
+- [x] Tests PostgreSQL isolés : 41 scénarios principaux + 46 autres, et restauration ; tests de rendu locaux.
+- [ ] Vérification GitHub Actions, sauvegarde rapprochée, publication et vérification Supabase.
 

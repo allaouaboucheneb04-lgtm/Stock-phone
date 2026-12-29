@@ -10,6 +10,7 @@ DECLARE ca uuid;dz uuid;p uuid;code uuid;stca uuid;stdz uuid;stdz2 uuid;lot uuid
 BEGIN
  PERFORM pg_temp.login('supplier');
  ca:=(pg_temp.cmd('enterprise.create','{"name":"Country supplier fixture"}')->>'id')::uuid;
+ PERFORM pg_temp.cmd('store.create',jsonb_build_object('enterprise_id',ca,'name','Fixture inviting store','country','CA'));
  p:=(pg_temp.cmd('partnership.create',jsonb_build_object('enterprise_id',ca,'name','Country fixture agreement','currency','CAD'))->>'id')::uuid;
  code:=(pg_temp.cmd('invite.create',jsonb_build_object('enterprise_id',ca,'partnership_id',p,'kind','partner','email','merchant@example.invalid'))->>'code')::uuid;
  PERFORM pg_temp.login('merchant');
