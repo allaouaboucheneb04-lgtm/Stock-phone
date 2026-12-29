@@ -1,0 +1,39 @@
+// Browser contract smoke test. Network is deliberately mocked; database tests
+// are separate SQL integration tests. Run with Playwright and a local static server.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+ const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+ const page=await context.newPage();const errors=[],calls=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ const E='11111111-1111-4111-8111-111111111111', P='22222222-2222-4222-8222-222222222222', ST='33333333-3333-4333-8333-333333333333', E2='44444444-4444-4444-8444-444444444444', L='55555555-5555-4555-8555-555555555555', I='66666666-6666-4666-8666-666666666666', W='77777777-7777-4777-8777-777777777777', C='88888888-8888-4888-8888-888888888888';
+ const lot={id:L,reference:'LOT-TEST',status:'received',items:1,sold:0};
+ const item={id:I,name:'iPhone Test',imei:'100000000000001',category:'Téléphone',status:'available',remaining:1,store_id:ST,purchase_cost_minor:'100000',purchase_currency:'CAD',transport_cost_minor:'800000',transport_currency:'DZD',current_dzd_cost_minor:'18550000'};
+ const wallet={id:W,name:'Caisse DZD',currency:'DZD',balance:'25000000'};
+ const values={home:{account_id:E,enterprises:[{id:E,name:'Magasin test',role:'owner'}],partnerships:[{id:P,name:'Canada – Algérie',currency:'CAD',status:'active'}]},stores:[{id:ST,name:'Alger centre',country:'DZ'}],partnership:{id:P,name:'Canada – Algérie',status:'active',currency:'CAD',active_version:1,parties:[{id:E,name:'Magasin test'},{id:E2,name:'Canada test'}],contracts:[{version:1,terms:{approval_count:2},shares:[{enterprise_id:E,profit_bps:5000,loss_bps:5000,approved:true},{enterprise_id:E2,profit_bps:5000,loss_bps:5000,approved:true}]}],fx:{rate:177.5}},lots:[lot],lot_detail:{lot,inventory:[item]},inventory:[item],sales:[],customers:[{id:C,name:'Client test'}],wallets:[wallet],sale_wallets:[wallet],approvals:[{id:I,operation:'capital',payload:{wallet_id:W,party_id:E,amount_minor:'100000'},status:'pending',votes:[],created_at:'2026-12-28T12:00:00Z'}],team:[],audit:[],invitations:[]};
+ await page.route('https://jeobjmenhpctigjpzbod.supabase.co/**',async route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path.includes('/auth/v1/token'))return route.fulfill({json:{access_token:'mock',refresh_token:'mock',expires_at:Math.floor(Date.now()/1000)+3600}});
+  if(path.includes('/auth/v1/logout'))return route.fulfill({json:{}});
+  const body=route.request().postDataJSON();calls.push(body);
+  return route.fulfill({json:values[body.op]??{id:I,status:'pending'}});
+ });
+ await page.goto(process.env.TEST_URL||'http://127.0.0.1:8765/');
+ await page.locator('[name=email]').fill('test@example.invalid');await page.locator('[name=password]').fill('testpassword123');await page.locator('#signin').click();
+ await page.getByRole('heading',{name:'Accueil'}).waitFor();
+ await page.locator('#scope select[name=p]').selectOption(P);
+ await page.waitForFunction(()=>document.querySelector('main').textContent.includes('177.50'));
+ const pages=['Entreprises','Partenariats','Lots','Stock','Ventes','Caisses','Confirmations','Historique','Réglages'];
+ for(const name of pages){await page.locator('nav').getByRole('button',{name,exact:true}).click();await page.getByRole('heading',{name,exact:true,level:1}).waitFor();assert.equal(await page.locator('#retry').count(),0,name+' returned an error');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),name+' overflows mobile viewport');}
+ await page.locator('nav').getByRole('button',{name:'Lots',exact:true}).click();await page.getByRole('button',{name:'Choisir',exact:true}).click();await page.getByRole('heading',{name:'LOT-TEST',exact:true}).waitFor();assert(await page.getByText('iPhone Test',{exact:true}).count()>0);
+ await page.locator('nav').getByRole('button',{name:'Caisses',exact:true}).click();await page.locator('form').filter({has:page.locator('[name=operation]')}).locator('[name=operation]').selectOption('capital');const f=page.locator('form').filter({has:page.locator('[name=operation]')});await f.locator('[name=wallet_id]').selectOption(W);await f.locator('[name=amount]').fill('100.25');await f.getByRole('button',{name:'Demander confirmation'}).click();await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Statut'));
+ assert(calls.some(x=>x.op==='approval.request'&&x.d.payload.amount_minor==='10025'&&x.k));
+ await page.locator('#language').click();await page.waitForFunction(()=>document.documentElement.dir==='rtl');
+ await page.locator('#language').click();await page.locator('nav').getByRole('button',{name:'Accueil',exact:true}).click();await page.getByRole('heading',{name:'Accueil',exact:true,level:1}).waitFor();
+ await page.screenshot({path:'/tmp/stock-phone-v2-mobile.png',fullPage:true});
+ assert.equal(errors.length,0,errors.join('\n'));
+ await page.locator('#logout').click();await page.locator('#login').waitFor({state:'visible'});
+ console.log('PASS: login, 9 navigation pages, lot detail, currency conversion, approval request, RTL, mobile width, logout; no JS runtime errors.');
+ await browser.close();
+})().catch(e=>{console.error(e);process.exit(1)});
