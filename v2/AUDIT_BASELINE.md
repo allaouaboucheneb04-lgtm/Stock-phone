@@ -33,3 +33,13 @@ Document de preuve et de réemploi; le backlog unique reste EXECUTION_PLAN.md.
 - Les scénarios SQL simulent des claims vérifiés, ils ne prouvent pas la configuration du fournisseur d'identité.
 - Journal local chiffré et Web Locks si disponible : ne garantit pas la synchronisation entre appareils. Les erreurs métier définitives doivent encore être gérées dans le centre de rapprochement des requêtes.
 - Pas de numéro de progression artificiel : le master comporte 255 décisions; les critères ne sont pas tous terminés. Les états partiels sont conservés dans EXECUTION_PLAN.md.
+
+
+## Nouvelle recette locale — migrations 018–019
+- Laboratoire reproductible : `cd v2/tests/lab && npm ci && npm test`; PostgreSQL 17.12 natif jetable, authentification synthétique, 001–015 et 017–019 installées dans une base vide. 016 (extension pg_cron) non installée localement ; fonction du job couverte par la régression.
+- 48 scénarios SQL distincts réussis (37 historiques, 3 accès, 4 ventes sans client, 4 destination). Contrôles différés forcés dans les tests. La sauvegarde froide et restauration du cluster ont préservé deux reçus fictifs et leurs 2000 unités mineures; les 48 tests ont réussi de nouveau.
+- C08 : un marqueur technique « Vente comptant — sans client » par entreprise conserve le FK historique sans inventer une personne. La caisse, le stock et l'historique utilisent le moteur existant; vente anonyme à crédit, échéancier, réservation au marqueur et correction créant un crédit sont interdits. Une réservation sans acompte reste nominative. Le marqueur peut apparaître dans la liste des clients : une identification réelle est obligatoire pour le crédit.
+- C09 : pays commercial conservé dans la ligne de stock ; vérifié à la réception, au déplacement et lors de l'insertion d'une vente. Si le magasin de destination n'est pas déterminable par une seule nation, le pays doit être indiqué à l'achat/import. Les anciens articles sont rapprochés par magasin connu ou pays unique de l'entreprise, sinon laissés indéterminés et vente bloquée. La vue stock affiche le pays autorisé, mais pas encore tous les filtres séparés ni le workflow de rectification historique. Aucun rapprochement de données réelles effectué.
+- Aucun nouveau service facturé, aucun changement du schéma Supabase existant. Le laboratoire ne prouve pas la restauration Supabase hébergée, ni Google/MFA réels. Les migrations 017–019 et la PWA doivent être intégrées ensemble en recette après sauvegarde vérifiée.
+
+- Chromium réel, API simulée : ui_smoke.cjs et local_tools.cjs PASS, dont refus crédit anonyme et envoi vente comptant sans client, destination DZ des lignes importées, 9 pages et RTL.

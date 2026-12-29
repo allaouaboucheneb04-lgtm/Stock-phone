@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "dependencies": {
+    "embedded-postgres": "17.12.0-beta.19"
+  },
+  "name": "stock-phone-v2-lab"
+}

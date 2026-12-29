@@ -588,6 +588,7 @@ BEGIN
  IF (j->'settled'->'snapshot'->'wallets'->0->>'balance')::bigint<>80000 THEN RAISE EXCEPTION 'Historical liquidation snapshot not preserved'; END IF;
  INSERT INTO test_results VALUES('Unanimous final liquidation actual cash distribution, waived rights snapshot, overdraw refused');
 END $$;
+SET CONSTRAINTS ALL IMMEDIATE;
 RESET ROLE;
 SELECT array_agg(name ORDER BY name) AS passed, count(*) AS total FROM test_results;
 ROLLBACK;
