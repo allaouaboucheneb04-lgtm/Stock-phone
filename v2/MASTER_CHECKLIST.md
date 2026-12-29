@@ -246,3 +246,33 @@ Statut : approuvé, à implémenter et tester sur V2 uniquement.
 - Réutiliser composants CSS section M et Auth section N ; tester mobile/tablette/desktop, FR/AR RTL, thèmes, accessibilité, erreurs, données vides, fraîcheur, hors ligne et conflits.
 - Mesurer latence, volume réseau, charge PostgreSQL, coût réel Supabase et régressions avec données représentatives ; ne pas promettre gratuité sans mesure. Modifier la source commune une seule fois, tester ses consommateurs et consigner les preuves.
 - Préserver V1/main et données de production ; aucune migration ni implémentation dans cette mise à jour documentaire.
+
+
+## P. Inventaire — 15 décisions validées
+
+Statut : approuvé, à implémenter et tester sur V2 uniquement.
+
+- [ ] INV01 — Centre unifié global/Canada/Algérie/transit, magasin et partenariat ; groupement modèle/variante ou unité IMEI, privé/commun, localisation physique distincte destination commerciale, valeurs selon droits.
+- [ ] INV02 — Statuts multidimensionnels : localisation, destination, propriété, disponibilité, état physique ; transitions serveur, réception partielle, réservation, vente, retour, blocage et investigation. Stock destiné à l'Algérie non vendable dans le stock commercial canadien.
+- [ ] INV03 — Recherche modèle, IMEI1/2, série, couleur, capacité, marque ; filtres combinables organisation, logistique, coûts/prix/marge, devise, état, statut, fournisseur/facture/lot/date/ancienneté ; favoris, tri, totaux filtrés globaux selon droits, index et pagination serveur, temporisation.
+- [ ] INV04 — Passeport numérique unique, deux IMEI possibles, série, caractéristiques, grade/batterie si connus, coûts/charges/marge selon droits, historique après vente, photos, documents et contrôles ; onglets chargés à la demande, documents sources uniques avec accès cloisonné, aucune facture mixte originale visible au partenaire.
+- [ ] INV05 — Opérations groupées : sélection manuelle, par scanner continu ou tous résultats filtrés, notamment vendre, modifier prix, affecter, expédier, imprimer, exporter, contrôler et corriger ; aperçu, incompatibilités, confirmation, droits et validations financières communes, contrôle concurrence.
+- [ ] INV06 — Scanner universel avant ou après choix action, IMEI/QR/code-barres, panier local, dédoublonnage par identité interne même avec deux IMEI, sons/vibrations distincts, ajout manuel/retrait, brouillon, prix commun/individuel/pourcentage, vérification serveur groupée et validation finale idempotente.
+- [ ] INV07 — Tarification unique détail/gros/minimum, modèle/variante/magasin/partenariat/IMEI, promotions temporaires, remises autorisées, exceptions individuelles, sélection scanner/manuelle/filtrée, historique auteur/date/ancien et nouveau prix ; pas de modification rétroactive des ventes.
+- [ ] INV08 — Inventaire physique complet ou partiel par modèle, partenariat, lot, emplacement ; session locale reprenable, référence datée et rapprochement des mouvements concurrents, conformes/non scannés/inattendus/doublons, rapport et investigation ; aucune perte automatique ni écriture financière par scan.
+- [ ] INV09 — Ancienneté depuis achat et disponibilité commerciale, rotation et durée de vente par modèle, capital immobilisé, seuils configurables, suggestions promotion/transfert/achat, sélection groupée ; aucun prix modifié automatiquement, calcul depuis dates sans écritures quotidiennes.
+- [ ] INV10 — Seuils minimum, couverture et prévision de rupture selon ventes, transit et achats attendus, délai fournisseur, budget et partenariat ; liste d'achat accessible au partenaire autorisé, aucune commande automatique, prévisions de base sans IA payante.
+- [ ] INV11 — Catalogue hybride références communes et produits privés ; suivi IMEI, série ou quantité/code-barres, catégories et champs personnalisables superadmin, activation par magasin, enrichissement API à la demande, confidentialité des données commerciales, extensibilité pièces/accessoires sans activer module réparation.
+- [ ] INV12 — Étiquettes commerciales/internes/logistiques, logo/champs/langue FR/AR, QR/code-barres réellement scannables, formats 40x25/50x30/60x40 mm, thermique 58/80 et A4, PDF, sélection scanner/manuelle/filtrée, réimpression sans duplication produit ; QR sans données financières et accès authentifié ; compatibilité iOS/Android/desktop/imprimantes à tester.
+- [ ] INV13 — Emplacements physiques facultatifs personnalisables, QR emplacement, mouvements internes groupés par scanner, contrôle physique par zone, permissions zones sécurisées et historique acteur/date ; déplacement interne sans changement propriété/coût/partenariat.
+- [ ] INV14 — Centre anomalies : doublons IMEI, erreurs caractéristiques/coûts/affectations, appareils introuvables/endommagés, doubles ventes ; blocage ciblé si nécessaire, justificatifs, comparaison avant/après, corrections et validations des parties concernées, audit immuable, pas de suppression masquant une opération financière.
+- [ ] INV15 — Moteur universel modulaire partagé par achats, ventes, expéditions, scanner, tarification, partenariats, contrôles, étiquettes et rapports ; identité unique, mouvements et transitions serveur, calcul financier canonique, droits/RLS, cache et synchronisation différentielle, composants CSS communs.
+
+### Optimisation et critères de validation
+
+- Une source de vérité pour identité, stock, mouvements, tarification et coûts ; réutiliser moteurs financiers, filtres, notifications, audit, validations, documents et Design System existants. Éviter pages et calculs dupliqués.
+- Sélections locales pendant scan, requêtes groupées et bornées, index adaptés, pagination, agrégats cohérents, invalidation ciblée ; ne pas télécharger les données interdites. Pour sélection de tous résultats filtrés, figer ou vérifier le périmètre au serveur avant confirmation.
+- Transactions atomiques pour opérations financières cohérentes, contrôle de concurrence et idempotence ; traiter explicitement les incompatibilités, ne jamais exclure silencieusement un appareil. Autorisations revérifiées à l'exécution et aux reprises.
+- Tester scan 100 appareils, double IMEI, doublons, erreurs et reprises hors ligne, ventes concurrentes, stock mixte, corrections et droits, étiquettes réelles, FR/AR et appareils mobiles.
+- Tests de charge représentatifs à 1 000, 10 000, 50 000 et 100 000 produits et employés simultanés ; mesurer latence, réseau, charge PostgreSQL et coût Supabase, sans promettre performances ou gratuité avant mesures.
+- Préserver V1/main et données de production ; cette mise à jour est documentaire, sans migration ni implémentation.
