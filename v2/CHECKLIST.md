@@ -179,4 +179,6 @@ Serveur local : `python -m http.server 8765 --directory v2/app`. Exécuter `node
 - [x] Tests de calcul exact (dont 100 lignes) et rendu des 13 vues ; 7 scénarios SQL de panier intégrés à la suite de régression et rejoués avec succès après restauration locale. Aucun test sur les données réelles.
 - [ ] Recette navigateur + iPhone réel. Nouveau test Playwright du panier et intégration continue préparés ; ne pas considérer l'interaction comme vérifiée tant que les tests ne sont pas effectivement passés.
 - [ ] Encore ouverts : recherche globale multi-espaces, filtres globaux multi-pages et agrégats, reçu groupé persistant/rapport de panier moyen, achats à crédit dans le panier, modification d'une ligne d'achat, brouillons persistants, assistant contrat, personnalisation avancée et traduction complète.
-- [ ] Aucun déploiement de la migration ni de la branche sur main avant recette.
+- [x] Sauvegarde logique privée des 61 tables stock_v2 + définitions des deux fonctions remplacées avant migration (40 téléphones ; empreinte SHA256 7a266b7d0bd955bab0a56d31f935b6dd53b216be4b75b81ad0e1e5dbf8bbadf5). Auth et stockage externes hors périmètre.
+- [x] Migration 027 appliquée à Supabase V2 après réussite de la recette. Comparaison des empreintes avant/après : 61 tables inchangées, 40 téléphones conservés. RPC activée, rôle anon refusé. Aucun changement Firebase ni import de données.
+- [ ] Vérification de l'app principale déployée et Safari réel.
