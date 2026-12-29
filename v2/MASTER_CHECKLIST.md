@@ -186,3 +186,33 @@ Référence unique pour l'implémentation visuelle de D01–D15; ne pas duplique
 - [ ] Pour chaque modification : identifier le token/composant propriétaire, modifier sa source unique, reconstruire le bundle, exécuter tests ciblés et régressions concernées, mettre à jour la checklist avec commit et preuves. Éviter les correctifs page par page, les !important non justifiés et les styles inline répétés.
 
 État initial : palette CSS partiellement intégrée précédemment; architecture et composants complets non vérifiés. Aucune case CSS cochée avant preuve.
+
+
+## N. Authentification et compte — 15 décisions validées
+
+Statut : approuvé, à implémenter et tester sur V2 uniquement.
+
+- [ ] L01 — Connexion Premium Business : design commun, FR/AR RTL, responsive, email/mot de passe, visibilité du mot de passe, récupération, Google, inscription et invitation.
+- [ ] L02 — Google et email/mot de passe dès le lancement ; MFA facultative, appareils de confiance ; biométrie/passkeys selon compatibilité réelle PWA et fournisseur. Aucune réauthentification Google forcée si session valide.
+- [ ] L03 — Inscription privée configurable par superadmin : invitation ou demande approuvée ; ouverture publique future. Employé/partenaire rejoint un espace existant par invitation sécurisée.
+- [ ] L04 — Identité personnelle unique, prénom/nom/email, inscription progressive selon rôle ; propriétaire configure entreprise et magasins, employé sans données entreprise superflues.
+- [ ] L05 — Vérification email par code ou lien selon capacités Auth ; Google vérifié reconnu côté serveur ; jetons temporaires à usage unique, renvoi limité, changement d'adresse sécurisé.
+- [ ] L06 — Assistant première connexion adapté aux droits : créer/configurer magasin ou partenariat, accepter invitation ; tutoriel facultatif et accessible ultérieurement.
+- [ ] L07 — Sessions et appareils : verrouillage personnalisable, appareil de confiance, révocation individuelle, exigences minimales employeur, blocage serveur immédiat des accès retirés ; biométrie si compatible.
+- [ ] L08 — Centre récupération : mot de passe, appareil perdu, MFA et codes de secours selon capacités, email inaccessible avec vérification rigoureuse ; assistance auditée sans accès aux mots de passe ni contournement des protections.
+- [ ] L09 — Centre invitations : code obligatoire, email vérifié correspondant, acceptation explicite, historique en attente/accepté/refusé/expiré ; compte existant via réglages, sans nouvelle identité.
+- [ ] L10 — Sélecteur espaces : dernier espace, favori ou choix à chaque connexion ; accès direct si un seul espace ; changement sans déconnexion, isolation des données et permissions.
+- [ ] L11 — Centre compte Premium : profil, accès, invitations, sécurité, préférences, notifications, confidentialité/export et aide ; indépendant des réglages commerciaux.
+- [ ] L12 — Politique mot de passe serveur unique : minimum 15 caractères sans MFA, refus des mots de passe courants/compromis, gestionnaires compatibles, indicateur de robustesse, limitation des tentatives, sans rotation périodique arbitraire.
+- [ ] L13 — Export autorisé, désactivation et demande de suppression ; traiter engagements commerciaux séparément, préserver droits financiers et historiques légalement requis, supprimer/anonymiser données personnelles selon obligations applicables.
+- [ ] L14 — Attente d'autorisation : suivi du statut, invitation valide sans approbation générale supplémentaire, démo fictive isolée, assistance et notification de changement ; actualisation à la demande sans polling.
+- [ ] L15 — Architecture unique Supabase Auth/PostgreSQL/RLS sous réserve de vérification technique ; service Auth, composants et règles communs, permissions serveur, cache local sécurisé, protection abus/doublons, tests centralisés, FR/AR et tous formats d'écran.
+
+### Maintenance et optimisation transversales
+
+- Réutiliser le Design System de la section M : formulaires, boutons, messages, états de chargement et erreurs, thèmes et RTL ; aucune duplication par page.
+- Une source de vérité pour identité, sessions, permissions et invitations ; aucune confiance dans le rôle fourni par le client. Vérifier les droits serveur même lors des retries/idempotence et changements d'espace.
+- Charger seulement le profil et les accès nécessaires, réutiliser les données en mémoire, invalider au changement de droits/session/espace ; pas de polling ni de listeners redondants. Ne jamais utiliser le cache comme autorisation serveur.
+- Utiliser les mécanismes natifs Auth lorsque disponibles ; vérifier faisabilité MFA, récupération, passkeys, révocation, email et coûts avant implémentation ; ne pas stocker les mots de passe dans les tables métier.
+- Tester inscription, connexion, récupération, invitation expirée/réutilisée, email différent, révocation, isolation multi-espace, sessions expirées, hors ligne, abus et non-divulgation des comptes ; tests réels iPhone/Android/desktop et FR/AR.
+- Développer et tester en environnement V2 séparé ; aucune migration de données ni modification V1/main dans cette étape. Mettre à jour cette checklist après tests et consigner le commit. Une modification centrale doit bénéficier à tous les écrans.
