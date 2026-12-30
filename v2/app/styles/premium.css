@@ -876,3 +876,13 @@ dialog.journey97-dialog{background:white;color:#142c23;width:min(94vw,580px);max
 .stock-compact-costs>div:nth-child(3) strong{font-weight:750}
 .stock-compact-costs>div:nth-child(4){background:#8dbda12b}
 @media(max-width:360px){.stock-compact-model{padding:8px}.stock-compact-costs>div{padding:4px}.stock-compact-costs strong{font-size:.72rem}}
+
+
+/* V2.105 grouped summary */
+.stock-group-summary{grid-column:1/-1;display:flex;gap:6px;border-top:1px solid var(--line);padding-top:7px}
+.stock-group-summary>div{flex:1;min-width:0;display:grid;align-content:start;gap:3px}
+.stock-group-summary small,.stock-group-total small{font-size:.68rem;color:var(--muted);line-height:1.2}
+.stock-group-summary strong,.stock-group-total strong{font-size:.78rem;line-height:1.25;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.stock-group-summary .stock-group-price strong{color:var(--accent);font-weight:750}
+.stock-group-total{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:6px}
+.stock-compact-model>.stock-compact-costs{margin:9px 0}
