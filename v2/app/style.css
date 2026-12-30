@@ -680,3 +680,11 @@ header .brand,header .header-tools{filter:none!important;opacity:1!important}
 [data-section-key="Recherche stock"]>form input{display:block;width:100%!important;box-sizing:border-box}
 [data-section-key="Stock"] .stock-extra-filters:not([open]){display:flex;align-items:center;min-height:42px}
 [data-section-key="Stock"] .stock-view-switch button{height:42px;min-height:42px;margin:0}
+
+/* V2.78 aligned stock filter controls */
+[data-section-key="Stock"] .stock-filters{align-items:start}
+[data-section-key="Stock"] .stock-extra-filters{margin:0!important;box-sizing:border-box}
+[data-section-key="Stock"] .stock-extra-filters:not([open]){height:44px;min-height:44px;padding:0 10px!important;display:flex;align-items:center}
+[data-section-key="Stock"] .stock-extra-filters summary{margin:0!important;padding:0!important;line-height:1.2}
+[data-section-key="Stock"] .stock-view-switch{margin:0!important;padding:0!important;align-self:start}
+[data-section-key="Stock"] .stock-view-switch button{height:44px;min-height:44px;box-sizing:border-box;margin:0!important}
