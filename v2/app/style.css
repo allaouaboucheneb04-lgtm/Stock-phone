@@ -688,3 +688,10 @@ header .brand,header .header-tools{filter:none!important;opacity:1!important}
 [data-section-key="Stock"] .stock-extra-filters summary{margin:0!important;padding:0!important;line-height:1.2}
 [data-section-key="Stock"] .stock-view-switch{margin:0!important;padding:0!important;align-self:start}
 [data-section-key="Stock"] .stock-view-switch button{height:44px;min-height:44px;box-sizing:border-box;margin:0!important}
+
+.home-stock-summary{margin-top:12px;padding:14px;border-radius:16px}
+.home-stock-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;border-top:1px solid #ffffff30;padding-top:10px;margin-top:5px}
+.home-stock-counts>div{display:grid;gap:3px;text-align:center;color:white}
+.home-stock-counts b{font-size:1.25rem;color:white}
+.home-stock-counts small{font-size:.75rem;color:#c0d6c8}
+.home-stock-summary button{margin-top:6px;background:#e3efe7;color:#142c23}
