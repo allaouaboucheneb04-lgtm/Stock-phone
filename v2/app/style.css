@@ -1084,3 +1084,21 @@ dialog.journey97-dialog{background:white;color:#142c23;width:min(94vw,580px);max
 label.inline-check.client-rule-check{display:flex!important;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;width:100%;min-width:0;box-sizing:border-box;padding:10px 0;white-space:normal}
 label.client-rule-check input[type=checkbox]{flex:0 0 22px!important;width:22px!important;height:22px!important;min-width:22px!important;max-width:22px!important;min-height:22px!important;margin:0!important;padding:0!important;align-self:center}
 label.client-rule-check span{flex:1;min-width:0;overflow-wrap:anywhere;white-space:normal;font-size:.9rem;line-height:1.4}
+
+/* V2.114 premium product passport */
+.passport-premium .passport-top{display:flex;justify-content:flex-start;position:static;padding:0;margin:0}
+.passport-premium #device-close{width:38px;min-width:38px;height:38px;min-height:38px;padding:0;font-size:1.7rem;line-height:1}
+.passport-premium .passport-hero{display:flex;align-items:center;gap:14px;padding:14px;background:#142c23;color:#fff;border-radius:16px}
+.passport-premium .passport-hero .stock-model-photo{width:84px;height:100px;flex:0 0 84px;object-fit:contain;background:#fff;border-radius:10px}
+.passport-premium .passport-hero h3{color:#fff;font-size:1.15rem;margin:0 0 5px}
+.passport-premium .passport-hero small{color:#c5dbcf}
+.passport-premium .passport-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.passport-premium .passport-kpis>div{background:#eaf1ed;border-radius:12px;padding:12px;min-width:0;color:#142c23}
+.passport-premium .passport-kpis>div+div{background:#f5efe5}
+.passport-premium .passport-kpis strong{font-size:1.1rem;overflow-wrap:anywhere}
+.passport-premium .device-imei-actions{display:flex;flex-wrap:wrap;gap:6px}
+.passport-premium .device-imei-actions button{flex:1;min-width:0;padding:8px 6px;font-size:.75rem}
+.passport-premium .device-passport-commerce .device-action{border-radius:12px;margin:6px 0}
+.passport-premium .device-passport-commerce .device-action>summary{padding:12px;min-height:44px;gap:9px}
+.passport-premium .device-more>.toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.passport-premium .device-more>.toolbar button{min-width:0;white-space:normal;font-size:.8rem}
