@@ -655,3 +655,19 @@ header .brand,header .header-tools{filter:none!important;opacity:1!important}
 .stock-model-cost>span{font-size:.7rem;font-weight:500;line-height:1.3;color:#52675b}
 .stock-model-cost>strong{font-size:.8rem;line-height:1.3;text-align:end;font-variant-numeric:tabular-nums}
 .stock-model[open]{border-color:#8dbda1}
+
+/* V2.76 compact stock controls */
+[data-section-key="Recherche stock"]{padding:10px 12px!important;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:end}
+[data-section-key="Recherche stock"]>h2{grid-column:1/-1;margin:0;font-size:.95rem}
+[data-section-key="Recherche stock"]>form{display:flex!important;align-items:end;gap:6px;margin:0!important;min-width:0}
+[data-section-key="Recherche stock"]>form>label{flex:1;min-width:0;font-size:0;gap:0}
+[data-section-key="Recherche stock"] input{width:100%;min-width:0;font-size:16px;min-height:42px}
+[data-section-key="Recherche stock"] button{font-size:.72rem;padding:8px;min-height:42px;white-space:normal}
+[data-section-key="Stock"] .stock-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+[data-section-key="Stock"] .stock-location{grid-column:1/-1;gap:5px}
+[data-section-key="Stock"] .stock-extra-filters[open]{grid-column:1/-1}
+[data-section-key="Stock"] .stock-extra-filters{padding:9px;font-size:.82rem}
+[data-section-key="Stock"] .stock-view-switch button{width:100%;min-height:38px;padding:7px;font-size:.82rem}
+[data-section-key="Stock"] .stock-result{font-size:.75rem;margin:6px 0}
+[data-section-key="Stock"] .stock-bulk{padding:7px;gap:5px;font-size:.75rem}
+[data-section-key="Stock"] .stock-bulk button{min-height:36px;font-size:.7rem;padding:6px}
