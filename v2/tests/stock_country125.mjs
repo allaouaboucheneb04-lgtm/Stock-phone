@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {parseInvoiceRows} from '../app/invoice.mjs';
+const src=fs.readFileSync(new URL('../app/app.js',import.meta.url),'utf8');
+const body=src.slice(src.indexOf('function purchaseCurrency125('),src.indexOf('Object.assign(AR,{',src.indexOf('function bindPurchaseCart')))+src.slice(src.indexOf('function journey97('));
+globalThis.AR={};globalThis.option=(v,label)=>({v,label});globalThis.document={createElement:()=>make()};globalThis.deviceIdentity=x=>x.imei;const make=()=>({parentElement:{before(){}},nextElementSibling:{},before(){},append(){},insertAdjacentHTML(){},closest:()=>({}),querySelector:k=>q(k),value:'',checked:false,disabled:false,innerHTML:'',textContent:'',dataset:{},style:{},classList:{toggle(){}},focus(){},setAttribute(){},matches(){return false}});
+const nodes=new Map(), q=k=>{if(!nodes.has(k))nodes.set(k,make());return nodes.get(k);};
+let handlers={},scan='';const root={prepend(){},append(){},querySelector:q,addEventListener:(e,fn)=>handlers[e]??=fn,isConnected:true,inert:false};
+const S={purchaseCarts:new Map(),p:'partner',e:'source',s:'',countryList125:['CA'],lot:'lot',home:{account_id:'test'},purchaseCartInputs:{}};
+const stores=[];let scope='a',writes=0,lookups=0,submitted;
+const build=new Function('S','stores','cartScope','parseInvoiceRows','$','t','esc','fmt','amount','tile','navigator','owner','scanCode','identifyPurchase','notify','clean','context','mutations','confirm','crypto','tabState','render','section','curOpts','uiIcon','partnerParties','rpc',body+'\nreturn {purchaseCartState,purchaseCartMarkup,bindPurchaseCart,purchaseEnabled125,purchaseDefault125};');
+const api=build(S,stores,()=>scope,parseInvoiceRows,()=>root,x=>x,String,(n,c)=>String(n)+' '+c,x=>{if(!/^\d+(?:[.,]\d{1,2})?$/.test(x))throw Error('invalid');return BigInt(Math.round(Number(x.replace(',','.'))*100)).toString()},(_,x)=>x,{onLine:true},()=>true,async()=>scan,async(imei,get)=>{lookups++;get('name').value='iPhone test'},()=>{},x=>x,()=>({}),async(_,data)=>{writes++;submitted=data;return true},()=>true,{randomUUID:()=> 'test'},new Map(),async()=>{},(_,x)=>x,['CAD','DZD'].map(v=>({v})),()=>'<svg/>',()=>[{v:'destination',label:'Destination test'}],async()=>({revision:1}));
+const markup=api.purchaseCartMarkup([{id:'lot',status:'draft',reference:'Test lot'}],[]);assert.match(markup,/data-buy-field="budget"/);assert.match(markup,/data-buy-field="destination"/);assert.doesNotMatch(markup,/data-buy-field="lot"/);assert.match(markup,/data-device-photo/);assert.match(markup,/data-buy-action="scan2"/);assert.match(markup,/data-buy-line="quote"/);
+api.bindPurchaseCart();
+const st=api.purchaseCartState();Object.assign(st,{budget:'30000',budgetCurrency:'CAD',supplier:'F',reference:'',destination:'destination',country:'DZ',step:3});
+const f=(k,v)=>q('[data-buy-line='+k+']').value=v;
+const click=async(action,index=0)=>{const b=q('[data-buy-action='+action+']');b.dataset.buyAction=action;b.closest=()=>({dataset:{index:String(index)}});await handlers.click({target:{closest:()=>b}})};
+const refresh=()=>handlers.input({target:{dataset:{buyField:'budget'},value:st.budget}});
+for(let i=0;i<30;i++){st.rows.push('iPhone;Téléphone;'+(100000000000000+i)+';;1;500;CAD;0;CAD;');st.excluded.push(i%3===0);st.specs.push({box:'open',battery:'90'});}
+st.budget='9000';refresh();
+assert.equal(q('[data-buy-balance]').textContent,'-100000 CAD');
+q('[data-buy-verified]').checked=true;handlers.input({target:{dataset:{},matches:()=>true}});await click('commit');assert.equal(writes,1,q('[data-buy-message]').textContent);
+assert.equal(submitted.purchase_country,'CA');assert.equal(api.purchaseEnabled125('DZ'),false);assert.equal(submitted.groups[0].items.length,20);assert.equal(submitted.groups[0].items[0].attributes.battery,'90');
+assert.equal(submitted.groups[0].items[0].imei,'100000000000001');
+const split=new Function(src.slice(src.indexOf('function amount('),src.indexOf('const option='))+src.slice(src.indexOf('function fees97'),src.indexOf('async function shipping97'))+';return fees97')();
+assert.deepEqual(split([{id:'a'},{id:'b'},{id:'c'}],'10'),{a:'334',b:'333',c:'333'}); console.log('OK');

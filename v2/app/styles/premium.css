@@ -996,3 +996,6 @@ label.client-rule-check span{flex:1;min-width:0;overflow-wrap:anywhere;white-spa
 .ship97 [data-items] button[data-op^="undo:"]{font-size:13px;padding:8px}
 .ship97 [data-body]{grid-template-columns:minmax(0,1fr)}
 .ship97 [data-breakdown]:empty{display:none}
+
+/* Stock sans magasin */
+.country125{display:grid;gap:8px;min-width:0;border:1px solid #d6e3da;background:#f5f6f8;border-radius:12px;padding:12px;grid-column:1/-1}.country125 small{color:#53675d}.country125 button:disabled{opacity:.75}.country125 select{width:100%}
