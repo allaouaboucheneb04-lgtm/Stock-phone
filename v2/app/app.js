@@ -137,13 +137,148 @@ function distinguish(list,x){return list.filter(y=>y.name.trim().toLocaleLowerCa
 const scopeOptions=list=>list.map(x=>option(x.id,distinguish(list,x)));
 function rememberScope(){if(S.preferences.space_preference!=='last'||!S.home?.account_id)return;try{localStorage.setItem('spv2-scope:'+S.home.account_id,JSON.stringify({e:S.e,p:S.p,s:S.s}));}catch{}}
 function restoreScope(){if(S.preferences.space_preference!=='last')return;try{const v=JSON.parse(localStorage.getItem('spv2-scope:'+S.home.account_id)||'null');if(v&&S.home.enterprises.some(x=>x.id===v.e)&&(!v.p||S.home.partnerships.some(x=>x.id===v.p&&actingIds(x).includes(v.e)))){S.e=v.e;S.p=v.p||'';S.s=v.s||'';}}catch{}}
-function scope(){
+function scopedSelector(){
  let el=$('scope');const current=S.home.enterprises.find(x=>x.id===S.e),deal=S.home.partnerships.find(x=>x.id===S.p);
  $('scope-caption').innerHTML='<span class="scope-enterprise">'+esc(current?enterpriseLabel(current):t('Choisir'))+'</span><span class="scope-context">'+esc(deal?partnerLabel(deal):t('Stock personnel'))+'</span>';
  const panel=$('scope-panel');if(!panel.dataset.ready){panel.open=!matchMedia('(max-width:760px)').matches||!S.e;panel.dataset.ready='1';}
  el.innerHTML=selectMarkup('e','Entreprise',S.home.enterprises.map(e=>option(e.id,enterpriseLabel(e))),S.e,false)+selectMarkup('p','Partenariat',[option('personal',t('Stock personnel')),...S.home.partnerships.filter(p=>actingIds(p).includes(S.e)).map(p=>option(p.id,partnerLabel(p)+(p.status==='draft'?' · '+t('Brouillon'):'')))],S.p||'personal',false)+selectMarkup('s','Magasin',options(stores),S.s,false);
  el.querySelector('[name=e]').onchange=async ev=>{S.e=ev.target.value;S.s='';S.p='';S.lot='';S.stockSearch='';S.device='';S.stockFilter='';S.stockDestination='';S.stockCategory='';S.transferTarget='';S.invoiceText=S.invoiceLines='';S.catalogChoice=null;await render();};el.querySelector('[name=p]').onchange=async ev=>{S.p=ev.target.value==='personal'?'':ev.target.value;S.lot='';S.stockSearch='';S.device='';S.stockFilter='';S.stockDestination='';S.stockCategory='';S.transferTarget='';S.invoiceText=S.invoiceLines='';S.catalogChoice=null;await render();};el.querySelector('[name=s]').onchange=async ev=>{S.s=ev.target.value;S.device='';S.catalogChoice=null;await render();};
 }
+
+const WORKSPACE_PAGES=new Set(['Accueil','Stock','Ventes','Achats','Lots','Caisses','Rapports','Historique']);
+const workspaceMode=()=>S.workspaceMode||'global';
+const workspaceActive=()=>workspaceMode()!=='scoped'&&WORKSPACE_PAGES.has(S.page);
+const workspaceOwner=()=>S.home?.enterprises?.some(x=>x.role==='owner');
+const workspaceFilters=()=>S.workspaceFilters||(S.workspaceFilters={store:'',partner:'',enterprise:'',search:'',status:'available',after:null});
+const workspaceCart=()=>S.workspaceCart||(S.workspaceCart={lines:[],options:null});
+const wsLabels={global:'Vue globale',store:'Par magasin',partner:'Par partenaire',personal:'Stock personnel',scoped:'Gestion détaillée'};
+Object.assign(AR,{'Vue globale':'عرض شامل','Par magasin':'حسب المتجر','Par partenaire':'حسب الشريك','Gestion détaillée':'إدارة مفصلة','Tous les magasins':'كل المتاجر','Tous les partenaires':'كل الشركاء','Toutes les entreprises':'كل المؤسسات','Consultation uniquement':'للاطلاع فقط','Ajouter au panier':'إضافة إلى السلة','Opérations récentes':'العمليات الأخيرة','Trésorerie disponible':'السيولة المتاحة','Caisse de chaque espace':'صندوق كل مساحة','Valeur du stock autorisé':'قيمة المخزون المصرح به','Taux réel manquant':'سعر الصرف الفعلي مفقود','Téléphones disponibles':'هواتف متاحة','Bénéfices clôturés':'الأرباح المقفلة','Dettes fournisseurs':'ديون الموردين','Panier global':'سلة شاملة','Caisse par entreprise':'صندوق المؤسسة','Stock partagé':'مخزون مشترك','Prix de vente':'سعر البيع','Nouveau lot':'دفعة جديدة','Montant encaissé':'المبلغ المحصل','Ouvrir la fiche':'فتح البطاقة'});
+function scope(){
+ if(!workspaceActive()){
+  scopedSelector();
+  const el=$('scope'),wrap=document.createElement('div');wrap.innerHTML=selectMarkup('workspace_mode','Espace de travail',Object.entries(wsLabels).map(([v,l])=>option(v,t(l))),workspaceMode(),false);
+  el.prepend(wrap.firstElementChild);
+  el.querySelector('[name=workspace_mode]').onchange=ev=>setWorkspaceMode(ev.target.value||'global');
+  for(const key of ['e','p','s']){const fld=el.querySelector('[name='+key+']');const cb=fld.onchange;fld.onchange=ev=>{S.workspaceMode='scoped';return cb(ev);};}
+  return;
+ }
+ const el=$('scope');$('scope-caption').innerHTML='<span class="scope-enterprise">'+esc(t(wsLabels[workspaceMode()]))+'</span><span class="scope-context">'+esc(t('Espace de travail'))+'</span>';
+ el.innerHTML=selectMarkup('workspace_mode','Espace de travail',Object.entries(wsLabels).map(([v,l])=>option(v,t(l))),workspaceMode(),false);
+ el.querySelector('[name=workspace_mode]').onchange=ev=>setWorkspaceMode(ev.target.value||'global');
+}
+function setWorkspaceMode(mode){S.workspaceMode=mode;S.workspaceFilters={store:'',partner:'',enterprise:'',search:'',status:'available',after:null};S.workspaceReturn=null;S.device='';S.data.clear();if(mode!=='scoped'&&!WORKSPACE_PAGES.has(S.page))S.page='Accueil';render();}
+function wsOpenScope(row,page='Stock'){
+ const e=row.enterprise_id,own=S.home.enterprises.find(x=>x.id===e);
+ if(!own)return notify(t('Consultation uniquement'),true);
+ S.workspaceReturn=page==='Stock'?{mode:workspaceMode(),filters:{...workspaceFilters()}}:null;
+ S.workspaceMode='scoped';S.e=e;S.p=row.partnership_id||'';S.s=row.store_id||'';S.lot='';S.device='';S.stockSearch='';
+ if(page==='Stock'){stockLookup(row.id,row.id);render();}
+ else{if(page==='Lots'){S.lot=row.id;tabState.set('Lots','Suivi');}goPage(page);}
+}
+function wsDetailed(page=S.page){const previousMode=workspaceMode();S.workspaceMode='scoped';S.workspaceReturn=null;const f=workspaceFilters(),r=S.workspaceData;
+ const st=r?.stores?.find(x=>x.id===f.store);if(st&&S.home.enterprises.some(x=>x.id===st.enterprise_id)){S.e=st.enterprise_id;S.s=st.id;}
+ if(f.enterprise&&S.home.enterprises.some(x=>x.id===f.enterprise)){S.e=f.enterprise;S.s=st?.enterprise_id===S.e?st.id:'';}
+ if(f.partner){const p=S.home.partnerships.find(x=>x.id===f.partner);if(p){if(!actingIds(p).includes(S.e)){S.e=actingIds(p)[0]||S.e;S.s='';}S.p=p.id;}}
+ else if(previousMode==='personal')S.p='';
+ S.device='';S.stockSearch='';goPage(page);}
+const wsAll=(name,label,opts,value)=>'<label>'+esc(t(label))+'<select name="'+esc(name)+'"><option value="">'+esc(t('Tous'))+'</option>'+opts.map(o=>'<option value="'+esc(o.v)+'" '+(o.v===value?'selected':'')+'>'+esc(o.label)+'</option>').join('')+'</select></label>';
+const wsScopeName=x=>x.partner_name|| (x.partnership_id?t('Stock partagé'):t('Stock personnel'));
+const wsCash=arr=>arr.length?arr.map(x=>fmt(x.amount_minor,x.currency)).join(' · '):'—';
+const wsBtn=(label,data,value='',secondary=true)=>'<button type="button" '+(secondary?'class="secondary" ':'')+'data-ws-'+data+'="'+esc(value)+'">'+esc(t(label))+'</button>';
+const wsCell=v=>esc(v??'—');
+const wsDate=v=>esc(date(v));
+const wsHeader=(label,body)=>section(label,body);
+function workspaceCartMarkup(){
+ const st=workspaceCart();if(!st.lines.length)return '';
+ const cart=st.lines;return '<section class="section ws-cart" id="workspace-cart"><div class="toolbar"><h2>'+esc(t('Panier global'))+' · '+cart.length+'</h2>'+wsBtn('Vider','cart-clear')+'</div><p class="muted">'+esc(cart[0].store_name)+' · '+esc(t('Une seule vente, une caisse par espace.'))+'</p>'+
+ cart.map((x,i)=>'<div class="ws-cart-line"><div><strong>'+esc(x.name)+'</strong><small>'+esc(wsScopeName(x))+' · '+esc(x.imei||'')+'</small></div><label>'+esc(t('Prix de vente'))+'<input inputmode="decimal" data-ws-price="'+i+'" value="'+esc(x.price)+'" '+(x.canEdit?'':'readonly')+'></label>'+wsBtn('Retirer','cart-remove',x.id)+'</div>').join('')+
+ '<div class="ws-cart-total"><span>'+esc(t('Total'))+'</span><strong id="ws-total">—</strong></div>'+wsBtn('Finaliser la vente','checkout','',false)+'<div id="ws-checkout-form"></div></section>';
+}
+async function viewWorkspace(){
+ const f=workspaceFilters(),mode=workspaceMode(),r=await read('workspace.read',{mode,enterprise_id:f.enterprise||null,store_id:f.store||null,partnership_id:f.partner||null,search:['Stock','Ventes'].includes(S.page)?f.search:'',status:['Stock','Ventes'].includes(S.page)?f.status:'available',after:['Stock','Ventes'].includes(S.page)?f.after:null});S.workspaceData=r;
+ const val=r.valuation||{},sales=r.sales_totals||[],cash=r.cash_totals||[],home=S.page==='Accueil',stock=S.page==='Stock',sale=S.page==='Ventes',finance=r.financial,shopScope=mode==='store'||!!f.store;
+ const filter='<section class="section ws-filter"><div class="toolbar"><h2>'+esc(t(wsLabels[mode]))+'</h2>'+wsBtn('Gestion détaillée','detailed')+'</div><div class="ws-filter-grid">'+wsAll('ws_enterprise','Entreprise',Array.from(new Map(r.stores.map(x=>[x.enterprise_id,x.enterprise_name])).entries()).map(([v,l])=>option(v,l)),f.enterprise)+wsAll('ws_store','Magasin',r.stores.filter(x=>!f.enterprise||x.enterprise_id===f.enterprise).map(x=>option(x.id,x.name+' · '+x.country)),f.store)+(finance&&mode!=='personal'?wsAll('ws_partner','Partenariat',r.partners.map(x=>option(x.id,x.name)),f.partner):'')+'</div>'+
+ ((stock||sale)?'<form id="ws-search"><div class="ws-filter-grid">'+field('search','Rechercher','search',f.search,false,'placeholder="Modèle / IMEI"')+selectMarkup('status','Statut',[option('available',t('Disponible')),option('all',t('Tous')),option('reserved',t('Réservé')),option('transit',t('En transit')),option('sold',t('Vendu')),option('incident',t('Incident')),option('returned',t('Retourné'))],f.status,false)+'</div><div class="ws-filter-actions"><button type="submit">'+esc(t('Rechercher'))+'</button>'+wsBtn('Scanner','scan')+wsBtn('Réinitialiser','reset')+'</div></form>':'')+
+ (shopScope&&finance?'<p class="muted">'+esc(t('Les caisses, achats facturés et dettes fournisseurs sont rattachés à l’entreprise, pas au magasin.'))+'</p>':'')+'</section>';
+ const kpis='<div class="ws-kpis">'+tile(!['Stock','Ventes'].includes(S.page)||f.status==='available'?'Téléphones disponibles':'Téléphones affichés',r.quantity,'Stock',String(r.count)+' '+t('Produits'))+
+ (finance&&['Accueil','Stock','Rapports'].includes(S.page)?tile('Valeur du stock autorisé',val.dzd==null?'—':fmt(val.dzd,'DZD'),'Stock',val.missing_dzd?String(val.missing_dzd)+' '+t('Taux réel manquant'):'DZD')+tile('Valeur CAD',val.cad==null?'—':fmt(val.cad,'CAD'),'Stock',val.missing_cad?String(val.missing_cad)+' '+t('Taux réel manquant'):'CAD'):'')+
+ (finance&&['Accueil','Caisses','Rapports'].includes(S.page)?tile('Trésorerie disponible',wsCash(cash),'Caisses'):'')+
+ (finance&&['Accueil','Ventes','Rapports'].includes(S.page)?tile('Montant encaissé',wsCash(sales.map(x=>({...x,amount_minor:x.paid_minor}))),'Ventes')+tile('Créances restantes',wsCash(sales.map(x=>({...x,amount_minor:x.due_minor}))),'Caisses'):'')+
+ (finance&&['Accueil','Lots','Rapports'].includes(S.page)?tile('Bénéfices clôturés',fmt(r.profit_dzd,'DZD'),'Rapports')+tile('Lots',r.lot_count,'Lots'):'')+
+ (finance&&['Accueil','Achats','Rapports'].includes(S.page)?tile('Factures d’achat',r.purchase_count,'Achats'):'')+'</div>';
+ let content=filter+kpis;
+ if(finance&&val.native?.length&&['Stock','Rapports','Accueil'].includes(S.page))content+='<p class="ws-native">'+esc(t('Coûts en devises d’origine'))+' : '+esc(wsCash(val.native))+' · '+esc(t('Conversion au taux moyen pondéré réel de chaque partenariat.'))+'</p>';
+ if(home)content+='<div class="ws-actions">'+['Stock','Ventes',...(finance?['Achats','Lots','Caisses','Rapports']:[])].map(p=>wsBtn(p,'page',p)).join('')+'</div>';
+ if(stock||sale){
+  const st=workspaceCart();if(st.lines.length)content+=workspaceCartMarkup();
+  const cards=r.rows.map(x=>'<article class="ws-phone"><div class="ws-phone-top"><span class="tile-icon">'+uiIcon('Stock')+'</span><div><strong>'+esc(x.name)+'</strong><small>'+esc([x.color,x.storage,x.grade].filter(Boolean).join(' · '))+'</small></div><span class="ws-badge">'+esc(t(statusMap[x.status]||x.status))+'</span></div><div class="ws-phone-meta"><div><small>'+esc(t('Magasin'))+'</small><strong>'+esc([x.store_name,x.store_country].filter(Boolean).join(' · ')||t('Sans magasin'))+'</strong></div><div><small>'+esc(t('Partenariat'))+'</small><strong>'+esc(wsScopeName(x))+'</strong></div>'+(x.price_minor!=null?'<div><small>'+esc(t('Prix de vente'))+'</small><strong>'+fmt(x.price_minor,x.price_currency)+'</strong></div>':'')+(x.financial&&x.cost_dzd!=null?'<div><small>'+esc(t('Coût'))+'</small><strong>'+fmt(x.cost_dzd,'DZD')+'</strong></div>':'')+'</div>'+
+  (x.imei?'<small class="ws-imei" dir="ltr">'+esc(x.imei)+'</small>':'')+'<div class="ws-phone-actions">'+(x.can_open?wsBtn('Ouvrir la fiche','open',x.id):'')+(x.can_sell&&x.status==='available'&&x.tracking==='serial'?(st.lines.some(y=>y.id===x.id)?'<span class="ws-readonly">'+esc(t('Dans le panier'))+'</span>':wsBtn('Ajouter au panier','add',x.id,false)):'')+(!x.can_open&&!x.can_sell?'<span class="ws-readonly">'+esc(t('Consultation uniquement'))+'</span>':'')+'</div></article>').join('');
+  content+=wsHeader('Stock','<div class="ws-phone-list">'+(cards||'<p class="muted">'+esc(t('Aucune donnée'))+'</p>')+'</div><div class="ws-actions">'+(f.after?wsBtn('Première page','first'):'')+(r.has_more?wsBtn('Suivant','next'):'')+'</div>');
+ }
+ if(finance&&(home||S.page==='Caisses'||S.page==='Rapports')){
+  content+=wsHeader('Caisse de chaque espace',r.wallets.length?'<div class="ws-wallet-list">'+r.wallets.map(w=>'<article class="ws-wallet"><div><strong>'+esc(w.name)+'</strong><small>'+esc(w.enterprise_name)+' · '+esc(wsScopeName(w))+'</small></div><strong>'+fmt(w.balance,w.currency)+'</strong></article>').join('')+'</div>':'<p class="muted">'+esc(t('Aucune donnée'))+'</p>');
+ }
+ if(finance&&['Accueil','Ventes','Rapports'].includes(S.page))content+=wsHeader('Ventes récentes',table(['Produit','Magasin','Partenariat','Date','Prix de vente','Encaissé','Dette'],r.sales.map(x=>[wsCell(x.product),wsCell(x.store_name),wsCell(wsScopeName(x)),wsDate(x.created_at),fmt(x.amount,x.currency),fmt(x.paid,x.currency),fmt((BigInt(x.amount)-BigInt(x.paid)-BigInt(x.written))>0n?BigInt(x.amount)-BigInt(x.paid)-BigInt(x.written):0n,x.currency)])));
+ if(finance&&['Achats','Accueil','Rapports'].includes(S.page))content+=wsHeader('Factures d’achat récentes',table(['Fournisseur','Référence','Entreprise','Partenariat','Quantité','Date'],r.purchases.map(x=>[wsCell(x.supplier),wsCell(x.invoice_reference),wsCell(x.enterprise_name),wsCell(wsScopeName(x)),wsCell(x.item_count),wsDate(x.created_at)])));
+ if(finance&&['Lots','Accueil','Rapports'].includes(S.page))content+=wsHeader('Lots récents',table(['Lot','Partenariat','Statut','Bénéfice','Action'],r.lots.map(x=>[wsCell(x.reference),wsCell(x.partner_name),wsCell(t(statusMap[x.status]||x.status)),fmt(x.profit_dzd_minor,'DZD'),wsBtn('Ouvrir','lot',x.id)])));
+ if(finance&&['Caisses','Rapports','Historique'].includes(S.page))content+=wsHeader('Opérations récentes',table(['Caisse','Entreprise','Partenariat','Type','Montant','Date'],r.ledger.map(x=>[wsCell(x.name),wsCell(x.enterprise_name),wsCell(x.partner_name||t('Stock personnel')),wsCell(t(x.kind)),fmt(x.amount,x.currency),wsDate(x.created_at)])));
+ if(finance&&['Caisses','Rapports','Achats'].includes(S.page))content+=wsHeader('Dettes fournisseurs',r.debts.length?'<strong>'+esc(wsCash(r.debts))+'</strong>':'<p>—</p>');
+ if(!finance&&sale)content+=wsHeader('Ventes',wsBtn('Gestion détaillée','detailed'));
+ if(finance&&['Achats','Lots','Caisses'].includes(S.page))content+='<div class="ws-actions">'+wsBtn(S.page==='Achats'?'Nouvel achat':S.page==='Lots'?'Nouveau lot':'Gérer les caisses','detailed','',false)+'</div>';
+ if(S.workspaceReceipt&&sale)content+='<div class="section"><h2>'+esc(t('Dernière vente'))+'</h2><strong>'+fmt(S.workspaceReceipt.total_minor,S.workspaceReceipt.currency)+'</strong>'+wsBtn('Imprimer le reçu','receipt')+'</div>';
+ return '<div id="workspace-global">'+content+'</div>';
+}
+function workspaceDecimal(value){const s=String(value??'').replace(',','.').trim();if(!/^\d{1,9}(\.\d{1,2})?$/.test(s))throw Error('Prix invalide');const [a,b='']=s.split('.');return BigInt(a)*100n+BigInt(b.padEnd(2,'0'));}
+function workspaceTotal(){const st=workspaceCart();return st.lines.reduce((a,x)=>a+workspaceDecimal(x.price),0n);}
+function wsRefreshTotal(){const el=$('ws-total');if(!el)return;try{el.textContent=fmt(workspaceTotal(),workspaceCart().lines[0]?.price_currency||'');}catch{el.textContent='—';}}
+function bindWorkspace(){
+ const root=$('workspace-global');if(!root)return;
+ const r=S.workspaceData,f=workspaceFilters(),st=workspaceCart();
+ for(const [name,key] of [['ws_enterprise','enterprise'],['ws_store','store'],['ws_partner','partner']]){const field=root.querySelector('[name='+name+']');if(field)field.onchange=()=>{f[key]=field.value;if(key==='enterprise')f.store='';f.after=null;render();};}
+ const search=$('ws-search');if(search){search.onsubmit=e=>{e.preventDefault();f.search=search.elements.search.value.trim();f.status=search.elements.status.value||'available';f.after=null;render();};search.elements.status.onchange=()=>{f.status=search.elements.status.value||'available';f.after=null;render();};}
+ root.querySelectorAll('[data-ws-price]').forEach(el=>el.oninput=()=>{st.lines[Number(el.dataset.wsPrice)].price=el.value;st.options=null;$('ws-checkout-form').replaceChildren();wsRefreshTotal();});
+ const on=(key,fn)=>root.querySelectorAll('[data-ws-'+key+']').forEach(b=>b.onclick=async()=>{try{await fn(b.getAttribute('data-ws-'+key),b);}catch(e){notify(e.message,true);}});
+ on('detailed',()=>wsDetailed());on('page',p=>goPage(p));on('first',()=>{f.after=null;render();});on('next',()=>{f.after=r.rows.at(-1)?.id||null;render();});on('reset',()=>{f.search='';f.status='available';f.after=null;render();});
+ on('open',id=>{const x=r.rows.find(x=>x.id===id);if(x?.can_open)wsOpenScope(x);});
+ on('lot',id=>{const x=r.lots.find(x=>x.id===id),p=S.home.partnerships.find(y=>y.id===x?.partnership_id);if(!x||!p)return;const e=actingIds(p).find(e=>S.home.enterprises.some(y=>y.id===e&&y.role==='owner'));if(e)wsOpenScope({...x,enterprise_id:e,store_id:null},'Lots');});
+ on('add',id=>{const x=r.rows.find(x=>x.id===id);if(!x?.can_sell||st.lines.some(y=>y.id===id))return;if(st.lines.length&&st.lines[0].store_id!==x.store_id)throw Error('Le panier doit rester dans le même magasin. Termine la vente en cours.');if(st.lines.length>=100)throw Error('100 téléphones maximum.');const canEdit=S.home.enterprises.some(e=>e.id===x.enterprise_id&&e.role==='owner');if(!canEdit&&!x.price_minor)throw Error('Le propriétaire doit d’abord définir le prix de vente.');st.lines.push({...x,price:x.price_minor==null?'':(Number(x.price_minor)/100).toFixed(2),price_currency:x.store_country==='DZ'?'DZD':'CAD',canEdit});st.options=null;render();});
+ on('cart-remove',id=>{st.lines=st.lines.filter(x=>x.id!==id);st.options=null;render();});on('cart-clear',()=>{st.lines=[];st.options=null;render();});
+ on('scan',async()=>{const code=await scanCode();if(code&&root.isConnected){f.search=code;f.status='all';f.after=null;render();}});
+ on('checkout',async(_,b)=>{b.disabled=true;try{await wsCheckoutForm();}finally{b.disabled=false;}});
+ on('receipt',()=>printReceipt(S.workspaceReceipt));wsRefreshTotal();
+}
+async function wsCheckoutForm(){
+ const st=workspaceCart(),root=$('ws-checkout-form');if(!root||!st.lines.length)return;const total=workspaceTotal();if(total<=0n||st.lines.some(x=>workspaceDecimal(x.price)<=0n))throw Error('Renseigne tous les prix de vente.');
+ const key=JSON.stringify(st.lines.map(x=>x.id)),opts=await read('workspace.checkout.options',{lines:st.lines.map(x=>({inventory_id:x.id}))});if(!root.isConnected||key!==JSON.stringify(st.lines.map(x=>x.id)))return;
+ const cur=opts.currency,ctx={enterprise_id:opts.enterprise_id,store_id:opts.store_id,partnership_id:null};
+ root.innerHTML='<form id="ws-finalize"><h3>'+esc(t('Finaliser la vente'))+'</h3>'+clientSelector([],st.lines.length>1,ctx)+
+ opts.groups.map((g,i)=>g.wallets.length===1?'<input type="hidden" name="wallet_'+i+'" value="'+esc(g.wallets[0].id)+'"><p class="muted">'+esc(t('Caisse')+' · '+g.name+' : '+g.wallets[0].name)+'</p>':selectMarkup('wallet_'+i,'Caisse · '+g.name,g.wallets.map(w=>option(w.id,w.name)),'',true)).join('')+
+ '<label class="inline-check"><input type="checkbox" name="full" checked>'+esc(t('Paiement complet'))+'</label><div id="ws-credit" hidden>'+field('paid','Montant encaissé','text','',false,'inputmode="decimal"')+field('due_date','Échéance','date','',false)+'</div><p class="muted">'+esc(t('Le paiement est réparti entre les articles et leurs espaces respectifs.'))+'</p><button type="submit">'+esc(t('Confirmer la vente'))+' · '+fmt(total,cur)+'</button><p role="alert" class="form-error" hidden></p></form>';
+ const form=$('ws-finalize'),err=form.querySelector('[role=alert]'),full=form.elements.full;form.querySelector('.client-open').onclick=e=>openClients(e.currentTarget);
+ full.onchange=()=>{$('ws-credit').hidden=full.checked;form.elements.customer_id.required=st.lines.length>1||!full.checked;form.elements.paid.required=!full.checked;form.elements.due_date.required=!full.checked;};
+ let submission=null,request=null;form.onsubmit=async ev=>{ev.preventDefault();if(!form.reportValidity())return;const b=form.querySelector('button[type=submit]');b.disabled=true;err.hidden=true;try{
+ if(!navigator.onLine)throw Error('Connexion requise');if(key!==JSON.stringify(st.lines.map(x=>x.id)))throw Error('Panier modifié.');
+ const amount=full.checked?total:workspaceDecimal(form.elements.paid.value);if(amount<0n||amount>total||(!full.checked&&amount===total))throw Error('Montant encaissé invalide.');const money=st.lines.map(x=>workspaceDecimal(x.price));let remaining=amount;
+ const shares=money.map(a=>{const v=amount*a/total;remaining-=v;return v;});for(let i=shares.length-1;i>=0&&remaining>0n;i--){const add=money[i]-shares[i]<remaining?money[i]-shares[i]:remaining;shares[i]+=add;remaining-=add;}
+ const lines=st.lines.map((x,i)=>{const g=opts.groups.findIndex(g=>(g.partnership_id||null)===(x.partnership_id||null));if(g<0)throw Error('Espace modifié');const wallet=form.elements['wallet_'+g].value;if(!wallet)throw Error('Sélectionne la caisse');return {inventory_id:x.id,amount_minor:String(money[i]),paid_minor:String(shares[i]),wallet_id:wallet};});
+ const data={lines,customer_id:form.elements.customer_id.value||null,due_date:full.checked?null:form.elements.due_date.value};const payload=JSON.stringify(data);if(payload!==submission){request=crypto.randomUUID();submission=payload;}
+ const result=await write('workspace.checkout',data,request);S.workspaceReceipt=result;st.lines=[];st.options=null;S.data.clear();notify(t('Vente enregistrée.'));S.page='Ventes';await refreshHome();await render();
+ }catch(e){err.textContent=e.message;err.hidden=false;notify(e.message,true);}finally{b.disabled=false;}};
+}
+async function workspaceSmartScan(){
+ const account=S.home?.account_id,code=await scanCode();if(!code||account!==S.home?.account_id)return;
+ const r=await read('workspace.read',{mode:'global',search:code,status:'all'});if(account!==S.home?.account_id)return;
+ const matches=r.rows;
+ if(matches.length===1&&matches[0].can_open){wsOpenScope(matches[0]);return;}
+ S.workspaceMode='global';S.workspaceFilters={store:'',partner:'',enterprise:'',search:code,status:'all',after:null};S.page='Stock';await render();
+ if(!r.rows.length){
+ const dialog=document.createElement('dialog');dialog.className='scanner-dialog';dialog.innerHTML='<div class="toolbar"><h2>'+esc(t('Aucun téléphone trouvé dans cet espace.'))+'</h2><button type="button" class="secondary" data-close>×</button></div><p dir="ltr">'+esc(code)+'</p>';
+ const chosen=S.home.enterprises.find(x=>x.id===S.e&&x.role==='owner')||S.home.enterprises.find(x=>x.role==='owner');
+ if(chosen&&scanCandidates(code).some(x=>x.kind!=='id')){const b=document.createElement('button');b.type='button';b.textContent=t('Préparer un achat');b.onclick=()=>{dialog.close();S.workspaceMode='scoped';if(S.e!==chosen.id){S.e=chosen.id;S.p=S.s='';}S.catalogChoice={tracking:'serial',scanIdentity:scanCandidates(code)[0]};tabState.set('Achats','Achat unitaire');goPage('Achats');};dialog.append(b);}
+ document.body.append(dialog);dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.showModal();
+ }
+}
+
 // Presentation-only navigation; each action opens the existing authorized view.
 const NAV_GROUPS=[['', ['Accueil']],['Commerce',['Stock','Achats','Ventes','Lots']],['Finance',['Partenariats','Caisses','Rapports','Confirmations']],['Administration',['Outils','Entreprises','Historique','Réglages']]];
 const ICONS={Achats:'<path d="M3 8h18l-2 12H5zM8 8V6a4 4 0 1 1 8 0v2M12 11v6M9 14h6"/>',Accueil:'<path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-7h6v7"/>',Stock:'<path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>',Ventes:'<path d="M4 6h16l-2 10H7L4 6ZM4 6 3 3H1"/><circle cx="9" cy="20" r="1"/><circle cx="17" cy="20" r="1"/>',Lots:'<path d="M2 6h13v12H2zM15 10h4l3 4v4h-7"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/>',Partenariats:'<circle cx="8" cy="8" r="3"/><circle cx="17" cy="8" r="3"/><path d="M2 20v-2a6 6 0 0 1 12 0v2M15 14a5 5 0 0 1 7 4v2"/>',Caisses:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M16 10h5v5h-5a2.5 2.5 0 0 1 0-5z"/>',Confirmations:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="m8 12 3 3 5-6"/>',Entreprises:'<path d="M3 21V5h12v16M15 10h6v11M7 9h4M7 13h4M7 17h4"/>',Historique:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 3"/>',Réglages:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',Commerce:'<path d="M3 10 5 4h14l2 6M4 10v11h16V10M3 10h18M9 21v-7h6v7"/>',Finance:'<path d="M3 20h18M5 16v-5M10 16V7M15 16V4M20 16V9"/>',Plus:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',Scanner:'<path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6M3 12h18"/>'};
@@ -151,7 +286,7 @@ Object.assign(ICONS,{Actualiser:'<path d="M20 7v5h-5M4 17v-5h5M5.3 8a7.5 7.5 0 0
 const uiIcon=k=>'<svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(ICONS[k]||'')+'</svg>';
 let menuGroup='';
 const navPages=()=>NAV_GROUPS.flatMap(x=>x[1]);
-const pageAllowed=p=>!['Achats','Caisses','Rapports','Confirmations','Historique'].includes(p)||owner()||(p==='Confirmations'&&!!S.home?.pending_confirmations?.length);
+const pageAllowed=p=>!['Achats','Caisses','Rapports','Confirmations','Historique'].includes(p)||owner()||(workspaceMode()!=='scoped'&&WORKSPACE_PAGES.has(p)&&workspaceOwner())||(p==='Confirmations'&&!!S.home?.pending_confirmations?.length);
 function favoriteKey(){return 'spv2-favorites:'+S.home?.account_id+':'+S.e+':'+S.p;}
 function favorites(){try{const v=JSON.parse(localStorage.getItem(favoriteKey())||'[]');return Array.isArray(v)?v.filter(p=>navPages().includes(p)&&pageAllowed(p)):[];}catch{return [];}}
 function toggleFavorite(){const v=favorites(),next=v.includes(S.page)?v.filter(x=>x!==S.page):[...v,S.page];try{localStorage.setItem(favoriteKey(),JSON.stringify(next));navigation();updateFavoriteButton();}catch{notify('Préférences locales non enregistrées.',true);}}
@@ -166,7 +301,7 @@ function openExchangeCalculator(){
 }
 function closeMenu(){menuGroup='';$('nav-surface').classList.remove('open');$('menu-overlay').classList.add('hidden');$('nav-search').value='';$('mobile-bar').querySelectorAll('button[aria-expanded]').forEach(b=>b.setAttribute('aria-expanded','false'));document.body.classList.remove('menu-open');applyNavFilter();}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.session&&navigator.onLine&&['Accueil','Confirmations'].includes(S.page))render();});
-function goPage(p){closeMenu();if(p==='Stock'&&S.page!=='Stock'){S.stockFilter='';S.stockSearch='';S.stockDestination='';S.stockCategory='';S.stockStore='';S.stockGroupKey=null;S.stockGrouped=true;S.device='';S.pages.delete(pageKey('inventory'));tabState.set('Stock','Stocks');}S.page=p;render();window.scrollTo(0,0);}
+function goPage(p){closeMenu();if(p==='Accueil'&&S.workspaceReturn){S.workspaceMode=S.workspaceReturn.mode;S.workspaceFilters=S.workspaceReturn.filters;S.workspaceReturn=null;}else if(p!=='Stock')S.workspaceReturn=null;if(p==='Stock'&&S.page!=='Stock'){S.stockFilter='';S.stockSearch='';S.stockDestination='';S.stockCategory='';S.stockStore='';S.stockGroupKey=null;S.stockGrouped=true;S.device='';S.pages.delete(pageKey('inventory'));tabState.set('Stock','Stocks');}S.page=p;render();window.scrollTo(0,0);}
 function applyNavFilter(){const q=$('nav-search').value.trim().toLocaleLowerCase();$('nav').querySelectorAll('.nav-section').forEach(section=>{let group=section.dataset.group;section.querySelectorAll('button').forEach(b=>b.hidden=!!q&&!b.textContent.toLocaleLowerCase().includes(q));section.hidden=!!(menuGroup&&matchMedia('(max-width:760px)').matches&&menuGroup!=='Plus'&&group!==menuGroup)||![...section.querySelectorAll('button')].some(b=>!b.hidden);});}
 function openMenu(group){menuGroup=group;$('nav-surface').classList.add('open');document.body.classList.add('menu-open');$('menu-overlay').classList.remove('hidden');$('mobile-menu-title').textContent=t(group||'Menu');$('nav-search').value='';applyNavFilter();$('mobile-bar').querySelectorAll('button[aria-expanded]').forEach(b=>b.setAttribute('aria-expanded',String(b.dataset.group===group)));$('menu-close').focus();}
 function navigation(){
@@ -267,7 +402,7 @@ async function viewEnterprises(){
   try{html+=sentInvitationSection(await read('invitations.sent',{enterprise_id:S.e}));}catch{html+=section('Invitations envoyées','<p class="muted">Codes temporairement indisponibles. Actualise pour réessayer.</p>');}
   const team=await read('team',{enterprise_id:S.e});
   html+=pageTable('Équipe',['Courriel','Statut','Permission'],team.map(x=>[esc(x.email),esc(x.revoked_at?'Révoqué':x.role),x.role==='employee'&&!x.revoked_at?btn('Révoquer',()=>mutations('employee.revoke',{enterprise_id:S.e,account_id:x.account_id},crypto.randomUUID()),'danger'):'—']));
-  if(stores.length)html+=section('Modifier les permissions',form('Enregistrer',selectMarkup('account_id','Équipe',team.filter(x=>x.role==='employee'&&!x.revoked_at).map(x=>option(x.account_id,x.email)))+selectMarkup('store_id','Magasin',options(stores))+'<label class="full">Stock / Ventes / Réception / Clients<input name="perms" placeholder="stock,sale,receive,customers"></label>',(d,k)=>mutations('employee.permissions',{enterprise_id:S.e,account_id:d.account_id,store_id:d.store_id,permissions:d.perms.split(',').map(x=>x.trim()).filter(Boolean)},k)));
+  if(stores.length)html+=section('Modifier les permissions',form('Enregistrer',selectMarkup('account_id','Équipe',team.filter(x=>x.role==='employee'&&!x.revoked_at).map(x=>option(x.account_id,x.email)))+selectMarkup('store_id','Magasin',options(stores))+'<label class="full">Stock / Ventes / Réception / Clients / Consultation<input name="perms" placeholder="stock,sale,receive,customers,lookup"></label>',(d,k)=>mutations('employee.permissions',{enterprise_id:S.e,account_id:d.account_id,store_id:d.store_id,permissions:d.perms.split(',').map(x=>x.trim()).filter(Boolean)},k)));
  }
  return html;
 }
@@ -842,6 +977,7 @@ async function scanCode({imeiOnly=false}={}){
  });}finally{stream?.getTracks().forEach(t=>t.stop());dialog.remove();}
 }
 async function smartScan(){
+ if(workspaceActive())return workspaceSmartScan();
  const origin=cartScope(),code=await scanCode();if(!code||origin!==cartScope()||!S.session)return;
  const dialog=document.createElement('dialog');dialog.className='scanner-dialog';
  dialog.innerHTML='<div class="scanner-head"><h2>'+esc(t('Scanner intelligent'))+'</h2><button type="button" class="secondary scanner-close" aria-label="'+esc(t('Fermer'))+'">×</button></div><p dir="ltr"><strong>'+esc(code)+'</strong></p><p data-scan-status role="status">'+esc(t('Recherche dans cet espace…'))+'</p><div data-scan-results style="display:grid;gap:8px"></div>';
@@ -1284,16 +1420,18 @@ async function renderOnce(){
  if(!S.session)return;const generation=++S.renderId;forms=[];buttons=[];fseq=0;moduleSummary='';
  try{
   if(navigator.onLine&&['Accueil','Confirmations'].includes(S.page))await refreshHome();
+  if(!workspaceActive()){
   stores=S.e?await read('stores',{enterprise_id:S.e}):[];if(!stores.some(s=>s.id===S.s))S.s=stores[0]?.id||'';
   partner=S.p&&owner()?await read(S.page==='Partenariats'?'partnership.center':'partnership',S.page==='Partenariats'?{partnership_id:S.p,enterprise_id:S.e}:{partnership_id:S.p}):null;
   if(partner&&!partner.parties.some(p=>p.id===S.e)){S.p='';partner=null;S.lot='';S.device='';S.stockSearch='';}
 
+  }else{stores=[];partner=null;}
   if(generation!==S.renderId)return;
   scope();rememberScope();if(!pageAllowed(S.page))S.page='Accueil';navigation();renderDrafts();
-  const content=await views[S.page]();if(generation!==S.renderId)return;
+  const content=workspaceActive()?await viewWorkspace():await views[S.page]();if(generation!==S.renderId)return;
   $('main').innerHTML='<div class="toolbar page-header"><div class="page-heading"><span class="page-icon">'+uiIcon(S.page)+'</span><h1>'+esc(t(S.page))+'</h1></div><div class="page-actions"><button id="favorite-current" type="button" class="secondary" aria-label="Favoris">☆</button><button type="button" class="secondary exchange-trigger" aria-label="Calculatrice de change" title="Calculatrice de change"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M8 6h8M8 10h2m4 0h2M8 14h2m4 0h2M8 18h2m4 0h2"/></svg></button><button type="button" class="secondary market-trigger" aria-label="Marché parallèle" title="Marché parallèle">↗<span class="market-dot" hidden></span></button>'+btn('Actualiser',()=>{S.data.clear();})+'</div></div>'+(['Accueil','Confirmations'].includes(S.page)?globalApprovals():S.home?.pending_confirmations?.length?'<div class="attention-card"><span class="attention-icon">'+uiIcon('Confirmations')+'</span><div><strong>'+esc(t('Confirmations à effectuer'))+'</strong></div>'+pageAction('Ouvrir','Confirmations')+'</div>':'')+moduleSummary+content;
   const refresh=$('main').querySelector('.page-actions button:last-child');if(refresh){refresh.innerHTML=uiIcon('Actualiser')+'<span>'+esc(t('Actualiser'))+'</span>';refresh.setAttribute('aria-label',t('Actualiser'));}
-  if(!(S.page==='Lots'&&owner()))setupSectionTabs();
+  if(workspaceActive())bindWorkspace();else if(!(S.page==='Lots'&&owner()))setupSectionTabs();
   if(S.page==='Lots'&&S.lotScrollTop){S.lotScrollTop=false;requestAnimationFrame(()=>window.scrollTo(0,0));}
   if(S.page==='Ventes')bindSaleCart();
   if(S.page==='Achats')bindPurchaseCart();
@@ -1312,7 +1450,7 @@ async function renderOnce(){
   bindCommerce();
   if($('device-close')){
  const win=$('device-window');
- const closeDevice=()=>{S.device='';if(win?.open)win.close();render();};
+ const closeDevice=()=>{S.device='';if(win?.open)win.close();if(S.workspaceReturn){S.workspaceMode=S.workspaceReturn.mode;S.workspaceFilters=S.workspaceReturn.filters;S.workspaceReturn=null;}render();};
  $('device-close').onclick=closeDevice;
  if(win){win.addEventListener('cancel',e=>{e.preventDefault();closeDevice();});if(!win.open)win.showModal();}
  }
@@ -1327,7 +1465,7 @@ async function renderOnce(){
   for(const b of buttons){const el=$(b.id);if(!el)continue;el.onclick=async()=>{el.disabled=true;try{const r=await b.handler();if(r&&typeof r==='object')notify(r.status?'Statut : '+(statusMap[r.status]||r.status):'Enregistré.');if(navigator.onLine){S.data.clear();await refreshHome();}await render();}catch(e){notify(e.message,true);}finally{el.disabled=false;}};}
  }catch(err){if(generation===S.renderId)$('main').innerHTML='<h1>'+esc(t(S.page))+'</h1><div class="section"><p>'+esc(err.message)+'</p><button id="retry">'+esc(t('Actualiser'))+'</button></div>';if($('retry'))$('retry').onclick=render;}
 }
-function lang(rerender=true){S.preferences=normalizePreferences({...S.preferences,language:S.lang});applyPreferences(S.preferences);$('language').textContent=S.lang==='ar'?'Français':'العربية';$('environment').textContent='V2.87';$('login-tagline').textContent=S.lang==='ar'?'المخزون والمبيعات والشراكات في مساحة إدارة واحدة.':'Stock, ventes et partenariats. Un seul espace de gestion.';$('scope-title').textContent=t('Espace de travail');$('nav-search-label').textContent=t('Rechercher un menu');$('nav-search').placeholder=t('Rechercher');$('login-title').textContent=t('Connexion');$('signin').textContent=t('Se connecter');$('signup').textContent=S.lang==='ar'?'إنشاء حساب':'Créer un compte';$('logout').textContent=t('Déconnexion');$('global-scan').innerHTML=uiIcon('Scanner')+'<span>'+esc(t('Scanner'))+'</span>';$('global-scan').setAttribute('aria-label',t('Scanner'));$('email-label').firstChild.textContent=t('Courriel');$('password-label').textContent=t('Mot de passe');$('password-toggle').textContent=$('auth-password').type==='password'?(S.lang==='ar'?'إظهار':'Afficher'):(S.lang==='ar'?'إخفاء':'Masquer');$('login-notice').textContent=S.lang==='ar'?'سجّل الدخول إلى Stock Phone. البيانات المرحلة تتطلب تأكيد العقد.':"Connecte-toi pour retrouver tes magasins et partenariats.";$('google-label').textContent=S.lang==='ar'?'المتابعة باستخدام Google':'Continuer avec Google';$('login-or').textContent=S.lang==='ar'?'أو بالبريد الإلكتروني':'ou par courriel';$('vault-title').textContent=S.lang==='ar'?'الحماية المحلية':'Protection locale';$('vault-description').textContent=S.lang==='ar'?'توجد عمليات مشفرة من الإصدار السابق على هذا الجهاز. أدخل عبارتها السرية لاستعادتها. لا تُرسل إلى الخادم.':'Des opérations de l’ancienne version restent chiffrées sur cet appareil. Saisis leur phrase secrète une dernière fois pour les récupérer. Elle n’est jamais envoyée au serveur.';$('vault-label').textContent=S.lang==='ar'?'عبارة سرية محلية':'Phrase secrète locale';$('vault-submit').textContent=S.lang==='ar'?'فتح العمليات':'Récupérer les anciennes opérations';connection();if(rerender&&S.session)render();}
+function lang(rerender=true){S.preferences=normalizePreferences({...S.preferences,language:S.lang});applyPreferences(S.preferences);$('language').textContent=S.lang==='ar'?'Français':'العربية';$('environment').textContent='V2.88';$('login-tagline').textContent=S.lang==='ar'?'المخزون والمبيعات والشراكات في مساحة إدارة واحدة.':'Stock, ventes et partenariats. Un seul espace de gestion.';$('scope-title').textContent=t('Espace de travail');$('nav-search-label').textContent=t('Rechercher un menu');$('nav-search').placeholder=t('Rechercher');$('login-title').textContent=t('Connexion');$('signin').textContent=t('Se connecter');$('signup').textContent=S.lang==='ar'?'إنشاء حساب':'Créer un compte';$('logout').textContent=t('Déconnexion');$('global-scan').innerHTML=uiIcon('Scanner')+'<span>'+esc(t('Scanner'))+'</span>';$('global-scan').setAttribute('aria-label',t('Scanner'));$('email-label').firstChild.textContent=t('Courriel');$('password-label').textContent=t('Mot de passe');$('password-toggle').textContent=$('auth-password').type==='password'?(S.lang==='ar'?'إظهار':'Afficher'):(S.lang==='ar'?'إخفاء':'Masquer');$('login-notice').textContent=S.lang==='ar'?'سجّل الدخول إلى Stock Phone. البيانات المرحلة تتطلب تأكيد العقد.':"Connecte-toi pour retrouver tes magasins et partenariats.";$('google-label').textContent=S.lang==='ar'?'المتابعة باستخدام Google':'Continuer avec Google';$('login-or').textContent=S.lang==='ar'?'أو بالبريد الإلكتروني':'ou par courriel';$('vault-title').textContent=S.lang==='ar'?'الحماية المحلية':'Protection locale';$('vault-description').textContent=S.lang==='ar'?'توجد عمليات مشفرة من الإصدار السابق على هذا الجهاز. أدخل عبارتها السرية لاستعادتها. لا تُرسل إلى الخادم.':'Des opérations de l’ancienne version restent chiffrées sur cet appareil. Saisis leur phrase secrète une dernière fois pour les récupérer. Elle n’est jamais envoyée au serveur.';$('vault-label').textContent=S.lang==='ar'?'عبارة سرية محلية':'Phrase secrète locale';$('vault-submit').textContent=S.lang==='ar'?'فتح العمليات':'Récupérer les anciennes opérations';connection();if(rerender&&S.session)render();}
 $('language').onclick=()=>{S.lang=S.lang==='fr'?'ar':'fr';lang();};
 $('password-toggle').onclick=()=>{const input=$('auth-password');input.type=input.type==='password'?'text':'password';$('password-toggle').setAttribute('aria-pressed',String(input.type==='text'));lang(false);};
 globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change',()=>applyPreferences(S.preferences));
@@ -1340,7 +1478,7 @@ $('google-signin').onclick=async()=>{
  location.assign(await beginGoogle(URL_BASE,location,sessionStorage));}catch(e){notify(S.lang==='ar'?'تعذر بدء تسجيل الدخول عبر Google.':'Impossible de démarrer la connexion Google. Réessaie dans Safari.',true);}finally{b.disabled=false;}
 };
 $('vault-form').onsubmit=async e=>{e.preventDefault();const p=$('vault-password').value;const b=$('vault-submit');b.disabled=true;try{const existing=localStorage.getItem('stock-phone-v2-drafts:'+S.home.account_id+':salt');if(!existing&&p.length<15)throw Error('15 caractères minimum.');await unlockVault(p);notify('Anciennes opérations récupérées. Protection automatique activée.');}catch(err){notify('Phrase incorrecte ou récupération indisponible ; les anciennes opérations sont conservées.',true);}finally{b.disabled=false;}};
-$('logout').onclick=async()=>{if(S.drafts.length&&!confirm(S.vault?'Les brouillons non synchronisés resteront chiffrés sur cet appareil. Continuer ?':'Les brouillons non synchronisés seront perdus. Continuer ?'))return;let session=S.session;S.session=null;saveSession(null);imeiAuto=null;imeiLookups.clear();S.vault=null;S.home=null;S.profile=null;S.preferences=normalizePreferences({language:S.lang});applyPreferences(S.preferences);S.invoiceText=S.invoiceLines='';S.catalogChoice=null;S.transferTarget='';S.e=S.p=S.s=S.lot='';S.page='Accueil';tabState.clear();S.device='';S.stockFilter='';S.stockDestination='';S.stockCategory='';S.stockGrouped=false;S.stockSearch='';S.data.clear();S.pages.clear();S.saleCarts.clear();S.purchaseCarts.clear();S.cartInputs=null;S.drafts=[];S.renderId++;$('main').replaceChildren();$('scope').replaceChildren();$('shell').classList.add('hidden');$('logout').classList.add('hidden');$('global-scan').classList.add('hidden');$('login-layout').classList.remove('hidden');$('login').classList.remove('hidden');closeMenu();$('auth-form').reset();$('vault-form').reset();$('vault-panel').classList.add('hidden');if(navigator.onLine&&session)try{await fetchJson('/auth/v1/logout',{},session.access_token);}catch(e){notify('Session locale fermée ; révocation distante non confirmée.',true);}};
+$('logout').onclick=async()=>{if(S.drafts.length&&!confirm(S.vault?'Les brouillons non synchronisés resteront chiffrés sur cet appareil. Continuer ?':'Les brouillons non synchronisés seront perdus. Continuer ?'))return;let session=S.session;S.session=null;saveSession(null);imeiAuto=null;imeiLookups.clear();S.vault=null;S.home=null;S.profile=null;S.preferences=normalizePreferences({language:S.lang});applyPreferences(S.preferences);S.invoiceText=S.invoiceLines='';S.catalogChoice=null;S.transferTarget='';S.e=S.p=S.s=S.lot='';S.page='Accueil';tabState.clear();S.device='';S.stockFilter='';S.stockDestination='';S.stockCategory='';S.stockGrouped=false;S.stockSearch='';S.data.clear();S.pages.clear();S.saleCarts.clear();S.purchaseCarts.clear();S.workspaceMode='global';S.workspaceFilters=null;S.workspaceData=null;S.workspaceCart=null;S.workspaceReturn=null;S.workspaceReceipt=null;S.cartInputs=null;S.drafts=[];S.renderId++;$('main').replaceChildren();$('scope').replaceChildren();$('shell').classList.add('hidden');$('logout').classList.add('hidden');$('global-scan').classList.add('hidden');$('login-layout').classList.remove('hidden');$('login').classList.remove('hidden');closeMenu();$('auth-form').reset();$('vault-form').reset();$('vault-panel').classList.add('hidden');if(navigator.onLine&&session)try{await fetchJson('/auth/v1/logout',{},session.access_token);}catch(e){notify('Session locale fermée ; révocation distante non confirmée.',true);}};
 lang();
 (async()=>{try{const pending=consumeGoogle(location,history,sessionStorage);if(!pending){let saved;try{saved=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');}catch{}if(!saved?.refresh_token)return;$('signin').disabled=$('google-signin').disabled=$('signup').disabled=true;try{const restored=await fetchJson('/auth/v1/token?grant_type=refresh_token',{refresh_token:saved.refresh_token});await startSession(restored);}catch(e){if([400,401,403].includes(e.status))saveSession(null);notify('Session non restaurée. Vérifie ta connexion ou reconnecte-toi.',true);}return;}$('signin').disabled=$('google-signin').disabled=$('signup').disabled=true;const result=await fetchJson('/auth/v1/token?grant_type=pkce',pending);if(!result.access_token)throw Error('Session absente');await startSession(result);}catch(e){notify('Connexion Google non terminée. Relance-la depuis la même fenêtre Safari.',true);}finally{$('signin').disabled=$('google-signin').disabled=$('signup').disabled=false;}})();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
