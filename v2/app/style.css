@@ -827,3 +827,23 @@ dialog.device-window:not([open]){display:none!important}
 #ws-credit{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media(max-width:760px){.ws-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ws-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ws-filter .toolbar button{font-size:.8rem}.ws-cart-line{grid-template-columns:minmax(0,1fr) minmax(80px,105px) auto}.ws-filter-actions button{flex:1;min-width:85px;font-size:.8rem}.ws-kpis .hub-tile .tile-top{font-size:.79rem}.ws-kpis .hub-tile{min-height:96px}}
 @media(max-width:360px){.ws-kpis,.ws-filter-grid{grid-template-columns:1fr}.ws-cart-line{grid-template-columns:minmax(0,1fr) 90px}.ws-cart-line button{grid-column:2}}
+
+/* V2.89 — workspace only */
+.ws-switch{width:100%;position:relative;background:#fff;border:1px solid #dce6df;border-radius:14px;color:#142c23}
+.ws-switch summary{cursor:pointer;list-style:none;padding:12px 16px;display:flex;flex-direction:column;gap:3px;position:relative}
+.ws-switch summary::-webkit-details-marker{display:none}
+.ws-switch summary:after{content:'⌄';position:absolute;right:16px;top:20px;font-size:20px}
+.ws-switch summary span{font-size:11px;color:#607568}.ws-switch summary strong{font-size:17px}
+.ws-switch-list{display:grid;gap:5px;padding:8px;border-top:1px solid #e1ebe4}
+.ws-switch-list button{display:flex;align-items:center;text-align:start;gap:12px;min-height:48px;border-radius:10px;width:100%;background:#f5f6f8;color:#142c23;border:0;padding:10px 12px}
+.ws-switch-list button span{flex:1}.ws-switch-list small{display:block;font-size:11px;opacity:.8}
+.ws-switch-list button.ws-selected{background:#142c23;color:#fff}
+.ws-filter .ws-filter-details summary{cursor:pointer;font-weight:600;color:#28533d;padding:8px 0}
+.ws-filter .ws-filter-details .ws-filter-grid{margin-top:8px}
+.ws-kpis{gap:10px!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.ws-kpis .hub-tile{min-height:0!important;padding:12px!important;border-radius:14px!important;gap:6px!important}
+.ws-kpis .hub-tile strong{font-size:clamp(15px,4vw,23px)!important;overflow-wrap:anywhere}
+.ws-kpis .hub-tile .tile-top{font-size:12px;gap:5px}
+.ws-kpis .hub-tile small{font-size:11px}
+.ws-kpis .hub-tile:nth-child(2){background:#142c23!important;color:#fff!important}
+.ws-kpis .hub-tile:nth-child(2) :is(strong,span,small){color:#fff!important}
