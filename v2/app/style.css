@@ -1121,3 +1121,20 @@ label.client-rule-check span{flex:1;min-width:0;overflow-wrap:anywhere;white-spa
 
 /* Stock sans magasin */
 .country125{display:grid;gap:8px;min-width:0;border:1px solid #d6e3da;background:#f5f6f8;border-radius:12px;padding:12px;grid-column:1/-1}.country125 small{color:#53675d}.country125 button:disabled{opacity:.75}.country125 select{width:100%}
+
+/* V2.127 — préparation, suivi et réception */
+.track127{display:grid;gap:10px;margin-block:12px;padding:15px;border-radius:18px;background:#fff;border:1px solid #dbe6df;box-shadow:0 4px 16px #142c2306;color:#142c23;min-width:0}
+.route127{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.route127+.route127{border-top:1px solid #e1eae4;padding-top:10px}
+.route127 span,.route127 strong{flex:1 1 140px;overflow-wrap:anywhere}
+.route127 small,.track127 small{display:block;color:#50695d;font-size:13px;margin-top:3px}
+.track127 button,.ship97 button{min-height:44px;border-radius:12px;white-space:normal}
+.track127 output,.buy-lot [data-session-status]:not(:empty){font-weight:650;background:#edf5ef;padding:9px 12px;border-radius:10px;color:#204d39;font-size:14px;margin:0}
+.buy-lot [data-session-status]:empty{display:none}
+.buy-lot [data-review-count],.ship97 [data-count]{font-weight:700;font-variant-numeric:tabular-nums}
+.buy-lot [data-review-progress]{width:100%;accent-color:#27674b}
+.ship97 [data-body]>h2{background:#142c23;color:white;padding:18px;border-radius:16px;border-inline-start:5px solid #d6ad70;font-size:20px;overflow-wrap:anywhere}
+.ship97 [data-items] .journey97-item{border:1px solid #dde7e0;background:#fafcfb;border-radius:13px;padding:12px}
+.ship97 [data-count]{background:#e7f2ea;color:#142c23;padding:12px;border-radius:12px}
+.ship97 [data-body],.track127 .form-grid,.track127 input{min-width:0;max-width:100%}
+@media(max-width:480px){.track127 .form-grid{grid-template-columns:minmax(0,1fr)}.track127{padding:12px}.route127 button{flex-grow:1}.track127 .journey97-fast{display:grid;grid-template-columns:auto minmax(0,1fr) auto}}
