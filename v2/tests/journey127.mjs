@@ -6,7 +6,7 @@ const S={e:'dest',p:'p',lot:'lot',home:{enterprises:[]}},stores=[];
 const data={lot:{id:'lot',reference:'Test',source_enterprise_id:'src',destination_enterprise_id:'dest',status:'transit'},inventory:[],summary:{total:12,transit:12}};
 const path={source:'src',destination:'dest',trips:[],ready:false,dz:true,waiting:12};
 const opts={S,stores,partner:{status:'active',parties:[{id:'dest',name:'Test'}]},owner:()=>true,navigator:{onLine:true},statusMap:{},context:()=>({}),cartScope:()=>'',cursor:()=>null,list:async n=>n==='lot_detail'?data:n==='wallets'?[]:{},rpc:async()=>({lot:path})};
-for(const fn of 'coin esc t status date btn selectMarkup field option options walletOpts partnerParties deviceIdentity fmt countStatus'.split(' '))opts[fn]=x=>String(x);
+for(const fn of 'coin esc t status date btn selectMarkup field option options walletOpts autoCash131 partnerParties deviceIdentity fmt countStatus'.split(' '))opts[fn]=x=>String(x);
 for(const fn of 'section form'.split(' '))opts[fn]=(x,y)=>x+y;
 opts.pager=()=>'';
 const {viewLots,stage127}=new Function(...Object.keys(opts),code+';return {viewLots,stage127}')(...Object.values(opts));

@@ -6,7 +6,10 @@ begin
  a:=stock_v2.actor();
  insert into stock_v2.enterprises(name) values('QA125') returning id into e;
  insert into stock_v2.memberships(enterprise_id,account_id,role) values(e,a,'owner');
- insert into stock_v2.cash_accounts(enterprise_id,name,currency,balance) values(e,'QA CAD','CAD',10000000) returning id into w;
+ select id into strict w from stock_v2.cash_accounts where enterprise_id=e and partnership_id is null and currency='CAD' and automatic_active;
+ if jsonb_array_length(public.stock_phone_v2('wallets',jsonb_build_object('enterprise_id',e),null))<>2 then raise exception 'personal CAD/DZD'; end if;
+ if (public.stock_phone_v2('wallet.create',jsonb_build_object('enterprise_id',e,'currency','CAD','name','ignored'),gen_random_uuid())->>'id')::uuid<>w then raise exception 'idempotent create';end if;
+ perform public.stock_phone_v2('wallet.personal_fund',jsonb_build_object('enterprise_id',e,'wallet_id',w,'amount_minor',10000000),gen_random_uuid());
  ctx:=jsonb_build_object('enterprise_id',e,'store_id',null,'partnership_id',null,'session_id',sid,'purchase_country','CA');
  begin perform stock_v2.purchase_country125(e,null,'CA');exception when others then if sqlerrm like 'Active d’abord%' then blocked:=true;else raise;end if;end;
  if not blocked then raise exception 'country must be enabled';end if;
@@ -52,6 +55,7 @@ begin
  insert into stock_v2.stores(enterprise_id,name,country) values(dz,'Alger','DZ') returning id into z;
  insert into stock_v2.partnerships(name,currency,status,active_version) values('test','CAD','active',1) returning id into p;
  insert into stock_v2.partnership_parties values(p,ca),(p,dz);
+ if (select count(*) from stock_v2.cash_accounts where partnership_id=p and automatic_active)<>4 then raise exception 'CAD/DZD per party';end if;
  ctx:=jsonb_build_object('enterprise_id',ca,'partnership_id',p,'store_id',null,'purchase_country','CA','session_id',sid);
  select jsonb_agg(jsonb_build_object('name','test','category','Téléphone','tracking','serial','quantity',1,'imei','99881111222'||lpad(n::text,4,'0'),'purchase_currency','CAD','purchase_cost_minor','50000','attributes',jsonb_build_object('commercial_country','DZ','box','open','battery','90'))) into items from generate_series(1,20)n;
  r:=stock_v2.api('purchase.session.save',ctx||jsonb_build_object('access','private','revision',0,'state',jsonb_build_object('rows',(select jsonb_agg(n) from generate_series(1,30)n),'preview','[]'::jsonb)),null);
