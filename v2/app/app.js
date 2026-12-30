@@ -393,9 +393,9 @@ Object.assign(AR,{
 const clientFields={phone:'Téléphone',address:'Adresse',doc4:'Pièce d’identité (4 derniers caractères)'};
 const clientText=c=>c.name+' · '+(c.suffix?'••'+c.suffix:c.id.slice(0,6));
 const clientOptions=rows=>rows.map(c=>option(c.id,clientText(c)));
-const clientButton=(label='Rechercher ou créer')=>'<button type="button" class="secondary client-open">'+uiIcon('Entreprises')+esc(t(label))+'</button>';
-function clientSelector(rows,required=false){
- return '<div class="client-picker">'+selectMarkup('customer_id',required?'Client obligatoire':'Client facultatif',clientOptions(rows),'',required)+clientButton()+'</div>';
+const clientButton=(label='Rechercher ou créer',ctx=context())=>'<button type="button" class="secondary client-open" data-client-context="'+esc(JSON.stringify(ctx))+'">'+uiIcon('Entreprises')+esc(t(label))+'</button>';
+function clientSelector(rows,required=false,ctx=context()){
+ return '<div class="client-picker">'+selectMarkup('customer_id',required?'Client obligatoire':'Client facultatif',clientOptions(rows),'',required)+clientButton('Rechercher ou créer',ctx)+'</div>';
 }
 function clientSection(rules){
  const info='<p>'+esc(t('Client obligatoire pour une réservation, un crédit ou plusieurs articles.'))+' '+esc(t('Facultatif pour un article payé intégralement.'))+'</p>';
@@ -405,7 +405,7 @@ function clientSection(rules){
  return section('Client',info+clientButton('Rechercher un client')+settings);
 }
 async function openClients(button){
- const scope=cartScope(),ctx={enterprise_id:S.e,store_id:S.s};
+ const scope=cartScope(),ctx=button.dataset.clientContext?JSON.parse(button.dataset.clientContext):context();
  const select=button.closest('.client-picker')?.querySelector('select');
  const dialog=document.createElement('dialog');dialog.className='client-dialog';
  dialog.setAttribute('aria-labelledby','client-heading');
@@ -421,6 +421,7 @@ async function openClients(button){
  const choose=c=>{
   if(!valid())return;
   for(const list of $('main').querySelectorAll('.client-picker select')){
+   if(list.closest('.client-picker')?.querySelector('.client-open')?.dataset.clientContext!==button.dataset.clientContext)continue;
    const opt=Array.from(list.options).find(o=>o.value===c.id)||new Option(clientText(c),c.id);
    opt.textContent=clientText(c);if(!opt.parentNode)list.add(opt);
   }
@@ -495,9 +496,9 @@ function bindCommerce(){
   $('device-close')?.closest('section')?.scrollIntoView({block:'start'});
  };
 }
-function saleActions(i,s,paid,check,panel){
+function saleActions(i,s,paid,check,panel,ctx=context()){
  const receipt=btn('Imprimer reçu',()=>{check();printReceipt({...s,paid_minor:String(paid),product:i.name+' · '+deviceIdentity(i)});});
- if(!owner()||BigInt(s.written_off_minor||0))return receipt;
+ if(!owner()||ctx.enterprise_id!==S.e||ctx.store_id!==S.s||BigInt(s.written_off_minor||0))return receipt;
  const correction=S.p?panel('Demander une correction',form('Confirmer la demande',
   coin('new_amount','Nouveau prix de vente','')+field('due_date','Échéance','date',s.due_date||'',false)+note('reason','Motif',true),(d,k)=>{
    check();const v=amount(d.new_amount);
@@ -565,6 +566,7 @@ Object.assign(AR,{
  'Créer un client':'إنشاء زبون','Choisis le magasin de ce téléphone.':'اختر متجر هذا الهاتف.',
  'Vente indisponible dans cet espace.':'البيع غير متاح هنا.','Aucune caisse compatible.':'لا يوجد صندوق مناسب.',
  'Actualise la fiche.':'حدّث بيانات الهاتف.','Espèces DZD':'نقدًا بالدينار الجزائري','Montant incorrect.':'المبلغ غير صحيح.',
+ 'Ouvrir une fiche du stock commun pour vendre ou encaisser.':'افتح بطاقة من المخزون المشترك للبيع أو تسجيل دفعة.',
  'Annuler ne rembourse pas automatiquement l’acompte.':'الإلغاء لا يرد العربون تلقائيا.',
  'Prix après déduction de l’acompte à encaisser intégralement.':'يُدفع كامل الباقي بعد خصم العربون.',
  'Confirmer la réservation':'تأكيد الحجز','Confirmer la vente':'تأكيد البيع','Confirmer le versement':'تأكيد الدفعة'
@@ -572,8 +574,10 @@ Object.assign(AR,{
 async function deviceCommerce(i){
  if(i?.tracking!=='serial'||!['available','reserved','sold'].includes(i.status))return '';
  const msg=x=>'<p class="muted">'+esc(t(x))+'</p>';
- const store=stores.find(x=>x.id===S.s),scope=cartScope(),ctx=context();
- if(!store||(i.store_id&&i.store_id!==S.s)){
+ const shared=S.p?i.commerce_scope:null;
+ const store=shared?{id:shared.store_id,name:shared.name,country:shared.country}:stores.find(x=>x.id===S.s),
+ scope=cartScope(),ctx=shared?{enterprise_id:shared.enterprise_id,store_id:shared.store_id,partnership_id:S.p}:context();
+ if(!store||(!shared&&i.store_id&&i.store_id!==S.s)){
   const target=stores.find(x=>x.id===i.store_id);
   return msg('Choisis le magasin de ce téléphone.')+(target?btn(target.name,()=>{S.s=target.id;S.catalogChoice=null;}):'');
  }
@@ -582,7 +586,7 @@ async function deviceCommerce(i){
  try{
   data=await read('device.commerce',{...ctx,inventory_id:i.id});
   if(data.status!==i.status)return msg('Actualise la fiche.');
-  if(i.status==='available')customers=await read('client.search',{enterprise_id:ctx.enterprise_id,store_id:ctx.store_id});
+  if(i.status==='available')customers=await read('client.search',ctx);
  }catch{return msg('Vente indisponible dans cet espace.');}
  const check=()=>{if(cartScope()!==scope||S.device!==i.id)throw Error(t('Actualise la fiche.'));};
  const invalid=()=>{throw Error(t('Montant incorrect.'));};
@@ -600,17 +604,17 @@ async function deviceCommerce(i){
    (due>0n&&!BigInt(s.written_off_minor)?panel('Enregistrer un versement',form('Confirmer le versement',coin('amount','Montant',''),(d,k)=>{
     check();const v=amount(d.amount);if(BigInt(v)<=0n||BigInt(v)>due)invalid();
     return mutations('payment.add',{...ctx,sale_id:s.id,amount_minor:v},k);
-   })):'')+saleActions(i,s,paid,check,panel);
+   })):'')+saleActions(i,s,paid,check,panel,ctx);
  }
  if(i.status==='reserved'&&!r)return msg('Actualise la fiche.');
  const wallets=data.wallets.filter(w=>(store.country!=='DZ'||w.currency==='DZD')&&(!r?.wallet_id||r.wallet_id===w.id));
  const wallet=(required=true)=>selectMarkup('wallet_id',store.country==='DZ'?'Espèces DZD':'Caisse',walletOpts(wallets),wallets.length===1?wallets[0].id:'',required);
- const client=required=>clientSelector(customers,required);
+ const client=required=>clientSelector(customers,required,ctx);
  const deposit=BigInt(r?.deposit_minor||0);
  const currency=({DZ:'DZD',CA:'CAD'})[store.country],price=data.price?.currency===currency?data.price:null;
  const suggested=price?(BigInt(price.amount_minor)/100n)+'.'+price.amount_minor.padStart(2,'0').slice(-2):'';
  const priceBox=()=>'<div class="device-price"><div><small>'+esc(t('Prix proposé'))+'</small><strong>'+esc(price?fmt(price.amount_minor,currency):t('Non défini'))+'</strong></div>'+
-  (owner()&&currency?panel(price?'Modifier le prix':'Fixer le prix',form('Enregistrer le prix',
+  ((shared?.price_allowed||owner())&&currency?panel(price?'Modifier le prix':'Fixer le prix',form('Enregistrer le prix',
    coin('suggested',t('Prix proposé')+' ('+currency+')',suggested),(d,k)=>{
     check();const value=amount(d.suggested);
     if(BigInt(value)<=0n||BigInt(value)>99999999999999n)invalid();
@@ -629,7 +633,7 @@ async function deviceCommerce(i){
     amount_minor:String(total),paid_minor:String(paid),due_date:d.due_date,warranty:d.warranty},k);
   }));
  html+=wallets.length?sell(false)+sell(true):msg('Aucune caisse compatible.');
- const priceHeader=priceBox()+(r?clientButton('Compléter la fiche'):'');
+ const priceHeader=priceBox()+(r?clientButton('Compléter la fiche',ctx):'');
  if(r)return priceHeader+html+panel('Annuler réservation',(deposit?msg('Annuler ne rembourse pas automatiquement l’acompte.'):'')+
   form('Annuler réservation','',(_,k)=>{check();return mutations('reservation.cancel',{...ctx,id:i.id},k);}));
  return priceHeader+html+panel('Réserver',form('Confirmer la réservation',client(true)+field('expires','Date expiration','datetime-local')+coin('deposit','Acompte')+wallet(false),(d,k)=>{
@@ -681,7 +685,7 @@ function inventoryList(items,commerce=''){
  const selected=visible.find(i=>i.id===S.device);
  let passport='';
  if(selected){
-  const i=selected,store=stores.find(x=>x.id===(i.store_id||S.s));
+  const i=selected,store=(S.p&&i.commerce_scope)||stores.find(x=>x.id===(i.store_id||S.s));
   const specs=[['En stock depuis',i.entered_at?date(i.entered_at):null],['Lot',i.lot_reference],['IMEI 1',i.imei],['IMEI 2',i.imei2],['Numéro de série',i.serial],['Catégorie',i.category],['Stockage',i.attributes?.storage],['Couleur',i.attributes?.color],['Pays de vente',i.commercial_country],['Quantité',i.remaining]];
   if(owner()&&i.purchase_cost_minor!=null)specs.push(['Achat',fmt(i.purchase_cost_minor,i.purchase_currency)]);
   if(owner()&&i.transport_currency&&i.transport_cost_minor!=null)specs.push(['Transport',fmt(i.transport_cost_minor,i.transport_currency)]);
@@ -793,8 +797,16 @@ function bindSaleCart(){
  drawResults();drawLines();
 }
 async function viewSales(){
- if(!S.e||!S.s)return emptyScope();
- const [sales,inventory,customers,allWallets]=await Promise.all([paged('sales'),list('inventory',{store_only:true}),read('client.search',{enterprise_id:S.e,store_id:S.s}),list('sale_wallets')]);
+ if(!S.e)return emptyScope();
+ if(!S.s){
+  if(!S.p||!owner())return emptyScope();
+  const sales=await paged('sales'),active=sales.filter(x=>!x.cancelled_at);
+  moduleSummary=hub(tile('Ventes affichées',active.length,'Ventes')+currencySums(active,'paid_minor').map(([cur,v])=>tile('Encaissé '+cur,fmt(v,cur),'Caisses')).join(''),
+   '<button id="sell-scan" class="hub-action" type="button">'+uiIcon('Scanner')+'<span>'+esc(t('Scanner pour vendre'))+'</span></button>'+tabAction('Stock','Stock','Stock'),pageCount);
+  return section('Ventes','<p>'+esc(t('Ouvrir une fiche du stock commun pour vendre ou encaisser.'))+'</p>')+
+   pageTable('Ventes',['Produit','Client','Date','Prix de vente','Encaissé','Dette'],sales.map(x=>[x.devices?.length?x.devices.map(i=>deviceLink(i.id,[i.name,i.imei||i.serial].filter(Boolean).join(' · '))).join(' '):esc(salesIdentity(x)),esc(x.customer),esc(date(x.created_at)),fmt(x.total_minor,x.currency),fmt(x.paid_minor,x.currency),x.cancelled_at?'Annulée':fmt(BigInt(x.total_minor)-BigInt(x.paid_minor)-BigInt(x.written_off_minor||0),x.currency)]),pager('sales',sales));
+ }
+ const [sales,inventory,customers,allWallets]=await Promise.all([paged('sales'),list('inventory',{store_only:true}),read('client.search',context()),list('sale_wallets')]);
  const ws=allWallets.filter(w=>stores.find(x=>x.id===S.s)?.country!=='DZ'||w.currency==='DZD');
  const items=inventory.filter(x=>(x.status==='available'||x.status==='reserved')&&(!owner()||x.store_id===S.s));
  const activeSales=sales.filter(x=>!x.cancelled_at);const billed=currencySums(activeSales,'total_minor');const paid=currencySums(activeSales,'paid_minor');moduleSummary=hub(tile('Ventes affichées',activeSales.length,'Ventes')+billed.map(([cur,v])=>tile('Facturé '+cur,fmt(v,cur),'Ventes')).join('')+paid.map(([cur,v])=>tile('Encaissé '+cur,fmt(v,cur),'Caisses')).join('')+tile('Ventes à crédit',activeSales.filter(x=>BigInt(x.total_minor)>BigInt(x.paid_minor)+BigInt(x.written_off_minor||0)).length,'Confirmations'),'<button id="sell-scan" class="hub-action" type="button">'+uiIcon('Scanner')+'<span>'+esc(t('Scanner pour vendre'))+'</span></button>'+tabAction('Nouvelle vente','Nouvelle vente','Ventes')+tabAction('Clients','Clients et paiements','Entreprises'),pageCount);

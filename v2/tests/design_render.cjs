@@ -68,5 +68,15 @@ vm.runInContext(source,sandbox);
    }
    assert(!(await show()).includes('Enregistrer un versement'));assert.equal(forms.length,0);
    console.log('OK device cash, deposit, credit, instalments, overpayment, settlement');
+   v.home.enterprises[0].role='owner';
+   S.p='partnership';S.s=null;
+   i.status=data.status='available';data.sale=null;data.price=null;
+   i.commerce_scope={enterprise_id:'other-enterprise',store_id:'other-store',name:'Common shop',country:'DZ',price_allowed:true};
+   const shared=await show();assert(shared.includes('Fixer le prix')&&shared.includes('Vendre au comptant'));
+   const sharedPrice=forms.find(f=>f.handler.toString().includes('device.price.set')).handler({suggested:'150000'},'shared');
+   assert.equal(sharedPrice.d.enterprise_id,'other-enterprise');assert.equal(sharedPrice.d.store_id,'other-store');assert.equal(sharedPrice.d.partnership_id,'partnership');
+   const sharedSale=forms.find(f=>f.handler.toString().includes("mutations('sale.create'")).handler({amount:'150000',wallet_id:w.id},'cash');
+   assert.equal(sharedSale.d.enterprise_id,'other-enterprise');assert.equal(sharedSale.d.store_id,'other-store');
+   console.log('OK partner with no store uses exact shared store for price and sale');
  })()`,sandbox);
 })().catch(e=>{console.error(e);process.exitCode=1;});
