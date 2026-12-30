@@ -1049,3 +1049,19 @@ dialog.journey97-dialog{background:white;color:#142c23;width:min(94vw,580px);max
 .ws-cart-clear{display:flex;justify-content:flex-end;margin-top:6px}
 .ws-cart-clear button{min-height:32px;padding:5px 10px;font-size:.75rem}
 .ws-cart-body>[data-ws-checkout]{width:100%;min-height:44px}
+
+/* V2.111 floating cart */
+#workspace-cart.ws-cart-premium{position:fixed;right:16px;bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:60;padding:0;margin:0;border:0;background:transparent;box-shadow:none;width:auto;max-width:calc(100vw - 32px)}
+#workspace-cart .ws-cart-box{padding:0;margin:0;border:0;background:transparent}
+#workspace-cart .ws-cart-summary{position:relative;width:56px;height:56px;min-height:56px;border-radius:50%;background:#142c23;color:white;justify-content:center;box-shadow:0 4px 16px #142c2340}
+#workspace-cart .ws-cart-icon{background:transparent;color:white;width:44px;height:44px}
+#workspace-cart .ws-cart-icon svg{width:26px;height:26px}
+#workspace-cart .ws-cart-summary h2{font-size:0;flex:0;position:absolute;right:-4px;top:-5px}
+#workspace-cart .ws-cart-count{font-size:.76rem;background:#d6ad70;color:#142c23;border-radius:50%;min-width:22px;height:22px;padding:2px;display:grid;place-items:center}
+#workspace-cart .ws-cart-chevron{display:none}
+#workspace-cart:has(.ws-cart-box[open]){inset:0;max-width:none;width:auto;background:#142c2355;display:flex;align-items:flex-end;justify-content:center;padding:16px 12px calc(90px + env(safe-area-inset-bottom,0px));z-index:90}
+#workspace-cart .ws-cart-box[open]{background:var(--surface,#fff);border-radius:18px;padding:14px;width:min(100%,520px);max-height:100%;overflow:auto;box-shadow:0 8px 32px #142c2340}
+#workspace-cart .ws-cart-box[open] .ws-cart-summary{width:100%;height:auto;min-height:40px;background:transparent;color:var(--accent);box-shadow:none;justify-content:flex-start;border-radius:0}
+#workspace-cart .ws-cart-box[open] .ws-cart-icon{color:var(--accent);width:36px;height:36px}
+#workspace-cart .ws-cart-box[open] .ws-cart-summary h2{font-size:1.05rem;position:static;flex:1}
+#workspace-cart .ws-cart-box[open] .ws-cart-chevron{display:block;transform:none;font-size:1.7rem}
