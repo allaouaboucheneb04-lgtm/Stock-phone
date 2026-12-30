@@ -71,6 +71,32 @@ const assert=require('node:assert/strict');
  const check=async(name,size,mode)=>{
    const issues=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth-innerWidth,unlabelled:[...document.querySelectorAll('main input,main select,main textarea')].filter(e=>e.offsetWidth&&(!e.labels?.length&&!e.getAttribute('aria-label'))).map(e=>e.id||e.name),small:[...document.querySelectorAll('main button')].filter(e=>e.offsetWidth&&(e.getBoundingClientRect().height<43||e.getBoundingClientRect().width<43)).map(e=>e.textContent.slice(0,30)),top:document.querySelector('main').getBoundingClientRect().top}));
    assert(issues.overflow<=1,name+' '+mode+' '+size.width+' overflow '+JSON.stringify(issues));assert(!issues.unlabelled.length,name+' unlabeled '+JSON.stringify(issues));assert(!issues.small.length,name+' small targets '+JSON.stringify(issues));
+   if(size.width<=760){
+    const actions=await page.evaluate(()=>{
+     const problems=[];
+     for(const block of document.querySelectorAll('.hub-actions')){
+      const buttons=[...block.querySelectorAll('.hub-action')].filter(b=>b.offsetWidth);
+      const container=block.getBoundingClientRect();
+      for(const b of buttons){
+       const box=b.getBoundingClientRect();
+       if(box.width<(container.width-12)/2-1)problems.push('narrow button: '+b.textContent);
+       const walker=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);
+       while(walker.nextNode()){
+        const node=walker.currentNode;
+        for(const word of node.textContent.matchAll(/[^\s]+/gu)){
+         const range=document.createRange();
+         range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+         const rects=[...range.getClientRects()].filter(r=>r.width>0);
+         if(rects.some(r=>r.left<box.left-1||r.right>box.right+1)||new Set(rects.map(r=>Math.round(r.top))).size>1)
+          problems.push('broken word: '+word[0]+' in '+b.textContent);
+        }
+       }
+      }
+     }
+     return problems;
+    });
+    assert.deepEqual(actions,[],name+' '+mode+' '+size.width+' quick actions: '+JSON.stringify(actions));
+   }
    if(size.width>=768)assert(issues.top<130,name+' vertical alignment '+JSON.stringify(issues));
  };
  for(const mode of ['light-fr','dark-ar']){
