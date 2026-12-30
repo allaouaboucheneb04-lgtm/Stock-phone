@@ -1,0 +1,38 @@
+name: Market rates
+on:
+  schedule:
+    - cron: '0 5,11,17,23 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: market-rates
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python - <<'PY'
+          import urllib.request, re, html, json
+          from pathlib import Path
+          url='https://www.babalweb.net/finance/cours-dinar-algerien-informel.php'
+          with urllib.request.urlopen(url, timeout=30) as response:
+              raw=response.read().decode('utf-8')
+          s=html.unescape(re.sub(r'<[^>]+>', ' ', raw))
+          s=re.sub(r'\s+', ' ', s)
+          rates={}
+          for code in ['CAD','EUR','USD']:
+              m=re.search(r'\b'+code+r'-DZD\s+1\s+[^0-9]+([0-9]+[.,][0-9]+)\s+Achat\s+([0-9]+[.,][0-9]+)\s+Vente',s)
+              if not m: raise ValueError(code)
+              a,b=[float(x.replace(',','.')) for x in m.groups()]
+              if not 0<a<=b<10000: raise ValueError(code)
+              rates[code]=[a,b]
+          date=re.search(r'mise-à-jour\s*:\s*(\d{2}-\d{2}-\d{4}\s+\d{2}:\d{2})',s)
+          if not date: raise ValueError('Missing source date')
+          p=Path('v2/app/market-rates.json')
+          p.write_text(json.dumps({'sourceDate':date.group(1),'rates':rates},indent=2)+'\n')
+          PY
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add v2/app/market-rates.json
+          git diff --cached --quiet || (git commit -m "Refresh market rates" && git push)
