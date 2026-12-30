@@ -580,6 +580,16 @@ Object.assign(AR,{
  'Confirmer la réservation':'تأكيد الحجز','Confirmer la vente':'تأكيد البيع','Confirmer le versement':'تأكيد الدفعة'
 });
 async function deviceCommerce(i){
+ if(i?.status==='transit'&&S.p){
+  if(!S.s)return '<p class="muted">Choisis le magasin de destination pour réceptionner ce téléphone.</p>';
+  const ctx=context(),scope=cartScope();
+  return form('Confirmer la réception','<p class="full">Confirme uniquement si le téléphone est physiquement arrivé au magasin sélectionné.</p>',async(d,k)=>{
+   if(cartScope()!==scope||S.device!==i.id)throw Error('Actualise la fiche.');
+   const lots=await read('receive.lots',ctx);const candidates=Array.isArray(lots)?lots:lots.items||[];
+   for(const lot of candidates){if(i.lot_id&&lot.id!==i.lot_id)continue;const result=await read('receive.items',{...ctx,lot_id:lot.id});const items=Array.isArray(result)?result:result.items||[];if(items.some(x=>x.id===i.id))return mutations('lot.receive',{...ctx,lot_id:lot.id,ids:[i.id]},k);}
+   throw Error('Téléphone non réceptionnable dans ce magasin.');
+  });
+ }
  if(i?.tracking!=='serial'||!['available','reserved','sold'].includes(i.status))return '';
  const msg=x=>'<p class="muted">'+esc(t(x))+'</p>';
  const shared=S.p?i.commerce_scope:null;
