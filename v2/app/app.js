@@ -708,7 +708,7 @@ function bindCommerce(){
   const id=b.dataset.device;
   if(S.page==='Stock')S.device=id;else stockLookup(id,id);
   await render();
-  $('device-close')?.closest('section')?.scrollIntoView({block:'start'});
+  if(!$('device-window'))$('device-close')?.closest('section')?.scrollIntoView({block:'start'});
  };
  for(const b of $('main').querySelectorAll('[data-buy-scan]'))b.onclick=async()=>{
   const key=cartScope(),code=await scanCode({imeiOnly:true});
@@ -723,7 +723,7 @@ function bindCommerce(){
  const scan=$('sell-scan');if(scan)scan.onclick=async()=>{
   const code=await scanCode();if(!code||!scan.isConnected)return;
   stockLookup(code);S.openMatch=true;await render();
-  $('device-close')?.closest('section')?.scrollIntoView({block:'start'});
+  if(!$('device-window'))$('device-close')?.closest('section')?.scrollIntoView({block:'start'});
  };
 }
 function saleActions(i,s,paid,check,panel,ctx=context()){
@@ -801,7 +801,7 @@ async function smartScan(){
  const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=label;b.onclick=async()=>{try{await fn();}catch(e){if(valid())statusEl.textContent=e.message;}};results.append(b);return b;};
  const search=async ctx=>{const r=await read('stock.inventory',{...ctx,search:code,status:'',location:'',category:'',stock_store:null,group:null,after:null});if(!Array.isArray(r.rows))throw Error(t('Recherche incomplète. Réessaie.'));return r.rows.filter(i=>identityMatches(i,code));};
  const initial=context();
- const open=async(i,ctx)=>{if(!valid())return;dialog.close();S.e=ctx.enterprise_id;S.p=ctx.partnership_id||'';S.s=ctx.store_id||'';S.lot='';closeMenu();stockLookup(code,i.id);await render();$('device-close')?.closest('section')?.scrollIntoView({block:'start'});};
+ const open=async(i,ctx)=>{if(!valid())return;dialog.close();S.e=ctx.enterprise_id;S.p=ctx.partnership_id||'';S.s=ctx.store_id||'';S.lot='';closeMenu();stockLookup(code,i.id);await render();if(!$('device-window'))$('device-close')?.closest('section')?.scrollIntoView({block:'start'});};
  const show=(found,ctx,label)=>{for(const i of found)button([i.name,t(statusMap[i.status]||i.status),label].filter(Boolean).join(' · '),()=>open(i,ctx));};
  const purchase=()=>{if(!owner()||!initial.enterprise_id||!scanCandidates(code).some(x=>x.kind!=='id'))return;button(t('Préparer un achat'),()=>{if(!valid())return;const x=scanCandidates(code)[0];S.catalogChoice={tracking:'serial',scanIdentity:x};dialog.close();tabState.set('Achats','Achat unitaire');goPage('Achats');});};
  const other=()=>button(t('Chercher dans mes autres espaces'),async()=>{
@@ -999,7 +999,7 @@ function inventoryList(items,commerce='',dashboard){
    (financeCard?'<details class="device-action"><summary>'+uiIcon('Caisses')+'<span>'+esc(t('Informations financières'))+'</span></summary>'+financeCard+'</details>':'')+
    '<details class="device-more"><summary>'+esc(S.lang==='ar'?'إجراءات إضافية':'Plus d’actions')+'</summary>'+deviceInfo(i)+'<div class="toolbar">'+(i.imei?btn('Étiquette',()=>printLabel(i)):'')+another+lot+'</div></details></div>');
  }
- if(selected)return passport;
+ if(selected)passport='<dialog id="device-window" class="device-window" aria-label="'+esc(t('Fiche produit'))+'">'+passport+'</dialog>';
  return section('Stock',controls+'<p class="stock-result" role="status">'+esc(stockNum(dashboard.quantity))+' '+esc(t('Articles correspondant aux filtres'))+' · '+visible.length+' / '+dashboard.count+' '+esc(t('Fiches affichées'))+'</p>'+passport+'<div id="stock-list"><div class="stock-bulk"><label><input type="checkbox" id="stock-select-all"> '+esc(t('Sélectionner la page'))+'</label><span id="stock-selected"></span><button type="button" class="secondary" id="stock-print" disabled>'+esc(t('Imprimer les étiquettes'))+'</button>'+(owner()&&S.s?'<button type="button" id="stock-sell" disabled>'+esc(t('Ajouter au panier de vente'))+'</button>':'')+'</div>'+(body||'<div class="empty">'+esc(t('Aucune donnée'))+'</div>')+'</div>'+stockPager(dashboard));
 }
 function viewTools(){
@@ -1261,7 +1261,12 @@ async function renderOnce(){
   $('main').querySelectorAll('[data-partner-open]').forEach(b=>b.onclick=()=>{if(b.dataset.actingEnterprise){S.e=b.dataset.actingEnterprise;S.s='';}S.p=b.dataset.partnerOpen;tabState.set('Partenariats','Vue d’ensemble');S.lot='';S.device='';S.stockSearch='';S.stockFilter='';S.stockDestination='';S.stockCategory='';goPage('Partenariats');});
   $('main').querySelectorAll('output[data-deposit]').forEach(bindSalePreview);
   bindCommerce();
-  if($('device-close'))$('device-close').onclick=()=>{S.device='';render();};
+  if($('device-close')){
+ const win=$('device-window');
+ const closeDevice=()=>{S.device='';if(win?.open)win.close();render();};
+ $('device-close').onclick=closeDevice;
+ if(win){win.addEventListener('cancel',e=>{e.preventDefault();closeDevice();});if(!win.open)win.showModal();}
+ }
   if($('stock-filter'))$('stock-filter').onchange=e=>{S.stockFilter=e.target.value;stockResetPage();render();};
   if(S.page==='Stock'){document.querySelectorAll('[data-stock-status]').forEach(b=>b.onclick=()=>{S.stockFilter=b.dataset.stockStatus;stockResetPage();tabState.set('Stock','Stocks');render();});document.querySelectorAll('[data-stock-location]').forEach(b=>b.onclick=()=>{S.stockDestination=b.dataset.stockLocation;if(S.stockDestination==='transit')S.stockFilter='transit';else if(stockStatus()==='transit')S.stockFilter='';stockResetPage();render();});if($('stock-store'))$('stock-store').onchange=e=>{S.stockStore=e.target.value;stockResetPage();render();};bindStockInventory();}
   if($('stock-destination'))$('stock-destination').onchange=e=>{S.stockDestination=e.target.value;S.pages.delete(pageKey('inventory'));render();};
@@ -1273,7 +1278,7 @@ async function renderOnce(){
   for(const b of buttons){const el=$(b.id);if(!el)continue;el.onclick=async()=>{el.disabled=true;try{const r=await b.handler();if(r&&typeof r==='object')notify(r.status?'Statut : '+(statusMap[r.status]||r.status):'Enregistré.');if(navigator.onLine){S.data.clear();await refreshHome();}await render();}catch(e){notify(e.message,true);}finally{el.disabled=false;}};}
  }catch(err){if(generation===S.renderId)$('main').innerHTML='<h1>'+esc(t(S.page))+'</h1><div class="section"><p>'+esc(err.message)+'</p><button id="retry">'+esc(t('Actualiser'))+'</button></div>';if($('retry'))$('retry').onclick=render;}
 }
-function lang(rerender=true){S.preferences=normalizePreferences({...S.preferences,language:S.lang});applyPreferences(S.preferences);$('language').textContent=S.lang==='ar'?'Français':'العربية';$('environment').textContent='V2.83';$('login-tagline').textContent=S.lang==='ar'?'المخزون والمبيعات والشراكات في مساحة إدارة واحدة.':'Stock, ventes et partenariats. Un seul espace de gestion.';$('scope-title').textContent=t('Espace de travail');$('nav-search-label').textContent=t('Rechercher un menu');$('nav-search').placeholder=t('Rechercher');$('login-title').textContent=t('Connexion');$('signin').textContent=t('Se connecter');$('signup').textContent=S.lang==='ar'?'إنشاء حساب':'Créer un compte';$('logout').textContent=t('Déconnexion');$('global-scan').innerHTML=uiIcon('Scanner')+'<span>'+esc(t('Scanner'))+'</span>';$('global-scan').setAttribute('aria-label',t('Scanner'));$('email-label').firstChild.textContent=t('Courriel');$('password-label').textContent=t('Mot de passe');$('password-toggle').textContent=$('auth-password').type==='password'?(S.lang==='ar'?'إظهار':'Afficher'):(S.lang==='ar'?'إخفاء':'Masquer');$('login-notice').textContent=S.lang==='ar'?'سجّل الدخول إلى Stock Phone. البيانات المرحلة تتطلب تأكيد العقد.':"Connecte-toi pour retrouver tes magasins et partenariats.";$('google-label').textContent=S.lang==='ar'?'المتابعة باستخدام Google':'Continuer avec Google';$('login-or').textContent=S.lang==='ar'?'أو بالبريد الإلكتروني':'ou par courriel';$('vault-title').textContent=S.lang==='ar'?'الحماية المحلية':'Protection locale';$('vault-description').textContent=S.lang==='ar'?'توجد عمليات مشفرة من الإصدار السابق على هذا الجهاز. أدخل عبارتها السرية لاستعادتها. لا تُرسل إلى الخادم.':'Des opérations de l’ancienne version restent chiffrées sur cet appareil. Saisis leur phrase secrète une dernière fois pour les récupérer. Elle n’est jamais envoyée au serveur.';$('vault-label').textContent=S.lang==='ar'?'عبارة سرية محلية':'Phrase secrète locale';$('vault-submit').textContent=S.lang==='ar'?'فتح العمليات':'Récupérer les anciennes opérations';connection();if(rerender&&S.session)render();}
+function lang(rerender=true){S.preferences=normalizePreferences({...S.preferences,language:S.lang});applyPreferences(S.preferences);$('language').textContent=S.lang==='ar'?'Français':'العربية';$('environment').textContent='V2.84';$('login-tagline').textContent=S.lang==='ar'?'المخزون والمبيعات والشراكات في مساحة إدارة واحدة.':'Stock, ventes et partenariats. Un seul espace de gestion.';$('scope-title').textContent=t('Espace de travail');$('nav-search-label').textContent=t('Rechercher un menu');$('nav-search').placeholder=t('Rechercher');$('login-title').textContent=t('Connexion');$('signin').textContent=t('Se connecter');$('signup').textContent=S.lang==='ar'?'إنشاء حساب':'Créer un compte';$('logout').textContent=t('Déconnexion');$('global-scan').innerHTML=uiIcon('Scanner')+'<span>'+esc(t('Scanner'))+'</span>';$('global-scan').setAttribute('aria-label',t('Scanner'));$('email-label').firstChild.textContent=t('Courriel');$('password-label').textContent=t('Mot de passe');$('password-toggle').textContent=$('auth-password').type==='password'?(S.lang==='ar'?'إظهار':'Afficher'):(S.lang==='ar'?'إخفاء':'Masquer');$('login-notice').textContent=S.lang==='ar'?'سجّل الدخول إلى Stock Phone. البيانات المرحلة تتطلب تأكيد العقد.':"Connecte-toi pour retrouver tes magasins et partenariats.";$('google-label').textContent=S.lang==='ar'?'المتابعة باستخدام Google':'Continuer avec Google';$('login-or').textContent=S.lang==='ar'?'أو بالبريد الإلكتروني':'ou par courriel';$('vault-title').textContent=S.lang==='ar'?'الحماية المحلية':'Protection locale';$('vault-description').textContent=S.lang==='ar'?'توجد عمليات مشفرة من الإصدار السابق على هذا الجهاز. أدخل عبارتها السرية لاستعادتها. لا تُرسل إلى الخادم.':'Des opérations de l’ancienne version restent chiffrées sur cet appareil. Saisis leur phrase secrète une dernière fois pour les récupérer. Elle n’est jamais envoyée au serveur.';$('vault-label').textContent=S.lang==='ar'?'عبارة سرية محلية':'Phrase secrète locale';$('vault-submit').textContent=S.lang==='ar'?'فتح العمليات':'Récupérer les anciennes opérations';connection();if(rerender&&S.session)render();}
 $('language').onclick=()=>{S.lang=S.lang==='fr'?'ar':'fr';lang();};
 $('password-toggle').onclick=()=>{const input=$('auth-password');input.type=input.type==='password'?'text':'password';$('password-toggle').setAttribute('aria-pressed',String(input.type==='text'));lang(false);};
 globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change',()=>applyPreferences(S.preferences));
