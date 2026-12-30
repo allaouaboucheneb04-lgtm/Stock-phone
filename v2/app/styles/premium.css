@@ -594,7 +594,7 @@ header .brand,header .header-tools{filter:none!important;opacity:1!important}
 .device-passport-commerce .device-price{padding:10px!important;margin:0!important}
 .device-passport-commerce .device-action,.device-more .device-action{margin:0!important}
 .device-passport-commerce .device-action>summary,.device-more .device-action>summary{min-height:44px;padding:9px 12px!important;font-size:.88rem}
-.device-more{margin-top:9px;border:1px solid #d5e0d9;border-radius:12px;padding:10px}
+.device-more{display:grid;gap:8px;margin:0;padding:0;border:0}
 .device-more>summary{font-weight:600;cursor:pointer;color:inherit;padding:5px}
 .device-more[open]>summary{margin-bottom:8px}
 .device-more .toolbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -630,7 +630,7 @@ header .brand,header .header-tools{filter:none!important;opacity:1!important}
 dialog.device-window{position:fixed;inset:0;margin:auto;width:min(94vw,600px);max-width:94vw;max-height:88dvh;height:auto;padding:0;border:0;border-radius:18px;overflow:auto;overscroll-behavior:contain;background:var(--surface,#fff);color:var(--text,#142c23);box-shadow:0 16px 64px #0005}
 dialog.device-window::backdrop{background:rgba(12,23,20,.56)}
 dialog.device-window>.section{margin:0!important;border:0!important;padding:14px!important;box-shadow:none!important}
-dialog.device-window .passport-top{position:sticky;top:0;z-index:2;background:var(--surface,#fff);padding:5px 0}
+dialog.device-window .passport-top{position:static;padding:0}
 dialog.device-window:not([open]){display:none!important}
 @media(max-width:600px){dialog.device-window{width:94vw;max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 32px)}}
 
