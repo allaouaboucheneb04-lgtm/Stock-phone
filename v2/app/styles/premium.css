@@ -915,3 +915,15 @@ dialog.journey97-dialog{background:white;color:#142c23;width:min(94vw,580px);max
 .ws-cart-input>span{font-size:.72rem;color:var(--muted)}
 .ws-cart-premium .ws-cart-total{padding:11px;margin:10px 0}
 .ws-cart-premium>[data-ws-checkout]{width:100%;min-height:44px}
+
+/* V2.110 collapsible cart */
+.ws-cart-box>summary{display:flex;align-items:center;gap:9px;cursor:pointer;list-style:none;padding:0;min-height:40px}
+.ws-cart-box>summary::-webkit-details-marker{display:none}
+.ws-cart-summary h2{display:flex;align-items:center;gap:7px;flex:1;margin:0;font-size:1.05rem}
+.ws-cart-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--accent-soft);color:var(--accent)}
+.ws-cart-icon svg{width:21px;height:21px}
+.ws-cart-chevron{font-size:1.4rem;line-height:1;transition:transform .15s}
+.ws-cart-box[open] .ws-cart-chevron{transform:rotate(180deg)}
+.ws-cart-clear{display:flex;justify-content:flex-end;margin-top:6px}
+.ws-cart-clear button{min-height:32px;padding:5px 10px;font-size:.75rem}
+.ws-cart-body>[data-ws-checkout]{width:100%;min-height:44px}
