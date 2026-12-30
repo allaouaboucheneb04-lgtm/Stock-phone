@@ -326,3 +326,18 @@ td button{white-space:normal}
  [data-section-key="Ajouter un produit"] input,[data-section-key="Ajouter un produit"] select{min-height:46px;font-size:16px}
  .hub-actions .hub-action{white-space:normal;overflow-wrap:anywhere;min-width:0}
 }
+
+/* Client selection stays inside the current checkout. */
+.client-picker{display:grid;gap:6px;min-width:0}
+.client-open{display:flex;align-items:center;gap:8px;justify-content:center;min-height:46px;white-space:normal}
+.client-open svg{flex-shrink:0;width:19px;height:19px}
+.client-dialog{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:18px;width:min(460px,94vw);max-height:88dvh;overflow:auto;box-sizing:border-box}
+.client-dialog::backdrop{background:#0d241bb3}
+.client-dialog h2,.client-dialog h3{margin:0;font-size:1.15rem}
+.client-dialog form,.client-dialog [data-matches]{display:grid;gap:10px;margin:14px 0;grid-template-columns:minmax(0,1fr)}
+.client-dialog [data-matches]{max-height:32dvh;overflow:auto}
+.client-dialog [data-matches]:empty{display:none}
+.client-dialog [data-matches] button{text-align:start;overflow-wrap:anywhere;white-space:normal}
+.client-dialog input,.client-dialog button{min-height:46px;max-width:100%;font-size:16px}
+.client-dialog [data-new]{width:100%}
+.client-dialog [role=alert]{color:var(--danger)}
