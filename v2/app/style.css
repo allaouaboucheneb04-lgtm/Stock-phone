@@ -721,3 +721,9 @@ header .brand,header .header-tools{filter:none!important;opacity:1!important}
 .device-more[open]>summary{margin-bottom:8px}
 .device-more .toolbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .device-more .toolbar button{flex:1 1 auto;font-size:.8rem;padding:8px;min-height:40px}
+
+.device-identity-tools{display:grid;gap:6px;margin:8px 0}
+.device-imei-row{display:grid;gap:4px;padding:9px;border:1px solid #8dbda166;border-radius:10px}
+.device-imei-row bdi{font-variant-numeric:tabular-nums;font-size:.95rem}
+.device-imei-actions{display:flex;flex-wrap:wrap;gap:5px}
+.device-imei-actions button{flex:1 1 auto;font-size:.75rem;min-height:36px;padding:6px}
