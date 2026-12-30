@@ -603,13 +603,14 @@ Object.assign(AR,{
 });
 async function deviceCommerce(i){
  if(i?.status==='transit'&&S.p){
-  if(!S.s)return '<p class="muted">Choisis le magasin de destination pour réceptionner ce téléphone.</p>';
-  const ctx=context(),scope=cartScope();
-  return form('Confirmer la réception','<p class="full">Confirme uniquement si le téléphone est physiquement arrivé au magasin sélectionné.</p>',async(d,k)=>{
-   if(cartScope()!==scope||S.device!==i.id)throw Error('Actualise la fiche.');
-   const lots=await read('receive.lots',ctx);const candidates=Array.isArray(lots)?lots:lots.items||[];
-   for(const lot of candidates){if(i.lot_id&&lot.id!==i.lot_id)continue;const result=await read('receive.items',{...ctx,lot_id:lot.id});const items=Array.isArray(result)?result:result.items||[];if(items.some(x=>x.id===i.id))return mutations('lot.receive',{...ctx,lot_id:lot.id,ids:[i.id]},k);}
-   throw Error('Téléphone non réceptionnable dans ce magasin.');
+  const ctx=context(),scope=cartScope(),choices=stores.slice();
+  if(!choices.length)return '<p class="muted">Aucun magasin accessible dans cet espace. Ouvre le lot dans l’entreprise destinataire.</p>';
+  return form('Confirmer la réception',selectMarkup('receiving_store','Magasin de réception',options(choices),choices.length===1?choices[0].id:'')+'<p class="full">Confirme uniquement si le téléphone est physiquement arrivé au magasin choisi.</p>',async(d,k)=>{
+   if(cartScope()!==scope||S.device!==i.id||!choices.some(x=>x.id===d.receiving_store))throw Error('Actualise la fiche et choisis un magasin valide.');
+   const target={...ctx,store_id:d.receiving_store};
+   const lots=await read('receive.lots',target);const candidates=Array.isArray(lots)?lots:lots.items||[];
+   for(const lot of candidates){if(i.lot_id&&lot.id!==i.lot_id)continue;const result=await read('receive.items',{...target,lot_id:lot.id});const items=Array.isArray(result)?result:result.items||[];if(items.some(x=>x.id===i.id))return mutations('lot.receive',{...target,lot_id:lot.id,ids:[i.id]},k);}
+   throw Error('Ce téléphone ne figure pas dans les lots réceptionnables du magasin choisi. Vérifie la destination et les permissions depuis le lot.');
   });
  }
  if(i?.tracking!=='serial'||!['available','reserved','sold'].includes(i.status))return '';
