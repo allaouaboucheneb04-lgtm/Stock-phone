@@ -621,3 +621,6 @@ td button{white-space:normal}
 
 /* V2.61 compact partner funding */
 .funding-summary{display:grid;gap:8px;margin:12px 0}.funding-summary-currency{background:#f1f6f3;border-radius:10px;padding:10px;display:grid;gap:5px}.funding-summary-currency>strong{font-size:20px;color:#245c43}.funding-summary-currency progress{width:100%;height:7px;accent-color:#548c6e}.funding-summary-line{display:flex;justify-content:space-between;gap:8px;font-size:12px}.funding-summary-line b{text-align:end;white-space:nowrap}.funding-expand>summary{cursor:pointer;padding:10px;text-align:center;color:#245c43;font-weight:600}.funding-expand:not([open]){margin-bottom:0}
+
+/* V2.62 home month filter alignment */
+.home-month-filter form{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;align-items:end!important;gap:10px!important}.home-month-filter form>*{min-width:0!important;max-width:100%!important;grid-column:auto!important;margin:0!important}.home-month-filter input[type="month"]{display:block;width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box}.home-month-filter button[type="submit"]{width:100%!important;min-width:0!important;margin:0!important;box-sizing:border-box;min-height:46px}
