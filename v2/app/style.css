@@ -671,3 +671,12 @@ header .brand,header .header-tools{filter:none!important;opacity:1!important}
 [data-section-key="Stock"] .stock-result{font-size:.75rem;margin:6px 0}
 [data-section-key="Stock"] .stock-bulk{padding:7px;gap:5px;font-size:.75rem}
 [data-section-key="Stock"] .stock-bulk button{min-height:36px;font-size:.7rem;padding:6px}
+
+/* V2.77 search layout correction */
+[data-section-key="Recherche stock"]{grid-template-columns:minmax(0,1fr) auto}
+[data-section-key="Recherche stock"]>form{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:6px!important;width:100%;align-items:center}
+[data-section-key="Recherche stock"]>form>label{grid-column:1!important;width:100%!important;min-width:0!important;margin:0!important}
+[data-section-key="Recherche stock"]>form>button{grid-column:2!important;width:auto!important;min-width:0!important;margin:0!important}
+[data-section-key="Recherche stock"]>form input{display:block;width:100%!important;box-sizing:border-box}
+[data-section-key="Stock"] .stock-extra-filters:not([open]){display:flex;align-items:center;min-height:42px}
+[data-section-key="Stock"] .stock-view-switch button{height:42px;min-height:42px;margin:0}
