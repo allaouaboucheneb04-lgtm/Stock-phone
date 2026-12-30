@@ -624,3 +624,8 @@ td button{white-space:normal}
 
 /* V2.62 home month filter alignment */
 .home-month-filter form{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;align-items:end!important;gap:10px!important}.home-month-filter form>*{min-width:0!important;max-width:100%!important;grid-column:auto!important;margin:0!important}.home-month-filter input[type="month"]{display:block;width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box}.home-month-filter button[type="submit"]{width:100%!important;min-width:0!important;margin:0!important;box-sizing:border-box;min-height:46px}
+
+/* V2.63 iOS safe area and month filter */
+header{background:#142c23!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;top:0!important;padding-top:calc(env(safe-area-inset-top,0px) + 14px)!important;box-sizing:border-box;flex-shrink:0}
+header .brand,header .header-tools{filter:none!important;opacity:1!important}
+@media(max-width:600px){.home-month-filter form{grid-template-columns:minmax(0,1fr)!important;gap:8px!important}.home-month-filter form>*{width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important}.home-month-filter input[type="month"]{-webkit-appearance:none;appearance:none;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important}.home-month-filter button[type="submit"]{width:100%!important;min-height:46px!important;transform:none!important;position:static!important}}
