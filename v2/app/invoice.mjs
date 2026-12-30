@@ -28,6 +28,15 @@ export async function extractPDF(file){
 // The user must review all fields; no currency or missing price is inferred.
 export function suggestRows(text,currency=''){
  const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ // A PDF can emit the price columns as a separate line immediately after the description.
+ for(let i=0;i<lines.length;i++){
+  if(!/^Used\s+Cellphones\b/i.test(lines[i])||/\s\d+\s+\$?[\d,]+\.\d{2}\s+\$?[\d,]+\.\d{2}$/.test(lines[i]))continue;
+  let suffix='',j=i+1;
+  while(j<lines.length&&j<=i+4&&/^(?:[A-Z]|\d{1,3}|\$?[\d,]+\.\d{2})(?:\s+(?:[A-Z]|\d{1,3}|\$?[\d,]+\.\d{2}))*$/i.test(lines[j])){
+   suffix+=' '+lines[j++];
+   if(/\s\d+\s+\$?[\d,]+\.\d{2}\s+\$?[\d,]+\.\d{2}$/.test(suffix)){lines[i]+=suffix;lines.splice(i+1,j-i-1);break;}
+  }
+ }
  if(lines.some(x=>/^Used\s+Cellphones\b/i.test(x))){
   const rows=[], seen=new Set();let group=null;
   const amount=s=>minor(s.replace(/,/g,''));
