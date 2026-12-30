@@ -695,3 +695,12 @@ header .brand,header .header-tools{filter:none!important;opacity:1!important}
 .home-stock-counts b{font-size:1.25rem;color:white}
 .home-stock-counts small{font-size:.75rem;color:#c0d6c8}
 .home-stock-summary button{margin-top:6px;background:#e3efe7;color:#142c23}
+
+.home-activity-list{display:grid;gap:0}
+.home-activity-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.home-activity-row:last-child{border-bottom:0}
+.home-activity-icon{display:grid;place-items:center;flex:0 0 36px;height:36px;border-radius:10px;background:#e3efe7;color:#24543f}
+.home-activity-icon svg{width:20px;height:20px}
+.home-activity-text{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.home-activity-text strong{font-size:.88rem}
+.home-activity-text small{font-size:.75rem;color:var(--muted)}
