@@ -281,7 +281,10 @@ function partnershipOverview(f){
  const balances=currencySums(wallets,'balance').map(([cur,v])=>metric('Solde '+cur,fmt(v,cur))).join('');
  const sales=(partner.sales||[]).map(x=>metric('Ventes encaissées',fmt(x.paid_minor,x.currency))+metric('Créances clients',fmt(x.receivable_minor,x.currency))).join('');
  const debts=(partner.supplier_debts||[]).map(x=>metric('Dettes fournisseurs',fmt(x.due_minor,x.currency))).join('');
- return stock+'<div class="grid">'+balances+sales+debts+'</div><div class="hub-actions">'+tabAction('Mises de fonds','Mises de fonds','Caisses')+tabAction('Contrat','Contrats','Partenariats')+tabAction('Confirmations','Confirmations','Confirmations')+'</div>';
+ const capitalRows=f?.parties||[];
+ const capital=currencySums(capitalRows,'capital_minor').map(([cur,v])=>'<div class="partner-capital-value">'+esc(fmt(v,cur))+'</div>').join('');
+ const hero='<div class="partner-capital-hero"><small>'+esc(t('Capital restant confirmé'))+'</small>'+(capital||'<div class="partner-capital-value">—</div>')+'<div class="partner-capital-parties">'+partner.parties.map(p=>'<div><strong>'+esc(p.name)+'</strong>'+capitalRows.filter(x=>x.party_id===p.id).map(x=>'<span>'+esc(fmt(x.capital_minor,x.currency))+'</span>').join('')+'</div>').join('')+'</div></div>';
+ return hero+'<div class="partner-quick-nav">'+pageAction('Finances','Caisses')+pageAction('Lots','Lots')+pageAction('Validations','Confirmations')+tabAction('Contrat','Contrats','Partenariats')+'</div>'+stock+'<div class="grid">'+balances+sales+debts+'</div><div class="hub-actions">'+tabAction('Mises de fonds','Mises de fonds','Caisses')+tabAction('Contrat','Contrats','Partenariats')+tabAction('Confirmations','Confirmations','Confirmations')+'</div>';
 }
 async function viewPartners(){
  const merchants=merchantEnterprises();
