@@ -1,7 +1,7 @@
 -- Synthetic data; run the whole script (ends with rollback).
 BEGIN;
 DO $$
-DECLARE emp uuid; st uuid; st2 uuid; prod uuid; pr2 uuid; j2 jsonb; a uuid; b uuid; e uuid; f uuid; p uuid; wd uuid; wc uuid; req uuid; ce uuid; j jsonb; v jsonb; ctx jsonb; cl jsonb; ident1 jsonb:=jsonb_build_object('role','authenticated','sub','test-'||gen_random_uuid(),'email','test1@example.invalid','iss','https://securetoken.google.com/stock-phone-8179e','aud','stock-phone-8179e','email_verified',true); ident2 jsonb:=ident1||jsonb_build_object('sub','test-'||gen_random_uuid(),'email','test2@example.invalid');
+DECLARE p0 uuid; pr0 uuid; emp uuid; st uuid; st2 uuid; prod uuid; pr2 uuid; j2 jsonb; a uuid; b uuid; e uuid; f uuid; p uuid; wd uuid; wc uuid; req uuid; ce uuid; j jsonb; v jsonb; ctx jsonb; cl jsonb; ident1 jsonb:=jsonb_build_object('role','authenticated','sub','test-'||gen_random_uuid(),'email','test1@example.invalid','iss','https://securetoken.google.com/stock-phone-8179e','aud','stock-phone-8179e','email_verified',true); ident2 jsonb:=ident1||jsonb_build_object('sub','test-'||gen_random_uuid(),'email','test2@example.invalid');
 BEGIN
  PERFORM set_config('request.jwt.claims',ident1::text,true); a:=stock_v2.actor();
  PERFORM set_config('request.jwt.claims',ident2::text,true); b:=stock_v2.actor();
@@ -61,6 +61,12 @@ BEGIN
  IF j->>'count'<>'1' OR (j->'valuation'->>'cost_dzd')::numeric<>20000 THEN RAISE EXCEPTION 'Location/status filter wrong';END IF;
  j:=public.stock_phone_v2('stock.inventory',ctx||jsonb_build_object('status','sold'),NULL);
  IF j->>'count'<>'1' OR j->'valuation'->>'stock_count'<>'0' THEN RAISE EXCEPTION 'Sold stock counted in value'; END IF;
+ INSERT INTO stock_v2.partnerships(name,currency,status) VALUES('Rollback no rate','DZD','draft') RETURNING id INTO p0;
+ INSERT INTO stock_v2.partnership_parties VALUES(p0,e),(p0,f);
+ INSERT INTO stock_v2.products(enterprise_id,partnership_id,name,category,tracking,attributes) VALUES(e,p0,'No rate','Phone','quantity','{}') RETURNING id INTO pr0;
+ INSERT INTO stock_v2.inventory(enterprise_id,partnership_id,product_id,store_id,quantity,remaining,purchase_currency,purchase_cost_minor,transport_currency,transport_cost_minor,status,commercial_country) VALUES(e,p0,pr0,st,4,2,'CAD',1000,'DZD',100,'available','DZ');
+ j:=public.stock_phone_v2('stock.inventory',ctx||jsonb_build_object('partnership_id',p0),NULL);
+ IF j->>'rate' IS NOT NULL OR j->'valuation'->>'cost_dzd' IS NOT NULL OR j->'valuation'->>'cost_cad' IS NOT NULL OR (j->'valuation'->'native'->0->>'amount_minor')::numeric<>500 OR (j->'valuation'->'native'->1->>'amount_minor')::numeric<>50 THEN RAISE EXCEPTION 'Missing-rate or quantity prorating mismatch: %',j-'rows';END IF;
  PERFORM set_config('request.jwt.claims',(ident1||jsonb_build_object('sub','test-'||gen_random_uuid(),'email','employee@example.invalid'))::text,true); emp:=stock_v2.actor();
  INSERT INTO stock_v2.memberships(enterprise_id,account_id,role) VALUES(e,emp,'employee');
  INSERT INTO stock_v2.store_permissions(enterprise_id,account_id,store_id,permission) VALUES(e,emp,st,'stock');
@@ -70,4 +76,4 @@ BEGIN
  IF j->>'count'<>'0' THEN RAISE EXCEPTION 'Employee accessed other store'; END IF;
 END $$;
 ROLLBACK;
-SELECT 'passed: weighted stock valuation, 55 records with pagination, filters, sold exclusion, employee privacy' AS result;
+SELECT 'passed: weighted stock valuation, 55 records with pagination, filters, sold exclusion, missing rate, partial quantity, employee privacy' AS result;
