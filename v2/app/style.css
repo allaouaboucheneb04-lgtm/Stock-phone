@@ -1138,3 +1138,21 @@ label.client-rule-check span{flex:1;min-width:0;overflow-wrap:anywhere;white-spa
 .ship97 [data-count]{background:#e7f2ea;color:#142c23;padding:12px;border-radius:12px}
 .ship97 [data-body],.track127 .form-grid,.track127 input{min-width:0;max-width:100%}
 @media(max-width:480px){.track127 .form-grid{grid-template-columns:minmax(0,1fr)}.track127{padding:12px}.route127 button{flex-grow:1}.track127 .journey97-fast{display:grid;grid-template-columns:auto minmax(0,1fr) auto}}
+
+/* V2.128 — compact lot detail, presentation only */
+.lot-v3-hero{background:linear-gradient(145deg,#142c23,#234b39);color:#fff;border-color:#234b39;padding:16px;gap:10px;border-radius:18px}
+.lot-v3-hero .lot-v3-title h2{color:#fff;font-size:1.25rem;letter-spacing:.025em}
+.lot-v3-hero .lot-v3-title small,.lot-v3-hero .lot-v3-meta,.lot-v3-hero .lot-v3-progress,.lot-v3-hero .lot-v3-timeline>div{color:#c6d9ce}
+.lot-v3-hero .lot-route{background:#ffffff0d;border:1px solid #ffffff20;padding:10px}
+.lot-v3-hero .lot-route small{color:#bcd2c4}.lot-v3-hero .lot-route strong{color:#fff}.lot-v3-hero .lot-route>span{color:#d6ad70}
+.lot-v3-hero .lot-v3-counts>div{background:#ffffff0d;border:1px solid #ffffff20;padding:8px 3px}
+.lot-v3-hero .lot-v3-counts strong,.lot-v3-hero .lot-v3-progress strong{color:#fff}
+.lot-v3-hero .lot-v3-counts span{color:#c6d9ce;font-size:.68rem}
+.lot-v3-hero .lot-v3-timeline i,.lot-v3-hero progress::-webkit-progress-bar{background:#ffffff25}
+.lot-v3-hero .lot-v3-timeline .done i,.lot-v3-hero progress::-webkit-progress-value{background:#d6ad70}
+.lot-v3-hero .lot-v3-timeline .done{color:#f1d3a5}
+.lot-ref128{font-size:.7rem;color:#c6d9ce;margin-top:4px}.lot-ref128 summary{cursor:pointer}.lot-ref128 bdi{display:block;overflow-wrap:anywhere;margin-top:5px;user-select:all}
+.lot-v3-back{margin:4px 0;gap:0}.lot-v3-back button{min-height:44px;background:transparent;border-color:transparent;padding-inline:4px;font-size:.86rem}
+.lot-v3-hero+.track127{margin-block:8px;padding:10px 12px;border-radius:14px}
+.lot-v3-hero+.track127 .route127 strong{flex-basis:100px;font-size:.9rem}
+@media(max-width:480px){.lot-v3-hero{padding:13px;gap:9px}.lot-v3-hero .lot-v3-counts{gap:5px}.lot-v3-hero .lot-v3-counts strong{font-size:1.2rem}.lot-v3-hero .lot-v3-timeline>div{font-size:.65rem}}
