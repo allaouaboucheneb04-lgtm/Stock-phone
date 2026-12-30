@@ -13,24 +13,40 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           python - <<'PY'
-          import urllib.request, re, html, json
+          import urllib.request, urllib.parse, http.cookiejar, json
+          from html.parser import HTMLParser
+          from datetime import datetime
           from pathlib import Path
-          url='https://www.babalweb.net/finance/cours-dinar-algerien-informel.php'
-          with urllib.request.urlopen(url, timeout=30) as response:
-              raw=response.read().decode('utf-8')
-          s=html.unescape(re.sub(r'<[^>]+>', ' ', raw))
-          s=re.sub(r'\s+', ' ', s)
+          class Page(HTMLParser):
+              token=None
+              def handle_starttag(self, tag, attrs):
+                  d=dict(attrs)
+                  if tag=='input' and d.get('id')=='afous':
+                      self.token=d.get('value')
+          base='https://www.forexalgerie.com/'
+          client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+          client.addheaders=[('User-Agent','Mozilla/5.0')]
+          page=Page()
+          with client.open(base,timeout=30) as response:
+              page.feed(response.read().decode('utf-8',errors='replace'))
+          if not page.token: raise ValueError('Missing public form parameter')
+          req=urllib.request.Request(base+'connect/updateExchange.php',data=urllib.parse.urlencode({'afous':page.token}).encode(),headers={'Referer':base,'Content-Type':'application/x-www-form-urlencoded'})
+          with client.open(req,timeout=30) as response:
+              obj=json.load(response)[1]
           rates={}
           for code in ['CAD','EUR','USD']:
-              m=re.search(r'\b'+code+r'-DZD\s+1\s+[^0-9]+([0-9]+[.,][0-9]+)\s+Achat\s+([0-9]+[.,][0-9]+)\s+Vente',s)
-              if not m: raise ValueError(code)
-              a,b=[float(x.replace(',','.')) for x in m.groups()]
+              a,b=[float(obj[code.lower()+'_'+k]) for k in ['buy','sell']]
               if not 0<a<=b<10000: raise ValueError(code)
               rates[code]=[a,b]
-          date=re.search(r'mise-à-jour\s*:\s*(\d{2}-\d{2}-\d{4}\s+\d{2}:\d{2})',s)
-          if not date: raise ValueError('Missing source date')
-          p=Path('v2/app/market-rates.json')
-          p.write_text(json.dumps({'sourceDate':date.group(1),'rates':rates},indent=2)+'\n')
+          raw=str(obj['create_date_time']).strip()
+          date=None
+          for fmt in ['%Y-%m-%d %H:%M:%S','%Y-%m-%d %H:%M','%d-%m-%Y %H:%M:%S','%d-%m-%Y %H:%M','%d/%m/%Y %H:%M:%S','%d/%m/%Y %H:%M']:
+              try:
+                  date=datetime.strptime(raw,fmt).strftime('%d-%m-%Y %H:%M')
+                  break
+              except ValueError: pass
+          if not date: raise ValueError('Unrecognized source date')
+          Path('v2/app/market-rates.json').write_text(json.dumps({'source':'Forex Algérie','sourceDate':date,'rates':rates},indent=2)+'\\n')
           PY
           git config user.name github-actions
           git config user.email github-actions@github.com
