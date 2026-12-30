@@ -1,0 +1,40 @@
+DO $patch$ DECLARE def text; BEGIN SELECT pg_get_functiondef('stock_v2.purchase_session_api(text,jsonb,uuid)'::regprocedure) INTO def; IF strpos(def,$old$'invoice_reference',coalesce(nullif(g->>'invoice_reference',''),'ACH-'||sid::text),'wallet_id'$old$)=0 THEN RAISE EXCEPTION 'Unexpected session function'; END IF; EXECUTE replace(def,$old$'invoice_reference',coalesce(nullif(g->>'invoice_reference',''),'ACH-'||sid::text),'wallet_id'$old$,$new$'invoice_reference',CASE WHEN jsonb_array_length(d->'groups')=1 THEN coalesce(nullif(g->>'invoice_reference',''),'ACH-'||sid::text) ELSE coalesce(nullif(g->>'invoice_reference',''),'ACH-'||sid::text)||' / '||coalesce(g->>'destination_enterprise_id','personal') END,'wallet_id'$new$); END $patch$;
+DO $test$
+DECLARE a uuid; e uuid:=gen_random_uuid(); dest uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); s uuid:=gen_random_uuid(); k uuid:=gen_random_uuid(); uid text:='test-lot-'||gen_random_uuid()::text; item jsonb; payload jsonb; r jsonb; replay jsonb; l uuid; failed boolean; sid uuid:=gen_random_uuid(); partner_actor uuid; partner_uid text:='test-lot-'||gen_random_uuid()::text; scope jsonb; save_data jsonb; commit_data jsonb;
+BEGIN
+ BEGIN
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',uid,'email',uid||'@example.invalid','email_verified','true','iss','https://securetoken.google.com/stock-phone-8179e','aud','stock-phone-8179e')::text,true);
+  a:=stock_v2.actor();
+  INSERT INTO stock_v2.enterprises(id,name) VALUES(e,'Rollback test source'),(dest,'Rollback test destination');
+  INSERT INTO stock_v2.memberships(enterprise_id,account_id,role) VALUES(e,a,'owner');
+  INSERT INTO stock_v2.stores(id,enterprise_id,name,country) VALUES(s,e,'Rollback test store','CA');
+  INSERT INTO stock_v2.partnerships(id,name,currency,status) VALUES(p,'Rollback test partnership','CAD','draft');
+  INSERT INTO stock_v2.partnership_parties VALUES(p,e),(p,dest);
+  INSERT INTO stock_v2.contracts(partnership_id,version,terms) VALUES(p,1,'{}');
+  UPDATE stock_v2.partnerships SET status='active',active_version=1 WHERE id=p;
+  scope:=jsonb_build_object('enterprise_id',e,'partnership_id',p,'store_id',s,'session_id',sid);
+  save_data:=scope||jsonb_build_object('revision',0,'access','suggest','observer_id',dest,'show_prices',false,'state',jsonb_build_object('rows',jsonb_build_array('private IMEI'),'preview',jsonb_build_array(jsonb_build_object('name','iPhone test','quantity','1','price','50000','currency','CAD'))));
+  r:=stock_v2.api('purchase.session.save',save_data,null);
+  IF (r->>'revision')::int<>1 THEN RAISE EXCEPTION 'Save failed'; END IF;
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',partner_uid,'email',partner_uid||'@example.invalid','email_verified','true','iss','https://securetoken.google.com/stock-phone-8179e','aud','stock-phone-8179e')::text,true);
+  partner_actor:=stock_v2.actor();
+  INSERT INTO stock_v2.memberships(enterprise_id,account_id,role) VALUES(dest,partner_actor,'owner');
+  r:=stock_v2.api('purchase.session.get',scope||jsonb_build_object('enterprise_id',dest),null);
+  IF (r->'state' ? 'rows') OR (r->'state'->'preview'->0 ? 'price') OR (r->>'owned')::boolean THEN RAISE EXCEPTION 'Observer privacy failed'; END IF;
+  PERFORM stock_v2.api('purchase.session.comment',scope||jsonb_build_object('enterprise_id',dest,'message','Test suggestion'),null);
+  failed:=false; BEGIN PERFORM stock_v2.api('purchase.session.save',save_data||jsonb_build_object('enterprise_id',dest,'revision',1),null); EXCEPTION WHEN OTHERS THEN failed:=true; END;
+  IF NOT failed THEN RAISE EXCEPTION 'Observer edit allowed'; END IF;
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',uid,'email',uid||'@example.invalid','email_verified','true','iss','https://securetoken.google.com/stock-phone-8179e','aud','stock-phone-8179e')::text,true);
+  item:=jsonb_build_object('name','Rollback test phone','category','Téléphone','tracking','quantity','quantity','1','purchase_currency','CAD','purchase_cost_minor','50000','transport_currency','CAD','transport_cost_minor','0','attributes',jsonb_build_object('commercial_country','DZ'));
+  commit_data:=scope||jsonb_build_object('revision',1,'groups',jsonb_build_array(jsonb_build_object('supplier','Test','destination_enterprise_id',dest,'items',jsonb_build_array(item))));
+  failed:=false; BEGIN PERFORM stock_v2.api('purchase.session.finalize',commit_data||jsonb_build_object('groups',(commit_data->'groups')||jsonb_build_array(jsonb_build_object('supplier','Test','destination_enterprise_id',gen_random_uuid(),'items',jsonb_build_array(item)))),gen_random_uuid()); EXCEPTION WHEN OTHERS THEN failed:=true; END;
+  IF NOT failed OR (SELECT count(*) FROM stock_v2.lots WHERE partnership_id=p)<>0 THEN RAISE EXCEPTION 'Multi-group rollback failed'; END IF;
+  commit_data:=commit_data||jsonb_build_object('groups',(commit_data->'groups')||jsonb_build_array(jsonb_build_object('supplier','Test','destination_enterprise_id',e,'items',jsonb_build_array(item||jsonb_build_object('attributes',jsonb_build_object('commercial_country','CA'))))));
+  r:=stock_v2.api('purchase.session.finalize',commit_data,gen_random_uuid());
+  IF (r->>'imported')::int<>2 OR (SELECT count(*) FROM stock_v2.lots WHERE partnership_id=p)<>2 THEN RAISE EXCEPTION 'Finalize failed'; END IF;
+  replay:=stock_v2.api('purchase.session.finalize',commit_data,gen_random_uuid());
+  IF replay IS DISTINCT FROM r OR (SELECT count(*) FROM stock_v2.lots WHERE partnership_id=p)<>2 THEN RAISE EXCEPTION 'Duplicate finalization'; END IF;
+  RAISE EXCEPTION USING ERRCODE='ZX001',MESSAGE='Rollback synthetic fixture';
+ EXCEPTION WHEN SQLSTATE 'ZX001' THEN NULL;
+ END;
+END $test$;
