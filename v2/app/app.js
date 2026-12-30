@@ -1046,13 +1046,46 @@ function previewLabel(item){
  dialog.querySelector('[data-share]').onclick=async()=>{try{await img.decode();const c=document.createElement('canvas');c.width=640;c.height=560;const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,180,20,280,280);const bw=Math.min(580,barcode.width);ctx.drawImage(barcode,(640-bw)/2,320,bw,100);ctx.fillStyle='#111';ctx.textAlign='center';ctx.font='20px sans-serif';ctx.fillText(code,320,460);ctx.font='18px sans-serif';ctx.fillText(item.name,320,500,600);const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));if(!blob)throw Error('Image indisponible');const file=new File([blob],'IMEI-'+code+'.png',{type:'image/png'});if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});}else{const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=file.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}}catch(e){if(e.name!=='AbortError')notify(e.message,true);}};
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
 }
+function labelPdf(canvas) {
+  const {width, height} = canvas;
+  const pixels = canvas.getContext('2d').getImageData(0,0,width,height).data;
+  let hex = '';
+  for (let pixel=0; pixel<width*height; pixel+=8) {
+    let byte=0;
+    for (let bit=0; bit<8; bit++) byte = byte*2 + Number(pixels[(pixel+bit)*4] >= 128);
+    hex += byte.toString(16).padStart(2,'0');
+  }
+  const w=(50*72/25.4).toFixed(5), h=(25*72/25.4).toFixed(5);
+  const draw='q '+w+' 0 0 '+h+' 0 0 cm /Label Do Q';
+  const objects=[
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+w+' '+h+'] /Resources << /XObject << /Label 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /XObject /Subtype /Image /Width '+width+' /Height '+height+' /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /ASCIIHexDecode /Length '+(hex.length+1)+' >>\nstream\n'+hex+'>\nendstream',
+    '<< /Length '+draw.length+' >>\nstream\n'+draw+'\nendstream'
+  ];
+  let pdf='%PDF-1.4\n';
+  const offsets=[];
+  for (const obj of objects) {
+    offsets.push(pdf.length);
+    pdf+=offsets.length+' 0 obj\n'+obj+'\nendobj\n';
+  }
+  const xref=pdf.length;
+  pdf+='xref\n0 6\n0000000000 65535 f \n';
+  for(const offset of offsets) pdf+=String(offset).padStart(10,'0')+' 00000 n \n';
+  pdf+='trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+  return new Blob([pdf],{type:'application/pdf'});
+}
+
+
 function printLabel(item){
  const code=String(item.imei||'');if(!/^\d{15}$/.test(code))throw Error('IMEI à 15 chiffres requis');
- const w=window.open('','_blank');if(!w){notify('Autorise les fenêtres pour imprimer.',true);return;}
- const qr=qrcode(0,'M');qr.addData(code,'Numeric');qr.make();const img=w.document.createElement('img');img.src=qr.createDataURL(4,8);img.style.cssText='width:20mm;height:20mm';
- const barcode=w.document.createElement('canvas');try{globalThis.JsBarcode(barcode,code,{format:'CODE128',height:48,width:2,margin:8,displayValue:true,fontSize:12});barcode.style.width='45mm';}catch{}
- const txt=w.document.createElement('div');txt.textContent=item.name+' · '+deviceIdentity(item);txt.style.font='11px monospace';const style=w.document.createElement('style');style.textContent='@page{size:50mm 45mm;margin:2mm}body{text-align:center;margin:0}canvas,img{display:block;margin:0 auto}';w.document.head.append(style);w.document.body.append(img,barcode,txt);
- img.onload=()=>w.print();
+ const ar=S.lang==='ar',dialog=document.createElement('dialog');dialog.className='label-preview';
+ dialog.innerHTML='<header><strong>'+esc(ar?'طباعة الملصق':'Étiquette 50 × 25 mm')+'</strong><button type="button" class="secondary" data-close>×</button></header><label>'+esc(ar?'النوع':'Format')+'<select><option value="barcode">Code-barres</option><option value="qr">QR code</option></select></label><div class="label-codes"><canvas width="800" height="400"></canvas></div><div class="label-actions"><button type="button" data-print>'+esc(ar?'طباعة أو مشاركة PDF':'Imprimer / partager PDF')+'</button><button type="button" class="secondary" data-download>PDF</button></div><p class="muted">'+esc(ar?'اطبع بالحجم الحقيقي 100٪':'Imprimer à taille réelle (100 %). Sur iPhone, choisir Imprimer dans le menu de partage.')+'</p>';
+ const canvas=dialog.querySelector('canvas'),select=dialog.querySelector('select');let file;
+ function refresh(){const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,800,400);ctx.fillStyle='#000';if(select.value==='barcode'){const target={};globalThis.JsBarcode(target,code,{format:'CODE128',displayValue:false});const bars=target.encodings.map(p=>p.data).join(''),unit=Math.floor(800/(bars.length+20)),left=Math.floor((800-bars.length*unit)/2);for(let i=0;i<bars.length;i++)if(bars[i]==='1')ctx.fillRect(left+i*unit,74,unit,208);}else{const qr=qrcode(0,'M');qr.addData(code,'Numeric');qr.make();const n=qr.getModuleCount(),unit=10,left=Math.floor((800-n*unit)/2);for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect(left+x*unit,62+y*unit,unit,unit);}ctx.textAlign='center';ctx.font='32px monospace';ctx.fillText('IMEI '+code,400,337);ctx.font='bold 28px sans-serif';ctx.fillText(item.name,400,378,730);file=new File([labelPdf(canvas)],'IMEI-'+code+'.pdf',{type:'application/pdf'});}
+ function download(){const url=URL.createObjectURL(file),link=document.createElement('a');link.href=url;link.download=file.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+ select.onchange=refresh;dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.querySelector('[data-download]').onclick=download;dialog.querySelector('[data-print]').onclick=async()=>{try{if(navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});else download();}catch(e){if(e.name!=='AbortError')notify(e.message,true);}};refresh();dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
 }
 
 Object.assign(AR,{
@@ -1564,7 +1597,7 @@ async function renderOnce(){
   for(const b of buttons){const el=$(b.id);if(!el)continue;el.onclick=async()=>{el.disabled=true;try{const r=await b.handler();if(b.localOnly)return;if(r&&typeof r==='object')notify(r.status?'Statut : '+(statusMap[r.status]||r.status):'Enregistré.');if(navigator.onLine){S.data.clear();await refreshHome();}await render();}catch(e){notify(e.message,true);}finally{el.disabled=false;}};}
  }catch(err){if(generation===S.renderId)$('main').innerHTML='<h1>'+esc(t(S.page))+'</h1><div class="section"><p>'+esc(err.message)+'</p><button id="retry">'+esc(t('Actualiser'))+'</button></div>';if($('retry'))$('retry').onclick=render;}
 }
-function lang(rerender=true){S.preferences=normalizePreferences({...S.preferences,language:S.lang});applyPreferences(S.preferences);$('language').textContent=S.lang==='ar'?'Français':'العربية';$('environment').textContent='V2.122';$('login-tagline').textContent=S.lang==='ar'?'المخزون والمبيعات والشراكات في مساحة إدارة واحدة.':'Stock, ventes et partenariats. Un seul espace de gestion.';$('scope-title').textContent=t('Espace de travail');$('nav-search-label').textContent=t('Rechercher un menu');$('nav-search').placeholder=t('Rechercher');$('login-title').textContent=t('Connexion');$('signin').textContent=t('Se connecter');$('signup').textContent=S.lang==='ar'?'إنشاء حساب':'Créer un compte';$('logout').textContent=t('Déconnexion');$('global-scan').innerHTML=uiIcon('Scanner')+'<span>'+esc(t('Scanner'))+'</span>';$('global-scan').setAttribute('aria-label',t('Scanner'));$('email-label').firstChild.textContent=t('Courriel');$('password-label').textContent=t('Mot de passe');$('password-toggle').textContent=$('auth-password').type==='password'?(S.lang==='ar'?'إظهار':'Afficher'):(S.lang==='ar'?'إخفاء':'Masquer');$('login-notice').textContent=S.lang==='ar'?'سجّل الدخول إلى Stock Phone. البيانات المرحلة تتطلب تأكيد العقد.':"Connecte-toi pour retrouver tes magasins et partenariats.";$('google-label').textContent=S.lang==='ar'?'المتابعة باستخدام Google':'Continuer avec Google';$('login-or').textContent=S.lang==='ar'?'أو بالبريد الإلكتروني':'ou par courriel';$('vault-title').textContent=S.lang==='ar'?'الحماية المحلية':'Protection locale';$('vault-description').textContent=S.lang==='ar'?'توجد عمليات مشفرة من الإصدار السابق على هذا الجهاز. أدخل عبارتها السرية لاستعادتها. لا تُرسل إلى الخادم.':'Des opérations de l’ancienne version restent chiffrées sur cet appareil. Saisis leur phrase secrète une dernière fois pour les récupérer. Elle n’est jamais envoyée au serveur.';$('vault-label').textContent=S.lang==='ar'?'عبارة سرية محلية':'Phrase secrète locale';$('vault-submit').textContent=S.lang==='ar'?'فتح العمليات':'Récupérer les anciennes opérations';connection();if(rerender&&S.session)render();}
+function lang(rerender=true){S.preferences=normalizePreferences({...S.preferences,language:S.lang});applyPreferences(S.preferences);$('language').textContent=S.lang==='ar'?'Français':'العربية';$('environment').textContent='V2.123';$('login-tagline').textContent=S.lang==='ar'?'المخزون والمبيعات والشراكات في مساحة إدارة واحدة.':'Stock, ventes et partenariats. Un seul espace de gestion.';$('scope-title').textContent=t('Espace de travail');$('nav-search-label').textContent=t('Rechercher un menu');$('nav-search').placeholder=t('Rechercher');$('login-title').textContent=t('Connexion');$('signin').textContent=t('Se connecter');$('signup').textContent=S.lang==='ar'?'إنشاء حساب':'Créer un compte';$('logout').textContent=t('Déconnexion');$('global-scan').innerHTML=uiIcon('Scanner')+'<span>'+esc(t('Scanner'))+'</span>';$('global-scan').setAttribute('aria-label',t('Scanner'));$('email-label').firstChild.textContent=t('Courriel');$('password-label').textContent=t('Mot de passe');$('password-toggle').textContent=$('auth-password').type==='password'?(S.lang==='ar'?'إظهار':'Afficher'):(S.lang==='ar'?'إخفاء':'Masquer');$('login-notice').textContent=S.lang==='ar'?'سجّل الدخول إلى Stock Phone. البيانات المرحلة تتطلب تأكيد العقد.':"Connecte-toi pour retrouver tes magasins et partenariats.";$('google-label').textContent=S.lang==='ar'?'المتابعة باستخدام Google':'Continuer avec Google';$('login-or').textContent=S.lang==='ar'?'أو بالبريد الإلكتروني':'ou par courriel';$('vault-title').textContent=S.lang==='ar'?'الحماية المحلية':'Protection locale';$('vault-description').textContent=S.lang==='ar'?'توجد عمليات مشفرة من الإصدار السابق على هذا الجهاز. أدخل عبارتها السرية لاستعادتها. لا تُرسل إلى الخادم.':'Des opérations de l’ancienne version restent chiffrées sur cet appareil. Saisis leur phrase secrète une dernière fois pour les récupérer. Elle n’est jamais envoyée au serveur.';$('vault-label').textContent=S.lang==='ar'?'عبارة سرية محلية':'Phrase secrète locale';$('vault-submit').textContent=S.lang==='ar'?'فتح العمليات':'Récupérer les anciennes opérations';connection();if(rerender&&S.session)render();}
 $('language').onclick=()=>{S.lang=S.lang==='fr'?'ar':'fr';lang();};
 $('password-toggle').onclick=()=>{const input=$('auth-password');input.type=input.type==='password'?'text':'password';$('password-toggle').setAttribute('aria-pressed',String(input.type==='text'));lang(false);};
 globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change',()=>applyPreferences(S.preferences));
