@@ -1110,3 +1110,11 @@ label.client-rule-check span{flex:1;min-width:0;overflow-wrap:anywhere;white-spa
 .device-window .device-imei-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 5px;align-items:center}.device-window .device-imei-row>small{grid-column:1/-1}.device-window .device-imei-row>bdi{grid-column:1;font-size:clamp(12px,3.6vw,16px);overflow-wrap:anywhere}.device-window .device-imei-actions{grid-column:2;display:flex;flex-wrap:nowrap;gap:3px;margin:0}.device-window .device-imei-actions button{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:36px;padding:0;flex:0 0 36px}.device-window .device-imei-actions svg{flex:none}
 
 .label-preview{box-sizing:border-box;width:min(92vw,420px);max-height:90dvh;overflow:auto;border:1px solid #c9ddd1;border-radius:18px;padding:18px;background:var(--surface,#fff);color:inherit}.label-preview::backdrop{background:#142c2377}.label-preview header{display:flex;justify-content:space-between;align-items:center;gap:10px}.label-preview header button{width:40px;min-height:40px;padding:0;font-size:24px}.label-preview h3{text-align:center;margin:14px 0}.label-codes{background:#fff;color:#142c23;padding:12px;border-radius:12px;display:grid;justify-items:center;gap:12px}.label-codes img{width:min(220px,100%);height:auto;image-rendering:pixelated}.label-codes canvas{width:100%;height:auto;max-width:340px}.label-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+
+.ship97 [data-groups]{display:grid;gap:8px;padding:12px;background:#f5f6f8;border:1px solid #d6e3da;border-radius:14px;overflow-wrap:anywhere}
+.ship97 [data-count]{background:#142c23;color:#fff;border-radius:12px;padding:12px;font-variant-numeric:tabular-nums}
+.ship97 [data-items] .journey97-item{flex-wrap:wrap}
+.ship97 [data-items] .journey97-item span{min-width:min(150px,100%)}
+.ship97 [data-items] button[data-op^="undo:"]{font-size:13px;padding:8px}
+.ship97 [data-body]{grid-template-columns:minmax(0,1fr)}
+.ship97 [data-breakdown]:empty{display:none}

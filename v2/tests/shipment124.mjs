@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const src=fs.readFileSync(new URL('../app/app.js',import.meta.url),'utf8');
+const {pool,groups,toggle}=new Function(src.slice(src.indexOf('function shipPool124'),src.indexOf('async function shipping97'))+';return {pool:shipPool124,groups:shipGroups124,toggle:toggleGroup124}')();
+const stock=Array.from({length:51},(_,i)=>({id:String(i),origin:i<30?'lot-a':i<50?'lot-b':null,ref:'Téléphones'}));
+assert.equal(pool(stock,'part','lot-a').length,30);
+assert.equal(pool(stock,'full','lot-b').length,20);
+assert.equal(pool(stock,'part',null).length,0);
+const ids=new Set(['2','50']),checks=new Set(['2','50']);
+const g=groups(pool(stock,'mixed',null),ids);
+assert.deepEqual(g.map(x=>x.selected),[1,0,1]);
+toggle(g[1],ids,checks);
+assert.equal(ids.size,22);assert.equal(checks.size,2);
+toggle(g[0],ids,checks);assert.equal(ids.size,51);
+toggle(g[0],ids,checks);assert.equal(ids.size,21);
+assert.deepEqual([...checks],['50']);
+assert.equal(stock.length,51);
+console.log('OK · expédition partielle, lots combinés, vérifications indépendantes');

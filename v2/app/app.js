@@ -1291,7 +1291,7 @@ function inventoryList(items,commerce='',dashboard){
  if(selected){
   const i=selected,store=(S.p&&i.commerce_scope)||stores.find(x=>x.id===(i.store_id||S.s))||{name:i.store_name};
   const specs=[['En stock depuis',i.entered_at?date(i.entered_at):null],['Lot',i.lot_reference],['IMEI 1',i.imei],['IMEI 2',i.imei2],['Numéro de série',i.serial],['Catégorie',i.category],['Stockage',i.attributes?.storage],['Couleur',i.attributes?.color],['Pays de vente',i.commercial_country],['Quantité',i.remaining]];
-  specs.push(['Boîte',({sealed:'Scellée',open:'Ouverte',none:'Sans boîte'})[i.attributes?.box]],['Grade',i.attributes?.grade],['Batterie',i.attributes?.battery==null?'Non vérifiée':i.attributes.battery+' %'],['Cycles',i.attributes?.cycles]);const baseSpecCount=specs.length;
+  specs.push(['Boîte',({sealed:'Scellée',open:'Ouverte',none:'Sans boîte'})[i.attributes?.box]],['Grade',i.attributes?.grade],['Batterie',i.attributes?.battery==null?'Non vérifiée':i.attributes.battery+' %'],['Cycles',i.attributes?.cycles],['État du téléphone',i.attributes?.condition],['Batterie remplacée',({yes:'Oui',no:'Non'})[i.attributes?.replacement]]);const baseSpecCount=specs.length;
   if(dashboard.financial&&i.purchase_cost_minor!=null)specs.push(['Achat',fmt(i.purchase_cost_minor,i.purchase_currency)]);
   if(dashboard.financial&&i.transport_currency&&i.transport_cost_minor!=null)specs.push(['Transport',fmt(i.transport_cost_minor,i.transport_currency)]);
   if(dashboard.financial){if(i.cost_dzd!=null)specs.push(['Prix de revient DZD',fmt(i.cost_dzd,'DZD')]);if(i.cost_cad!=null)specs.push(['Prix de revient CAD',fmt(i.cost_cad,'CAD')]);if(dashboard.rate!=null)specs.push(['Taux moyen pondéré',stockRate(dashboard.rate)]);for(const x of i.extra_costs||[])specs.push(['Frais supplémentaires',fmt(x.amount_minor,x.currency)]);const cost=i.suggested_currency==='DZD'?i.cost_dzd:i.suggested_currency==='CAD'?i.cost_cad:null;if(cost!=null&&i.suggested_minor!=null&&i.tracking==='serial')specs.push(['Marge prévisionnelle',fmt(Number(i.suggested_minor)-Number(cost),i.suggested_currency)]);}
@@ -1597,7 +1597,7 @@ async function renderOnce(){
   for(const b of buttons){const el=$(b.id);if(!el)continue;el.onclick=async()=>{el.disabled=true;try{const r=await b.handler();if(b.localOnly)return;if(r&&typeof r==='object')notify(r.status?'Statut : '+(statusMap[r.status]||r.status):'Enregistré.');if(navigator.onLine){S.data.clear();await refreshHome();}await render();}catch(e){notify(e.message,true);}finally{el.disabled=false;}};}
  }catch(err){if(generation===S.renderId)$('main').innerHTML='<h1>'+esc(t(S.page))+'</h1><div class="section"><p>'+esc(err.message)+'</p><button id="retry">'+esc(t('Actualiser'))+'</button></div>';if($('retry'))$('retry').onclick=render;}
 }
-function lang(rerender=true){S.preferences=normalizePreferences({...S.preferences,language:S.lang});applyPreferences(S.preferences);$('language').textContent=S.lang==='ar'?'Français':'العربية';$('environment').textContent='V2.123';$('login-tagline').textContent=S.lang==='ar'?'المخزون والمبيعات والشراكات في مساحة إدارة واحدة.':'Stock, ventes et partenariats. Un seul espace de gestion.';$('scope-title').textContent=t('Espace de travail');$('nav-search-label').textContent=t('Rechercher un menu');$('nav-search').placeholder=t('Rechercher');$('login-title').textContent=t('Connexion');$('signin').textContent=t('Se connecter');$('signup').textContent=S.lang==='ar'?'إنشاء حساب':'Créer un compte';$('logout').textContent=t('Déconnexion');$('global-scan').innerHTML=uiIcon('Scanner')+'<span>'+esc(t('Scanner'))+'</span>';$('global-scan').setAttribute('aria-label',t('Scanner'));$('email-label').firstChild.textContent=t('Courriel');$('password-label').textContent=t('Mot de passe');$('password-toggle').textContent=$('auth-password').type==='password'?(S.lang==='ar'?'إظهار':'Afficher'):(S.lang==='ar'?'إخفاء':'Masquer');$('login-notice').textContent=S.lang==='ar'?'سجّل الدخول إلى Stock Phone. البيانات المرحلة تتطلب تأكيد العقد.':"Connecte-toi pour retrouver tes magasins et partenariats.";$('google-label').textContent=S.lang==='ar'?'المتابعة باستخدام Google':'Continuer avec Google';$('login-or').textContent=S.lang==='ar'?'أو بالبريد الإلكتروني':'ou par courriel';$('vault-title').textContent=S.lang==='ar'?'الحماية المحلية':'Protection locale';$('vault-description').textContent=S.lang==='ar'?'توجد عمليات مشفرة من الإصدار السابق على هذا الجهاز. أدخل عبارتها السرية لاستعادتها. لا تُرسل إلى الخادم.':'Des opérations de l’ancienne version restent chiffrées sur cet appareil. Saisis leur phrase secrète une dernière fois pour les récupérer. Elle n’est jamais envoyée au serveur.';$('vault-label').textContent=S.lang==='ar'?'عبارة سرية محلية':'Phrase secrète locale';$('vault-submit').textContent=S.lang==='ar'?'فتح العمليات':'Récupérer les anciennes opérations';connection();if(rerender&&S.session)render();}
+function lang(rerender=true){S.preferences=normalizePreferences({...S.preferences,language:S.lang});applyPreferences(S.preferences);$('language').textContent=S.lang==='ar'?'Français':'العربية';$('environment').textContent='V2.124';$('login-tagline').textContent=S.lang==='ar'?'المخزون والمبيعات والشراكات في مساحة إدارة واحدة.':'Stock, ventes et partenariats. Un seul espace de gestion.';$('scope-title').textContent=t('Espace de travail');$('nav-search-label').textContent=t('Rechercher un menu');$('nav-search').placeholder=t('Rechercher');$('login-title').textContent=t('Connexion');$('signin').textContent=t('Se connecter');$('signup').textContent=S.lang==='ar'?'إنشاء حساب':'Créer un compte';$('logout').textContent=t('Déconnexion');$('global-scan').innerHTML=uiIcon('Scanner')+'<span>'+esc(t('Scanner'))+'</span>';$('global-scan').setAttribute('aria-label',t('Scanner'));$('email-label').firstChild.textContent=t('Courriel');$('password-label').textContent=t('Mot de passe');$('password-toggle').textContent=$('auth-password').type==='password'?(S.lang==='ar'?'إظهار':'Afficher'):(S.lang==='ar'?'إخفاء':'Masquer');$('login-notice').textContent=S.lang==='ar'?'سجّل الدخول إلى Stock Phone. البيانات المرحلة تتطلب تأكيد العقد.':"Connecte-toi pour retrouver tes magasins et partenariats.";$('google-label').textContent=S.lang==='ar'?'المتابعة باستخدام Google':'Continuer avec Google';$('login-or').textContent=S.lang==='ar'?'أو بالبريد الإلكتروني':'ou par courriel';$('vault-title').textContent=S.lang==='ar'?'الحماية المحلية':'Protection locale';$('vault-description').textContent=S.lang==='ar'?'توجد عمليات مشفرة من الإصدار السابق على هذا الجهاز. أدخل عبارتها السرية لاستعادتها. لا تُرسل إلى الخادم.':'Des opérations de l’ancienne version restent chiffrées sur cet appareil. Saisis leur phrase secrète une dernière fois pour les récupérer. Elle n’est jamais envoyée au serveur.';$('vault-label').textContent=S.lang==='ar'?'عبارة سرية محلية':'Phrase secrète locale';$('vault-submit').textContent=S.lang==='ar'?'فتح العمليات':'Récupérer les anciennes opérations';connection();if(rerender&&S.session)render();}
 $('language').onclick=()=>{S.lang=S.lang==='fr'?'ar':'fr';lang();};
 $('password-toggle').onclick=()=>{const input=$('auth-password');input.type=input.type==='password'?'text':'password';$('password-toggle').setAttribute('aria-pressed',String(input.type==='text'));lang(false);};
 globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change',()=>applyPreferences(S.preferences));
@@ -1666,6 +1666,7 @@ function journey97(root,st,{draw,save,append,line,parsed,reset,key}){
  function paint(){
   const step=st.step;header.innerHTML='<small>'+tx('Étape','المرحلة')+' '+(step+1)+' / 4</small><strong>'+names[step]+'</strong><progress max="4" value="'+(step+1)+'"></progress>';
   for(const [node,visible] of [[settings,!step],[more,!step],[quick,step===1],[manual,step===1],[invoice,step===1],[offer,step===1||step===2],[bulk,step===2],[cart,step>0],[finance,step===3],[pay,step===3],[verified,step===3],[commit,step===3],[q('[data-buy-summary]'),step===3],[q('[data-prev]'),step>0],[q('[data-next]'),step<3]])node.hidden=!visible;
+  q('[data-all]').textContent=st.rows.length&&st.rows.every((_,i)=>!st.excluded[i])?tx('Tout décocher','إلغاء تحديد الكل'):tx('Tout cocher','تحديد الكل');
   if(q('[data-fund]'))q('[data-fund]').hidden=st.settlement!=='full';
   if(step===3&&st.unpriced.some((x,i)=>x&&!st.excluded[i]))commit.disabled=true;
  }
@@ -1709,7 +1710,7 @@ function journey97(root,st,{draw,save,append,line,parsed,reset,key}){
   else if(b.matches('[data-loop]'))await scanCode({imeiOnly:true,each:fast});
   else if(b.matches('[data-spec]'))edit([+b.dataset.spec]);
   else if(b.matches('[data-bulk]'))edit(st.rows.map((_,i)=>i).filter(i=>!st.excluded[i]));
-  else if(b.matches('[data-all]')){st.excluded=[];mark();}
+  else if(b.matches('[data-all]')){st.excluded=st.rows.every((_,i)=>!st.excluded[i])?st.rows.map(()=>true):[];mark();}
  }catch(err){notify(err.message,true);}finally{if(b.matches('[data-fast-add]'))b.disabled=false;}});
  root.addEventListener('change',e=>{if(e.target.matches('[data-keep]')){st.excluded[+e.target.dataset.keep]=!e.target.checked;mark();}else paint();});
  paint();
@@ -1733,6 +1734,22 @@ function manifest97(doc,items){
 function fees97(items,total){
  const n=BigInt(items.length),v=BigInt(amount(total));return Object.fromEntries(items.map((x,i)=>[x.id,String(v/n+(BigInt(i)<v%n?1n:0n))]));
 }
+function shipPool124(stock,mode,lot){
+ return stock.filter(i=>mode==='mixed'||(!!lot&&i.origin===lot));
+}
+function shipGroups124(pool,ids){
+ const groups=new Map();
+ for(const i of pool){
+  const key=i.origin||'unit';
+  if(!groups.has(key))groups.set(key,{key,ref:i.origin?(i.ref||'Lot')+' · '+key.slice(0,6):'Achats unitaires',items:[],selected:0});
+  const group=groups.get(key);group.items.push(i);if(ids.has(i.id))group.selected++;
+ }
+ return [...groups.values()];
+}
+function toggleGroup124(group,ids,checks){
+ const clear=group.items.every(i=>ids.has(i.id));
+ for(const i of group.items){if(clear){ids.delete(i.id);checks.delete(i.id);}else ids.add(i.id);}
+}
 async function shipping97(hit=null,origin=''){
  const d=document.createElement('dialog');d.className='client-dialog journey97-dialog ship97';document.body.append(d);
  const q=s=>d.querySelector(s),btn=(k,label,secondary=false)=>'<button type="button" data-op="'+k+'" class="'+(secondary?'secondary':'')+'">'+esc(t(label))+'</button>';
@@ -1749,19 +1766,41 @@ async function shipping97(hit=null,origin=''){
   draw('<h2>Canada → Algérie</h2>'+(list.routes.length?'<label>Départ · destination<select data-route>'+list.routes.map((r,i)=>'<option value="'+i+'">'+esc([r.source_name+' → '+r.name,r.partner].filter(Boolean).join(' · '))+'</option>').join('')+'</select></label>'+btn('start','Préparer ou demander un envoi'):'<p>Un magasin au Canada et une destination en Algérie dans la même entreprise ou un partenariat actif sont nécessaires.</p>')+'<h3>Suivi</h3>'+list.rows.map(r=>btn('open:'+r.id,state[r.phase]+' · '+r.name+' · '+r.n+' tél. · '+date(r.created_at),true)).join(''));
  }
  function cards(){
-  const picking=!!q('[data-pick]'),arr=picking?pool:x.items;
-  q('[data-items]').innerHTML=arr.map(i=>'<label class="journey97-item">'+(picking?'<input type="checkbox" data-id="'+i.id+'" '+(ids.has(i.id)?'checked ':'')+(mode==='full'?'disabled':'')+'>':'')+'<span><strong>'+esc(i.name)+'</strong><small>'+esc([deviceIdentity(i),i.ref,i.box,i.battery!=null?i.battery+'%':''].filter(Boolean).join(' · '))+'</small></span><b>'+(i.received?'Reçu':received.has(i.id)||checks.has(i.id)&&picking?'✓':'')+'</b></label>').join('');
-  q('[data-count]').textContent=picking?ids.size+' sélectionnés'+(x.sender?' · '+checks.size+' vérifiés':''):x.items.filter(i=>i.received).length+' reçus / '+x.items.length+' · '+received.size+' scannés';
+  const picking=!!q('[data-pick]'),mixed=picking&&mode==='mixed';
+  const groups=picking?shipGroups124(pool,ids):[];
+  const filter=q('[data-source]'),bar=q('[data-groups]');
+  if(bar){
+   bar.hidden=!mixed;
+   const current=filter.value;
+   filter.innerHTML='<option value="">Toutes les origines</option>'+groups.map(g=>'<option value="'+esc(g.key)+'">'+esc(g.ref)+' ('+g.selected+'/'+g.items.length+')</option>').join('');
+   filter.value=mixed&&groups.some(g=>g.key===current)?current:'';
+   const group=groups.find(g=>g.key===filter.value);
+   const b=q('[data-op=group]');b.hidden=!group||group.key==='unit';
+   if(group)b.textContent=group.selected===group.items.length?'Retirer ce lot':'Ajouter tout ce lot';
+   q('[data-breakdown]').textContent=groups.filter(g=>g.selected).map(g=>g.ref+' × '+g.selected).join(' · ');
+  }
+  const arr=!picking?x.items:mixed&&filter.value?groups.find(g=>g.key===filter.value).items:pool;
+  if(picking){
+   q('[data-op=save]').disabled=!ids.size&&(x.sender||!q('[data-wish]')?.value.trim());
+   q('[data-op=scan]').disabled=!pool.length;
+   q('[data-op=add]').disabled=!pool.length;
+  }else if(q('[data-op=receive]'))q('[data-op=receive]').disabled=!received.size;
+  q('[data-items]').innerHTML=arr.map(i=>'<label class="journey97-item">'+(picking?'<input type="checkbox" data-id="'+i.id+'" '+(ids.has(i.id)?'checked ':'')+(mode==='full'?'disabled':'')+'>':'')+'<span><strong>'+esc(i.name)+'</strong><small>'+esc([deviceIdentity(i),i.ref,i.box,i.battery!=null?i.battery+'%':''].filter(Boolean).join(' · '))+'</small></span><b>'+(i.received?'Reçu':received.has(i.id)||checks.has(i.id)&&picking?'✓':'')+'</b>'+(!picking&&received.has(i.id)&&!i.received?btn('undo:'+i.id,'Retirer le scan',true):'')+'</label>').join('');
+  q('[data-count]').textContent=picking?ids.size+' sélectionnés'+(x.sender?' · '+checks.size+' vérifiés · '+(ids.size-checks.size)+' à vérifier':''):x.items.filter(i=>i.received).length+' reçus / '+x.items.length+' · '+received.size+' scannés';
  }
  const scanUi=()=>'<div class="journey97-fast">'+btn('scan','Scanner')+'<input inputmode="numeric" placeholder="IMEI" data-code>'+btn('add','+')+'</div>';
  function selectPool(){
-  pool=x.stock.filter(i=>mode==='mixed'||i.origin===lot&&lot);if(mode==='full')ids=new Set(pool.map(i=>i.id));cards();
+  pool=shipPool124(x.stock,mode,lot);
+  const available=new Set(pool.map(i=>i.id));
+  ids=mode==='full'?available:new Set([...ids].filter(id=>available.has(id)));
+  checks=new Set([...checks].filter(id=>ids.has(id)));
+  cards();
  }
  function picker(){
   const lots=new Map(x.stock.filter(i=>i.origin).map(i=>[i.origin,i.ref]));
   if(!h&&!lots.has(lot)){if(origin)throw Error('Lot absent de ce trajet. Vérifie la destination ou le stock restant.');lot=lots.keys().next().value||'';if(!lot)mode='mixed';}
-  draw('<h3 data-pick>'+esc(x.sender?'Préparer l’envoi':'Demander au partenaire')+' · '+esc(x.destination)+'</h3>'+(h?'<p>'+esc(h.wishes||'')+'</p>':'<select data-mode><option value="part">Une partie du lot</option><option value="full">Tout le stock restant du lot</option><option value="mixed">Combiner plusieurs lots ou achats unitaires</option></select><select data-lot>'+[...lots].map(([id,n])=>'<option value="'+id+'">'+esc(n)+' · '+esc(id.slice(0,6))+'</option>').join('')+'</select><textarea data-wish maxlength="1500" placeholder="Modèles, quantités ou instructions"></textarea>')+scanUi()+'<strong data-count></strong>'+btn('save',h?'Confirmer la préparation':x.sender?'Créer l’expédition':'Envoyer la demande')+'<div data-items></div>');
-  if(!h){q('[data-mode]').value=mode;q('[data-lot]').value=lot;q('[data-lot]').hidden=mode==='mixed';}
+  draw('<h3 data-pick>'+esc(x.sender?'Préparer l’envoi':'Demander au partenaire')+' · '+esc(x.destination)+'</h3>'+(h?'<p>'+esc(h.wishes||'')+'</p>':'<select data-mode><option value="part">Une partie du lot</option><option value="full">Tout le stock restant du lot</option><option value="mixed">Combiner plusieurs lots ou achats unitaires</option></select><select data-lot>'+[...lots].map(([id,n])=>'<option value="'+id+'">'+esc(n)+' · '+esc(id.slice(0,6))+'</option>').join('')+'</select><textarea data-wish maxlength="1500" placeholder="Modèles, quantités ou instructions"></textarea>')+'<div data-groups hidden><label>Lot d’origine<select data-source></select></label>'+btn('group','Ajouter tout ce lot',true)+'<small data-breakdown></small></div>'+scanUi()+'<strong data-count></strong>'+btn('save',h?'Confirmer la préparation':x.sender?'Créer l’expédition':'Envoyer la demande')+'<div data-items></div>');
+  if(!h){if(!lots.size){q('[data-mode]').querySelectorAll('option:not([value=mixed])').forEach(o=>o.disabled=true);}q('[data-mode]').value=mode;q('[data-lot]').value=lot;q('[data-lot]').hidden=mode==='mixed';}
   selectPool();
  }
  function tariff(v){
@@ -1786,12 +1825,20 @@ async function shipping97(hit=null,origin=''){
  function scan(code){
   check();const pick=q('[data-pick]'),i=(pick?pool:x.items).find(i=>code&&[i.imei,i.imei2].includes(code));
   if(!i||i.received)throw Error('IMEI inattendu ou déjà reçu');
+  if(pick&&mode==='mixed'&&q('[data-source]').value&&q('[data-source]').value!==(i.origin||'unit'))throw Error('Cet IMEI appartient à une autre origine. Change le filtre.');
+  if(pick?(x.sender?checks:ids).has(i.id):received.has(i.id))throw Error('IMEI déjà scanné');
   if(pick){ids.add(i.id);if(x.sender)checks.add(i.id);}else received.add(i.id);
   cards();return q('[data-count]').textContent;
  }
+ d.oncancel=e=>{if(received?.size&&q('[data-op=receive]')&&!confirm('Quitter et perdre les scans non confirmés ?'))e.preventDefault();};
+ d.oninput=e=>{if(e.target.matches('[data-wish]'))q('[data-op=save]').disabled=!ids.size&&(x.sender||!e.target.value.trim());};
+ d.onkeydown=e=>{if(e.key==='Enter'&&e.target.matches('[data-code]')){e.preventDefault();q('[data-op=add]').click();}};
  d.onchange=e=>{
   const n=e.target;
-  if(n.matches('[data-mode],[data-lot]')){mode=q('[data-mode]').value;lot=q('[data-lot]').value;q('[data-lot]').hidden=mode==='mixed';ids.clear();checks.clear();selectPool();}
+  if(n.matches('[data-source]'))return cards();
+  if(n.matches('[data-mode],[data-lot]')){
+   if(ids.size&&!confirm('Changer la sélection et effacer les contrôles en cours ?')){q('[data-mode]').value=mode;q('[data-lot]').value=lot;return;}
+   mode=q('[data-mode]').value;lot=q('[data-lot]').value;q('[data-lot]').hidden=mode==='mixed';ids.clear();checks.clear();selectPool();}
   if(n.matches('[data-id]')){if(n.checked)ids.add(n.dataset.id);else{ids.delete(n.dataset.id);checks.delete(n.dataset.id);}cards();}
   if(n.matches('[data-kind]')){q('[data-total]').hidden=n.value!=='total';q('[data-unit]').hidden=n.value==='total';}
  };
@@ -1800,17 +1847,25 @@ async function shipping97(hit=null,origin=''){
   let op=b.dataset.op;busy=true;b.disabled=true;q('[role=alert]').textContent='';
   try{
    check();
+   if(['back','close'].includes(op)&&received?.size&&q('[data-op=receive]')&&!confirm('Quitter et perdre les scans non confirmés ?'))return;
    if(op==='close')return d.close();
    if(op==='back'){origin='';return await home();}
    if(op==='print')return manifest97(h,x.items);
    if(op.startsWith('open:'))return await view(op.slice(5));
    if(op==='start'){route=list.routes[+q('[data-route]').value];x=await rpc('ship.options',route);ids=new Set();checks=new Set();received=new Set();lot=origin;mode='part';return picker();}
+   if(op.startsWith('undo:')){received.delete(op.slice(5));cards();return;}
    if(op==='edit')return picker();
+   if(op==='group'){
+    const group=shipGroups124(pool,ids).find(g=>g.key===q('[data-source]').value);
+    if(mode!=='mixed'||!group||group.key==='unit')return;
+    if(group.items.some(i=>checks.has(i.id))&&group.selected===group.items.length&&!confirm('Retirer aussi les appareils vérifiés de ce lot ?'))return;
+    toggleGroup124(group,ids,checks);cards();return;
+   }
    if(op==='scan')return await scanCode({imeiOnly:true,each:scan});
-   if(op==='add'){scan(q('[data-code]').value.trim());q('[data-code]').value='';return;}
+   if(op==='add'){scan(q('[data-code]').value.trim());q('[data-code]').value='';q('[data-code]').focus();return;}
    let payload=h?{id:h.id,rev:h.rev}:{src:route.src,pid:route.pid,dest:route.dest,mode,origin:mode==='mixed'?null:lot||null,wishes:q('[data-wish]').value};
-   if(op==='save'){op=h?'pack':'new';Object.assign(payload,{ids:[...ids],checked:[...checks]});}
-   if(op==='receive')payload.ids=[...received];
+   if(op==='save'){if(h?.phase==='request'&&x.items.some(i=>!ids.has(i.id))&&!confirm('Des appareils demandés sont retirés ou indisponibles. Confirmer la liste modifiée ?'))return;op=h?'pack':'new';Object.assign(payload,{ids:[...ids],checked:[...checks]});}
+   if(op==='receive'){if(!received.size)throw Error('Scanne les appareils reçus');payload.ids=[...received];}
    if(op==='incident'||op==='reject'){payload.note=prompt('Motif');if(!payload.note?.trim())return;}
    if(op==='send'||op==='fee'){
     payload.currency=q('[data-cur]').value;payload.fees=q('[data-kind]').value==='total'?fees97(x.items,q('[data-total]').value):Object.fromEntries([...d.querySelectorAll('[data-fee]')].map(n=>[n.dataset.fee,amount(n.value)]));
