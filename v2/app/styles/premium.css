@@ -399,3 +399,9 @@ td button{white-space:normal}
 @media(max-width:360px){.lot-v3-overview,.lot-v3-hero .lot-v3-counts{grid-template-columns:repeat(2,minmax(0,1fr))}.lot-v3-head,.lot-phone-head{flex-wrap:wrap}.lot-v3-title{flex-basis:calc(100% - 48px)}}
 
 .lot-management{border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:0 12px;margin-top:14px}.lot-management>summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;list-style:none;color:var(--text)}.lot-management>summary::-webkit-details-marker{display:none}.lot-management>summary:after{content:'+';color:var(--accent);font-size:1.3rem}.lot-management[open]>summary:after{content:'−'}.lot-management>.section{margin:0 0 10px;box-shadow:none;padding:12px}
+
+/* Confirmed capital valuation — separate from cash recovery. */
+.capital-preview{display:block;min-height:44px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--accent-soft);color:var(--text);font-size:1.05rem;font-weight:750;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+[data-section-key="Taux des mises de fonds"] .lot-management>summary{gap:8px;overflow-wrap:anywhere;white-space:normal}
+[data-section-key="Taux des mises de fonds"] .lot-management .section{background:var(--surface-alt)}
+[data-section-key="Enregistrer une mise de fonds"] input,[data-section-key="Taux des mises de fonds"] input{font-size:16px;min-height:44px}
