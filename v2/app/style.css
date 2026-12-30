@@ -466,3 +466,58 @@ td button{white-space:normal}
 .client-dialog input,.client-dialog button{min-height:46px;max-width:100%;font-size:16px}
 .client-dialog [data-new]{width:100%}
 .client-dialog [role=alert]{color:var(--danger)}
+
+/* Lots — compact, dedicated commercial dossier (mobile first). */
+.lot-v3-toolbar,.lot-v3-list,.lot-v3-back,.lot-phones,.lot-models,.lot-parties{display:grid;gap:12px;min-width:0}
+.lot-v3-toolbar{grid-template-columns:minmax(0,1fr) auto;align-items:center;margin:12px 0 16px}
+.lot-v3-overview,.lot-v3-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;min-width:0}
+.lot-v3-overview>div,.lot-v3-counts>div{display:flex;flex-direction:column;gap:3px;min-width:0;padding:10px 7px;border-radius:10px;background:var(--surface-alt);text-align:center}
+.lot-v3-overview strong,.lot-v3-counts strong{font-size:1.25rem;line-height:1.15}
+.lot-v3-overview span,.lot-v3-counts span{font-size:.73rem;color:var(--muted);line-height:1.25;overflow-wrap:anywhere}
+.lot-v3-list{grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}
+.lot-v3-card,.lot-v3-hero,.lot-phone,.lot-party,.lot-model{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0;box-shadow:var(--shadow)}
+.lot-v3-card,.lot-v3-hero{display:grid;gap:12px}
+.lot-v3-head,.lot-phone-head{display:flex;align-items:flex-start;gap:9px;min-width:0}
+.lot-v3-title,.lot-phone-head>div{flex:1;min-width:0}
+.lot-v3-title strong,.lot-phone-head strong{font-size:1rem;display:block;overflow-wrap:anywhere;line-height:1.3}
+.lot-v3-title small,.lot-phone-head small{display:block;color:var(--muted);font-size:.78rem;margin-top:4px;overflow-wrap:anywhere}
+.lot-v3-title h2{margin:4px 0 0;line-height:1.25;font-size:1.35rem;overflow-wrap:anywhere}
+.lot-v3-head .tile-icon,.lot-phone-head .tile-icon{width:36px;height:36px;flex-shrink:0}
+.lot-v3-head .tag,.lot-phone-head .tag{flex-shrink:0;font-size:.72rem;padding:5px 8px}
+.lot-v3-card .lot-v3-counts{grid-template-columns:repeat(3,minmax(0,1fr))}
+.lot-v3-progress{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.82rem;color:var(--muted)}
+.lot-v3-progress strong{color:var(--text)}
+.lot-v3-card progress,.lot-v3-hero progress,.lot-model progress{display:block;width:100%;height:7px;border:0;border-radius:8px;overflow:hidden;appearance:none;-webkit-appearance:none;background:var(--line);accent-color:var(--accent)}
+.lot-v3-card progress::-webkit-progress-bar,.lot-v3-hero progress::-webkit-progress-bar,.lot-model progress::-webkit-progress-bar{background:var(--line)}
+.lot-v3-card progress::-webkit-progress-value,.lot-v3-hero progress::-webkit-progress-value,.lot-model progress::-webkit-progress-value{background:var(--accent);border-radius:8px}
+.lot-v3-open{display:flex;justify-content:flex-end;min-width:0}
+.lot-v3-open button{width:100%;min-height:44px}
+.lot-v3-back{justify-content:start;margin:10px 0}.lot-v3-back button{min-height:44px}
+.lot-route{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center;background:var(--surface-alt);padding:12px;border-radius:10px}
+.lot-route small,.lot-route strong{display:block;overflow-wrap:anywhere}.lot-route small{color:var(--muted);font-size:.75rem;margin-bottom:3px}.lot-route strong{font-size:.96rem}
+.lot-route>span{color:var(--accent);font-weight:750}.lot-v3-meta{font-size:.76rem;color:var(--muted);overflow-wrap:anywhere}
+.lot-v3-timeline{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.lot-v3-timeline>div{display:grid;gap:5px;text-align:center;color:var(--muted);font-size:.7rem;min-width:0;overflow-wrap:anywhere}
+.lot-v3-timeline i{height:5px;background:var(--line);border-radius:4px}.lot-v3-timeline .done i{background:var(--accent)}
+.lot-money-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.lot-money-grid>div{padding:12px 10px;border:1px solid var(--line);background:var(--surface-alt);border-radius:12px;display:grid;align-content:start;gap:6px;min-width:0}
+.lot-money-grid span{font-size:.75rem;line-height:1.25;color:var(--muted)}
+.lot-money-grid strong{font-size:clamp(.95rem,3.5vw,1.25rem);line-height:1.3;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.lot-money-grid .lot-money-prime{background:var(--nav);color:#fff;border-color:var(--nav)}
+.lot-money-prime span{color:var(--sage)}
+.lot-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:baseline;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:.85rem;line-height:1.4}
+.lot-line>span{color:var(--muted);min-width:0;overflow-wrap:anywhere}.lot-line>strong{text-align:end;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.lot-line.total{font-weight:750;border-bottom:0}.lot-line.total>span{color:var(--text)}
+.lot-warning{margin-top:12px;border:1px solid var(--line);border-inline-start:4px solid var(--gold);border-radius:10px;padding:12px;background:var(--wait-soft);color:var(--wait)}
+.lot-warning p{color:var(--wait);font-size:.83rem;margin:5px 0 10px}.lot-warning button{min-height:44px}
+.lot-models,.lot-parties,.lot-phones{grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}
+.lot-model{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 12px;background:var(--surface-alt)}
+.lot-model strong{font-size:.9rem;overflow-wrap:anywhere}.lot-model span{font-size:.75rem;color:var(--muted)}.lot-model progress{grid-column:1/-1}
+.lot-phone{display:grid;gap:10px;align-content:start;background:var(--surface-alt)}
+.lot-phone-identity{display:grid;gap:3px;min-width:0;font-size:.78rem;color:var(--muted)}
+.lot-phone-identity bdi{overflow-wrap:anywhere;font-family:ui-monospace,monospace}.lot-phone-money .lot-line{padding:6px 0;font-size:.8rem}
+.lot-party{background:var(--surface-alt)}.lot-party>strong{display:block;margin-bottom:5px}
+@media(max-width:760px){.lot-v3-toolbar{grid-template-columns:minmax(0,1fr)}.lot-v3-toolbar>button{width:100%;min-height:44px}.lot-v3-card .lot-v3-open button{background:var(--accent);color:var(--on-accent)}.lot-v3-hero{padding:14px}.lot-phones,.lot-models,.lot-parties{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:360px){.lot-v3-overview,.lot-v3-hero .lot-v3-counts{grid-template-columns:repeat(2,minmax(0,1fr))}.lot-v3-head,.lot-phone-head{flex-wrap:wrap}.lot-v3-title{flex-basis:calc(100% - 48px)}}
+
+.lot-management{border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:0 12px;margin-top:14px}.lot-management>summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;list-style:none;color:var(--text)}.lot-management>summary::-webkit-details-marker{display:none}.lot-management>summary:after{content:'+';color:var(--accent);font-size:1.3rem}.lot-management[open]>summary:after{content:'−'}.lot-management>.section{margin:0 0 10px;box-shadow:none;padding:12px}
