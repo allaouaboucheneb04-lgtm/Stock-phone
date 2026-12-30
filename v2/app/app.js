@@ -785,16 +785,20 @@ function inventoryList(items,commerce='',dashboard){
  if(selected){
   const i=selected,store=(S.p&&i.commerce_scope)||stores.find(x=>x.id===(i.store_id||S.s))||{name:i.store_name};
   const specs=[['En stock depuis',i.entered_at?date(i.entered_at):null],['Lot',i.lot_reference],['IMEI 1',i.imei],['IMEI 2',i.imei2],['Numéro de série',i.serial],['Catégorie',i.category],['Stockage',i.attributes?.storage],['Couleur',i.attributes?.color],['Pays de vente',i.commercial_country],['Quantité',i.remaining]];
-  if(owner()&&i.purchase_cost_minor!=null)specs.push(['Achat',fmt(i.purchase_cost_minor,i.purchase_currency)]);
-  if(owner()&&i.transport_currency&&i.transport_cost_minor!=null)specs.push(['Transport',fmt(i.transport_cost_minor,i.transport_currency)]);
+  const baseSpecCount=specs.length;
+  if(dashboard.financial&&i.purchase_cost_minor!=null)specs.push(['Achat',fmt(i.purchase_cost_minor,i.purchase_currency)]);
+  if(dashboard.financial&&i.transport_currency&&i.transport_cost_minor!=null)specs.push(['Transport',fmt(i.transport_cost_minor,i.transport_currency)]);
   if(dashboard.financial){if(i.cost_dzd!=null)specs.push(['Prix de revient DZD',fmt(i.cost_dzd,'DZD')]);if(i.cost_cad!=null)specs.push(['Prix de revient CAD',fmt(i.cost_cad,'CAD')]);if(dashboard.rate!=null)specs.push(['Taux moyen pondéré',stockRate(dashboard.rate)]);for(const x of i.extra_costs||[])specs.push(['Frais supplémentaires',fmt(x.amount_minor,x.currency)]);const cost=i.suggested_currency==='DZD'?i.cost_dzd:i.suggested_currency==='CAD'?i.cost_cad:null;if(cost!=null&&i.suggested_minor!=null&&i.tracking==='serial')specs.push(['Marge prévisionnelle',fmt(Number(i.suggested_minor)-Number(cost),i.suggested_currency)]);}
-  if(owner()&&i.locked_cost_dzd_minor!=null)specs.push(['Coût',fmt(i.locked_cost_dzd_minor,'DZD')]);
-  if(owner()&&i.locked_profit_dzd_minor!=null)specs.push(['Bénéfice clôturé',fmt(i.locked_profit_dzd_minor,'DZD')]);
+  if(dashboard.financial&&i.locked_cost_dzd_minor!=null)specs.push(['Coût',fmt(i.locked_cost_dzd_minor,'DZD')]);
+  if(dashboard.financial&&i.locked_profit_dzd_minor!=null)specs.push(['Bénéfice clôturé',fmt(i.locked_profit_dzd_minor,'DZD')]);
+  if(dashboard.financial&&i.suggested_minor!=null)specs.push(['Prix proposé',fmt(i.suggested_minor,i.suggested_currency)]);
+  const financialSpecs=specs.splice(baseSpecCount);
+  const financeCard=dashboard.financial?'<div class="stock-model"><h3>'+esc(t('Informations financières'))+'</h3><div class="stock-model-cost">'+financialSpecs.map(([k,v])=>'<span>'+esc(t(k))+'</span><strong>'+esc(v)+'</strong>').join('')+(i.cost_dzd==null&&i.cost_cad==null&&!['sold','returned'].includes(i.status)?'<span>'+esc(t('Valeur au coût'))+'</span><strong>'+esc(t('Taux manquant'))+'</strong>':'')+'</div></div>':'';
   const model={name:i.name,category:i.category,tracking:i.tracking,attributes:{storage:i.attributes?.storage,color:i.attributes?.color}};
   const another=owner()?'<button type="button" class="secondary" id="buy-again" data-model="'+esc(JSON.stringify(model))+'">'+esc(t('Acheter ce modèle'))+'</button>':'';
   const lot=owner()&&S.p&&i.lot_id?'<button type="button" class="secondary" data-lot-open="'+esc(i.lot_id)+'">'+esc(t('Voir le lot'))+'</button>':'';
   passport=section('Fiche produit','<div class="device-head"><div>'+status(i.status)+'<h3>'+esc(i.name)+'</h3><small>'+esc([store?.name,i.attributes?.storage,i.attributes?.color].filter(Boolean).join(' · '))+'</small><bdi>'+esc(i.imei||i.serial||i.id)+'</bdi></div><button type="button" class="secondary" id="device-close">'+esc(t('Fermer'))+'</button></div>'+
-   commerce+deviceInfo(i)+'<details class="device-action device-specs"><summary>'+uiIcon('Stock')+'<span>'+esc(t('Détails du téléphone'))+'</span></summary>'+
+   financeCard+commerce+deviceInfo(i)+'<details class="device-action device-specs"><summary>'+uiIcon('Stock')+'<span>'+esc(t('Détails du téléphone'))+'</span></summary>'+
    '<dl>'+specs.filter(([,v])=>v!=null&&v!=='').map(([k,v])=>'<div><dt>'+esc(t(k))+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl></details>'+
    '<div class="toolbar">'+(i.imei?btn('Étiquette',()=>printLabel(i)):'')+another+lot+'</div>');
  }
