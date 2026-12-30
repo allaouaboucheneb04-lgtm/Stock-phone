@@ -847,3 +847,21 @@ dialog.device-window:not([open]){display:none!important}
 .ws-kpis .hub-tile small{font-size:11px}
 .ws-kpis .hub-tile:nth-child(2){background:#142c23!important;color:#fff!important}
 .ws-kpis .hub-tile:nth-child(2) :is(strong,span,small){color:#fff!important}
+
+/* V2.90 — remove legacy wrapper in workspace */
+#scope-panel.ws-modern>#scope-summary{display:none!important}
+#scope-panel.ws-modern>#scope{display:block!important;padding:0!important;border:0!important;background:transparent!important}
+#scope-panel.ws-modern{padding:0!important;border:0!important;background:transparent!important}
+#scope-panel.ws-modern .ws-switch{box-sizing:border-box;width:100%;max-width:none}
+#scope-panel.ws-modern .ws-switch-list button .ui-icon{width:22px;height:22px;flex:0 0 22px}
+#workspace-global .ws-filter{padding:8px 12px!important;border-top:1px solid var(--line)!important;min-height:0!important}
+#workspace-global .ws-filter-details{margin:0!important;padding:0!important;border:0!important}
+#workspace-global .ws-filter-details summary{margin:0!important;padding:8px 0!important;min-height:0!important}
+#workspace-global .ws-kpis .ws-stock-hero{grid-column:1/-1;background:#142c23;color:#fff;padding:16px;border-radius:16px;display:grid;gap:8px}
+.ws-stock-hero>.tile-top{display:flex;justify-content:space-between;align-items:center;color:#b6d5c2}
+.ws-stock-hero>strong{font-size:clamp(22px,6vw,32px);line-height:1.2;color:#fff}
+.ws-stock-hero small{color:#b6d5c2;font-size:11px}.ws-stock-hero small:empty{display:none}
+.ws-hero-bottom{display:grid;grid-template-columns:1fr 1fr;gap:12px;border-top:1px solid #426052;padding-top:12px}
+.ws-hero-bottom span{font-size:12px;color:#b6d5c2}.ws-hero-bottom b{display:block;color:#fff;font-size:17px;margin-top:4px}
+#workspace-global .ws-stock-hero~.hub-tile{background:var(--surface)!important;color:var(--text)!important}
+#workspace-global .ws-stock-hero~.hub-tile :is(strong,span,small){color:var(--text)!important}
