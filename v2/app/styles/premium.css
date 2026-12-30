@@ -892,3 +892,7 @@ dialog.journey97-dialog{background:white;color:#142c23;width:min(94vw,580px);max
 .stock-compact-model .ws-stock-in-group .ws-stock-row-info{grid-column:2;min-width:0}
 .stock-compact-model .ws-stock-in-group .ws-compact-actions{grid-column:3}
 .stock-compact-model .ws-stock-in-group .ws-compact-prices,.stock-compact-model .ws-stock-in-group .ws-compact-footer{grid-column:2/-1}
+
+/* V2.107 phone card click target */
+.ws-stock-clickable{cursor:pointer}
+.ws-stock-clickable:active{background:#8dbda112}
