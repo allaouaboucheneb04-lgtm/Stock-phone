@@ -747,3 +747,11 @@ header .brand,header .header-tools{filter:none!important;opacity:1!important}
 .passport-premium .device-passport-commerce>.device-action:first-of-type>summary{background:#142c23;color:#fff;border-radius:10px}
 .passport-premium .device-identity-tools{margin:0}
 .passport-premium .device-price{background:transparent!important}
+
+/* V2.84 phone detail window */
+dialog.device-window{position:fixed;inset:0;margin:auto;width:min(94vw,600px);max-width:94vw;max-height:88dvh;height:auto;padding:0;border:0;border-radius:18px;overflow:auto;overscroll-behavior:contain;background:var(--surface,#fff);color:var(--text,#142c23);box-shadow:0 16px 64px #0005}
+dialog.device-window::backdrop{background:rgba(12,23,20,.56)}
+dialog.device-window>.section{margin:0!important;border:0!important;padding:14px!important;box-shadow:none!important}
+dialog.device-window .passport-top{position:sticky;top:0;z-index:2;background:var(--surface,#fff);padding:5px 0}
+dialog.device-window:not([open]){display:none!important}
+@media(max-width:600px){dialog.device-window{width:94vw;max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 32px)}}
