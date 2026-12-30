@@ -36,6 +36,7 @@ async function getServices(apiKey){
 const providerKeys={
  brand:['brand','manufacturer','make'],model:['model','devicemodel','modelname','productname','productdescription','devicename','modeldescription','device','productmodel','modelnumber'],
  capacity:['capacity','storage','memory','storagecapacity','memorycapacity','devicestorage','devicecapacity'],color:['color','colour','devicecolor','devicecolour'],serial:['serial','serialnumber','sn'],imei:['imei','imei1','imeinumber'],imei2:['imei2','secondaryimei','imei2number','digitalimei'],
+ battery:['batteryhealth','batterypercentage','batteryhealthpercentage','maxcapacity','maximumcapacity'],grade:['grade','cosmeticgrade','devicegrade','conditiongrade'],cycles:['cycles','cyclecount','batterycycles','batterycyclecount'],batteryreplaced:['batteryreplaced','batteryreplacement'],
  icloud:['findmyiphone','findmy','fmi','fmip','icloud','icloudstatus','activationlock','activationlockstatus','fmionoff','fmistatus','findmyiphonestatus','findmystatus','icloudlock','icloudlockstatus'],blacklist:['blacklist','blackliststatus','blacklisted','gsma','gsmablackliststatus','blacklistcheck','gsmablacklist','loststolenstatus'],sim:['simlock','simlockstatus','carrierlock','networklock','simlocked','networklockstatus','carrierlockstatus'],carrier:['carrier','originalcarrier','lockedcarrier','network','soldby','carriername'],mdm:['mdm','mdmstatus','mdmlock','mdmlockstatus'],activation:['activationstatus','activated','activation'],warranty:['warranty','warrantystatus','warrantyexpiry','warrantyexpiration','coverage','servicecoverage','warrantycoverage'],purchaseDate:['purchasedate','estimatedpurchasedate'],purchaseCountry:['purchasecountry','countryofpurchase'],replacement:['replacedstatus','replacementstatus','replaced'],refurbished:['refurbished','refurbishedstatus']
 };
 function parseProviderDetails(object,report=''){
@@ -112,7 +113,7 @@ Deno.serve(async req=>{
    const raw=typeof r.response==='string'?r.response:'';
    const parsed=parseProviderDetails(structured,raw);
    if((parsed.imei||parsed.imei2)&&![parsed.imei,parsed.imei2].includes(imei))throw Error('identity mismatch');
-   const details=Object.fromEntries(Object.entries(parsed).filter(([k,v])=>['brand','model','capacity','color','serial','imei','imei2'].includes(k)&&!String(v).includes(key)));
+   const details=Object.fromEntries(Object.entries(parsed).filter(([k,v])=>['brand','model','capacity','color','serial','imei','imei2','battery','grade','cycles','batteryreplaced'].includes(k)&&!String(v).includes(key)));
    await db(order,'PATCH',{status:'complete',details},'return=minimal');return response(200,{details,cached:false});
   }catch{await db(order,'PATCH',{status:'uncertain'},'return=minimal');return response(502,{error:'Résultat non confirmé. Vérifie le compte iFreeiCloud avant une nouvelle commande.'});}
  }catch{return response(503,{error:'Service IMEI indisponible.'});}

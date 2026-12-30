@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {scanCandidates,scanWithDetails,normalizeDeviceSpecs,decodeFrame} from '../app/scanner.mjs';
+const imei='490154203237518',imei2='356938035643809';
+const raw=JSON.stringify({imei,imei2,model:'iPhone 17 Pro Max',storage:'256 GB',color:'Cosmic Orange',batteryHealth:'94%',grade:'A+',cycles:110,box:'open'});
+const [x,y]=scanWithDetails(raw);
+assert.equal(x.code,imei);assert.equal(x.details.imei2,imei2);assert.equal(y.details.imei2,imei);
+assert.equal(x.details.name,'iPhone 17 Pro Max');assert.equal(x.details.storage,'256 GB');assert.equal(x.details.color,'Cosmic Orange');assert.equal(x.details.battery,'94');assert.equal(x.details.grade,'A+');assert.equal(x.details.cycles,'110');
+assert.deepEqual(scanWithDetails(imei),scanCandidates(imei));
+assert.deepEqual(normalizeDeviceSpecs('Batterie : 103%\nGrade : Z\nCouleur : Rouge'),{color:'Rouge'});
+assert.deepEqual(normalizeDeviceSpecs('Battery: 98%\nBox: sealed'),{box:'sealed'});
+assert.deepEqual(normalizeDeviceSpecs('Color: Red\nColour: Blue'),{});
+assert.equal(scanWithDetails('https://example.invalid/?imei='+imei+'&battery=88%25&grade=A')[0].details.battery,'88');
+assert.equal(scanWithDetails('IMEI: '+imei+'\nStorage: 512 GB\nBattery: 0%')[0].details.battery,'0');
+assert.equal(scanWithDetails(JSON.stringify([{imei,battery:95},{imei:imei2,battery:90}]))[0].details,undefined);
+assert.equal((await decodeFrame({},null,{detect:async()=>[{rawValue:raw}]}))[0].details.grade,'A+');
+console.log('16 QR characteristic checks passed');

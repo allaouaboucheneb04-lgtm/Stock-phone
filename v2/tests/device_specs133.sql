@@ -1,0 +1,24 @@
+begin;
+DO $qa$ DECLARE a uuid; e uuid; s uuid; w uuid; i uuid; r jsonb; ctx jsonb; oldc jsonb; nextc jsonb; blocked boolean:=false; bal bigint; BEGIN
+ perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','iss','https://securetoken.google.com/stock-phone-8179e','aud','stock-phone-8179e','sub',gen_random_uuid(),'email','qa133@example.invalid','email_verified','true')::text,true);
+ a:=stock_v2.actor(); insert into stock_v2.enterprises(name) values('QA133') returning id into e;
+ insert into stock_v2.memberships(enterprise_id,account_id,role) values(e,a,'owner');
+ insert into stock_v2.stores(enterprise_id,name,country) values(e,'QA133 CA','CA') returning id into s;
+ select id into w from stock_v2.cash_accounts where enterprise_id=e and partnership_id is null and currency='CAD' and automatic_active;
+ perform public.stock_phone_v2('wallet.personal_fund',jsonb_build_object('enterprise_id',e,'wallet_id',w,'amount_minor',100000),gen_random_uuid());
+ ctx:=jsonb_build_object('enterprise_id',e,'store_id',s,'purchase_country','CA');
+ r:=public.stock_phone_v2('inventory.add',ctx||jsonb_build_object('wallet_id',w,'name','QA phone','category','Téléphone','tracking','serial','quantity',1,'imei','490154203237518','purchase_currency','CAD','purchase_cost_minor','10000','attributes',jsonb_build_object('color','Orange','storage','256 GB','grade','A','battery','91','box','open')),gen_random_uuid());
+ i:=(r->>'id')::uuid;
+ select balance into bal from stock_v2.cash_accounts where id=w;
+ oldc:='{"grade":"A","battery":"91","cycles":"","box":"open","condition":"","replacement":""}';nextc:='{"grade":"A+","battery":"95","cycles":"110","box":"open","condition":"Occasion","replacement":"no"}';
+ ctx:=ctx||jsonb_build_object('inventory_id',i,'previous',jsonb_build_object('name','QA phone','color','Orange','storage','256 GB'),'name','QA phone','color','Orange','storage','256 GB','reason','QR verification','previous_characteristics',oldc,'characteristics',nextc);
+ r:=public.stock_phone_v2('device.specs',ctx,gen_random_uuid());
+ IF r#>>'{specs,battery}'<>'95' OR r#>>'{specs,grade}'<>'A+' THEN RAISE EXCEPTION 'spec write failed %',r; END IF;
+ r:=public.stock_phone_v2('stock.inventory',jsonb_build_object('enterprise_id',e,'store_id',s,'search',i::text,'status',''),null);
+ IF r#>>'{rows,0,attributes,cycles}'<>'110' THEN RAISE EXCEPTION 'spec read failed'; END IF;
+ IF (select balance from stock_v2.cash_accounts where id=w)<>bal THEN RAISE EXCEPTION 'cash modified'; END IF;
+ BEGIN perform public.stock_phone_v2('device.specs',ctx,gen_random_uuid()); EXCEPTION WHEN others THEN IF SQLERRM='Actualise la fiche.' THEN blocked:=true; ELSE RAISE; END IF; END; IF NOT blocked THEN RAISE EXCEPTION 'stale edit allowed'; END IF;
+ perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','iss','https://securetoken.google.com/stock-phone-8179e','aud','stock-phone-8179e','sub',gen_random_uuid(),'email','qa133other@example.invalid','email_verified','true')::text,true);
+ blocked:=false; BEGIN perform public.stock_phone_v2('device.specs',ctx||jsonb_build_object('previous_characteristics',nextc),gen_random_uuid()); EXCEPTION WHEN insufficient_privilege THEN blocked:=true; END; IF NOT blocked THEN RAISE EXCEPTION 'unauthorized edit'; END IF;
+ END $qa$;
+rollback;
