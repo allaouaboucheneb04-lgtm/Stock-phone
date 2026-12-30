@@ -1,4 +1,4 @@
-const CACHE='stock-phone-v2-shell-117';
+const CACHE='stock-phone-v2-shell-118';
 const SHELL=['./','./index.html','./style.css','./app.js','./cart.mjs','./preferences.mjs','./invoice.mjs','./drafts.mjs','./oauth.mjs','./scanner.mjs','./tac.mjs','./manifest.webmanifest','./icon.png','./vendor/qrcode.mjs','./vendor/code128.js'];
 const LAZY=['./assets/stock/13-pro-max.jpg','./assets/stock/14-pro-max.jpg','./assets/stock/15.jpg','./assets/stock/15-pro.jpg','./assets/stock/16-pro.jpg','./vendor/zxing.min.js','./vendor/pdf.min.mjs','./vendor/pdf.worker.min.mjs.gz'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL))));
