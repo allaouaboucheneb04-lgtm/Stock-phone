@@ -609,3 +609,6 @@ td button{white-space:normal}
 [data-section-key="Partenariat"] .mini-stats strong{font-size:20px}
 [data-section-key="Partenariat"] .grid>*{min-height:0;padding:12px;overflow-wrap:anywhere}
 [data-section-key="Partenariat"] .partner-capital-hero{padding:16px;margin:10px 0}
+
+/* V2.56 financial center */
+.partner-finance-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0 20px}.partner-finance-actions button{width:100%;white-space:normal;min-height:48px;font-size:13px}.partner-finance-center .funding-grid{gap:10px}.partner-finance-center .funding-card{padding:12px}.partner-finance-center .partner-capital-parties>*{min-width:0;overflow-wrap:anywhere}
