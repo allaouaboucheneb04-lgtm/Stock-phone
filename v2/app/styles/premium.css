@@ -957,3 +957,8 @@ dialog.journey97-dialog{background:white;color:#142c23;width:min(94vw,580px);max
 #ws-credit:not([hidden]){display:grid;gap:9px}
 .ws-checkout-balance{display:flex;justify-content:space-between;gap:8px;padding:10px;border-radius:8px;background:var(--accent-soft)}
 #ws-finalize>button[type=submit]{min-height:48px;width:100%;font-weight:700}
+
+/* V2.113 client rules mobile layout */
+label.inline-check.client-rule-check{display:flex!important;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;width:100%;min-width:0;box-sizing:border-box;padding:10px 0;white-space:normal}
+label.client-rule-check input[type=checkbox]{flex:0 0 22px!important;width:22px!important;height:22px!important;min-width:22px!important;max-width:22px!important;min-height:22px!important;margin:0!important;padding:0!important;align-self:center}
+label.client-rule-check span{flex:1;min-width:0;overflow-wrap:anywhere;white-space:normal;font-size:.9rem;line-height:1.4}
