@@ -774,3 +774,6 @@ dialog.device-window:not([open]){display:none!important}
 #purchase-cart .buy-lot-settings .cart-payment label,#purchase-cart .buy-lot-budget-fields label{color:var(--label);font-weight:650}
 #purchase-cart .buy-lot-settings .cart-payment input,#purchase-cart .buy-lot-settings .cart-payment select,#purchase-cart .buy-lot-budget-fields input,#purchase-cart .buy-lot-budget-fields select{background:var(--surface);color:var(--text);border-color:var(--line)}
 #purchase-cart .buy-lot-auto{grid-column:1/-1;margin:0;padding:10px 12px;background:var(--accent-soft);color:var(--text);border-radius:10px;font-size:.82rem}
+
+/* V2.87 purchase sessions */
+#purchase-cart .buy-session{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:10px}#purchase-cart .buy-session h3{margin:0}#purchase-cart .buy-session label{color:var(--label)}#purchase-cart .buy-review-line{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto}#purchase-cart .buy-review-line button{font-size:.72rem;padding:6px;min-height:40px}.purchase-session-dialog [data-sessions],.purchase-session-dialog [data-session-view]{display:grid;gap:10px}.session-message{background:var(--surface-alt);padding:10px;border-radius:10px}.session-message p{margin:4px 0;color:var(--text)}
