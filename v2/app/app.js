@@ -3,7 +3,7 @@ import qrcode from './vendor/qrcode.mjs';
 import {extractPDF,suggestRows,parseInvoiceRows} from './invoice.mjs';
 import {migrateLegacyVault,openDeviceVault,hasLegacyPending} from './drafts.mjs';
 import {beginGoogle,consumeGoogle} from './oauth.mjs';
-import {loadZXing,decodeCanvas} from './scanner.mjs';
+import {loadZXing,scanCandidates,identityMatches,decodeFrame,nativeDetector} from './scanner.mjs';
 import {applyPreferences,normalizePreferences} from './preferences.mjs';
 // Development client; no production Firebase writes, service keys or financial calculations.
 const URL_BASE='https://jeobjmenhpctigjpzbod.supabase.co';
@@ -311,7 +311,7 @@ async function viewPartners(){
  return html+create;
 }
 async function viewLots(){
- if(!owner()&&S.p&&S.s){const lots=await list('receive.lots');let html=pageTable('Réceptionner',['Lot','Restants',''],lots.map(x=>[esc(x.reference),esc(x.remaining),btn('Choisir',()=>{S.lot=x.id;})]));if(S.lot){const items=await list('receive.items',{lot_id:S.lot});html+=section('Réceptionner',form('Réception sélectionnée','<div class="full checklist">'+items.map(x=>'<label><input type="checkbox" name="receive" value="'+esc(x.id)+'">'+esc(x.name+' · '+deviceIdentity(x))+'</label>').join('')+'</div>',(d,k,fd)=>mutations('lot.receive',{...context(),lot_id:S.lot,ids:fd.getAll('receive')},k))+btn('Scanner',async()=>{const v=await scanCode(),found=items.find(x=>x.imei===v||x.imei2===v||x.serial===v||x.id===v);if(!found)throw Error('Code absent des articles à recevoir.');return mutations('lot.receive',{...context(),lot_id:S.lot,ids:[found.id]},crypto.randomUUID())}));}return html;}
+ if(!owner()&&S.p&&S.s){const lots=await list('receive.lots');let html=pageTable('Réceptionner',['Lot','Restants',''],lots.map(x=>[esc(x.reference),esc(x.remaining),btn('Choisir',()=>{S.lot=x.id;})]));if(S.lot){const items=await list('receive.items',{lot_id:S.lot});html+=section('Réceptionner',form('Réception sélectionnée','<div class="full checklist">'+items.map(x=>'<label><input type="checkbox" name="receive" value="'+esc(x.id)+'">'+esc(x.name+' · '+deviceIdentity(x))+'</label>').join('')+'</div>',(d,k,fd)=>mutations('lot.receive',{...context(),lot_id:S.lot,ids:fd.getAll('receive')},k))+btn('Scanner',async()=>{const v=await scanCode(),found=items.find(x=>identityMatches(x,v));if(!found)throw Error('Code absent des articles à recevoir.');return mutations('lot.receive',{...context(),lot_id:S.lot,ids:[found.id]},crypto.randomUUID())}));}return html;}
  if(!partner)return needPartner();
  let html='';
  const labelParty=id=>partner.parties.find(p=>p.id===id)?.name||'—';
@@ -375,7 +375,7 @@ async function viewLots(){
  const payload={...ctx,lot_id:lotId,store_id:d.receiving_store};
  if(d.receive_mode==='all'){if(!confirm('Confirmer la réception physique de tout le lot ?'))return null;return mutations('lot.receive',{...payload,all:true},k);}
  let ids=fd.getAll('receive');
- if(d.receive_mode==='scan'){const v=await scanCode();if(!v)return null;const found=candidates.find(x=>[x.imei,x.imei2,x.serial,x.id].includes(v));if(!found)throw Error('Code absent des articles à recevoir.');ids=[found.id];}
+ if(d.receive_mode==='scan'){const v=await scanCode();if(!v)return null;const found=candidates.find(x=>identityMatches(x,v));if(!found)throw Error('Code absent des articles à recevoir.');ids=[found.id];}
  if(!ids.length)throw Error('Sélectionne au moins un téléphone.');
  return mutations('lot.receive',{...payload,ids},k);
  }));
@@ -420,7 +420,7 @@ function bindPurchaseCart(){
  root.addEventListener('input',ev=>{if(ev.target.dataset.buyField){st[ev.target.dataset.buyField]=ev.target.value;q('[data-buy-verified]').checked=false;}draw();});
  root.addEventListener('click',async ev=>{const b=ev.target.closest('[data-buy-action]');if(!b||busy)return;try{
   const action=b.dataset.buyAction;
-  if(action==='scan'){busy=true;const value=await scanCode();if(value&&cartScope()===key){if(!/^\d{15}$/.test(value))throw Error(t('IMEI invalide.'));const field=q('[data-buy-line=imei]');if(!field.value)field.value=value;else if(field.value!==value&&!q('[data-buy-line=imei2]').value)q('[data-buy-line=imei2]').value=value;else throw Error(t('Termine cet article avant de scanner le suivant.'));}}
+  if(action==='scan'){busy=true;const value=await scanCode({imeiOnly:true});if(value&&cartScope()===key){if(!/^\d{15}$/.test(value))throw Error(t('IMEI invalide.'));const field=q('[data-buy-line=imei]');if(field.value===value||q('[data-buy-line=imei2]').value===value)throw Error(t('Deux IMEI différents sont requis.'));if(!field.value)field.value=value;else if(!q('[data-buy-line=imei2]').value)q('[data-buy-line=imei2]').value=value;else throw Error(t('Termine cet article avant de scanner le suivant.'));}}
   else if(action==='add'){const x=k=>q('[data-buy-line='+k+']').value.trim();const values=['name','category','imei','serial','qty','cost','currency','transport','transportCurrency','imei2'].map(x);if(values.some(v=>/[;\r\n]/.test(v)))throw Error(t('Supprime les points-virgules des champs.'));append([values.join(';')]);st.currency=x('currency');for(const k of ['imei','imei2','serial'])q('[data-buy-line='+k+']').value='';q('[data-buy-line=imei]').focus();}
   else if(action==='remove'){st.rows.splice(Number(b.closest('[data-index]').dataset.index),1);q('[data-buy-verified]').checked=false;draw();}
   else if(action==='read'){busy=true;const file=q('[data-buy-file]').files[0];if(!file)throw Error(t('Choisis un fichier.'));const lines=file.name.toLowerCase().endsWith('.pdf')?suggestRows(await extractPDF(file),st.currency):file.size<=500000?await file.text():null;if(lines===null)throw Error(t('Fichier trop grand.'));q('[data-buy-import]').value=lines;}
@@ -555,7 +555,7 @@ function bindCommerce(){
   $('device-close')?.closest('section')?.scrollIntoView({block:'start'});
  };
  for(const b of $('main').querySelectorAll('[data-buy-scan]'))b.onclick=async()=>{
-  const key=cartScope(),code=await scanCode();
+  const key=cartScope(),code=await scanCode({imeiOnly:true});
   if(!code||key!==cartScope()||!b.isConnected)return;
   if(!/^\d{15}$/.test(code))return notify(t('IMEI invalide.'),true);
   const f=b.form.elements;
@@ -588,7 +588,7 @@ function saleActions(i,s,paid,check,panel,ctx=context()){
 function purchaseForm(lots,ws){
  const scan=name=>'<button class="secondary" data-buy-scan="'+name+'" type="button">'+uiIcon('Scanner')+esc(t(name==='imei'?'Scanner IMEI 1':'Scanner IMEI 2'))+'</button>';
  const key=cartScope();
- return form('Confirmer l’achat',field('name','Produit','text',S.catalogChoice?.name||'')+field('category','Catégorie','text',S.catalogChoice?.category||'Téléphone',true,'list="predefined-categories"')+'<datalist id="predefined-categories">'+['Téléphone','Ordinateur portable','Tablette','Accessoire','Pièce détachée','Autre'].map(x=>'<option value="'+esc(x)+'">').join('')+'</datalist>'+selectMarkup('tracking','Suivi',[option('serial','IMEI / série'),option('quantity','Quantité')],S.catalogChoice?.tracking||'serial')+field('imei','IMEI 1','text','',false,'inputmode="numeric" maxlength="15" pattern="[0-9]{15}"')+scan('imei')+field('imei2','IMEI 2 (facultatif)','text','',false,'inputmode="numeric" maxlength="15" pattern="[0-9]{15}"')+scan('imei2')+field('serial','Numéro de série','text','',false)+field('quantity','Quantité','number','1',true,'min="0.001" step="0.001"')+selectMarkup('purchase_currency','Devise',curOpts,S.p||stores.find(x=>x.id===S.s)?.country==='CA'?'CAD':'DZD')+coin('purchase','Achat','')+(S.p?selectMarkup('lot_id','Lot',options(lots,'reference'),S.lot)+coin('transport','Transport')+selectMarkup('transport_currency','Devise transport',curOpts,'DZD'):selectMarkup('wallet_id','Caisse',walletOpts(ws)))+field('commercial_country','Pays de vente (code ISO, ex. DZ ou CA)','text',S.p?'':(stores.find(x=>x.id===S.s)?.country||''),false,'maxlength="2" pattern="[A-Za-z]{2}"')+field('color','Couleur','text',S.catalogChoice?.attributes?.color||'',false)+field('storage','Stockage','text',S.catalogChoice?.attributes?.storage||'',false),async(d,k)=>{
+ return form('Confirmer l’achat',field('name','Produit','text',S.catalogChoice?.name||'')+field('category','Catégorie','text',S.catalogChoice?.category||'Téléphone',true,'list="predefined-categories"')+'<datalist id="predefined-categories">'+['Téléphone','Ordinateur portable','Tablette','Accessoire','Pièce détachée','Autre'].map(x=>'<option value="'+esc(x)+'">').join('')+'</datalist>'+selectMarkup('tracking','Suivi',[option('serial','IMEI / série'),option('quantity','Quantité')],S.catalogChoice?.tracking||'serial')+field('imei','IMEI 1','text',S.catalogChoice?.scanIdentity?.kind==='imei'?S.catalogChoice.scanIdentity.code:'',false,'inputmode="numeric" maxlength="15" pattern="[0-9]{15}"')+scan('imei')+field('imei2','IMEI 2 (facultatif)','text','',false,'inputmode="numeric" maxlength="15" pattern="[0-9]{15}"')+scan('imei2')+field('serial','Numéro de série','text',S.catalogChoice?.scanIdentity?.kind==='serial'?S.catalogChoice.scanIdentity.code:'',false)+field('quantity','Quantité','number','1',true,'min="0.001" step="0.001"')+selectMarkup('purchase_currency','Devise',curOpts,S.p||stores.find(x=>x.id===S.s)?.country==='CA'?'CAD':'DZD')+coin('purchase','Achat','')+(S.p?selectMarkup('lot_id','Lot',options(lots,'reference'),S.lot)+coin('transport','Transport')+selectMarkup('transport_currency','Devise transport',curOpts,'DZD'):selectMarkup('wallet_id','Caisse',walletOpts(ws)))+field('commercial_country','Pays de vente (code ISO, ex. DZ ou CA)','text',S.p?'':(stores.find(x=>x.id===S.s)?.country||''),false,'maxlength="2" pattern="[A-Za-z]{2}"')+field('color','Couleur','text',S.catalogChoice?.attributes?.color||'',false)+field('storage','Stockage','text',S.catalogChoice?.attributes?.storage||'',false),async(d,k)=>{
   if(key!==cartScope())throw Error(t('Actualise la fiche.'));
   if(!S.p&&!S.s)throw Error(t('Choisis un magasin avant l’achat.'));
   if(d.tracking==='serial'&&(!d.imei&&!d.serial.trim()||Number(d.quantity)!==1))throw Error(t('IMEI ou série'));
@@ -599,27 +599,62 @@ function purchaseForm(lots,ws){
   return result;
  });
 }
-async function scanCode(){
+Object.assign(AR,{'Scanner intelligent':'ماسح ذكي','Scanner une photo':'مسح صورة','Choisir un identifiant':'اختر معرفاً','Code non reconnu. Essaie un IMEI ou un numéro de série.':'رمز غير معروف. جرّب IMEI أو الرقم التسلسلي.','IMEI à vérifier':'IMEI يحتاج إلى تحقق','Recherche dans cet espace…':'البحث في هذه المساحة…','Aucun téléphone trouvé dans cet espace.':'لم يتم العثور على هاتف في هذه المساحة.','Chercher dans mes autres espaces':'البحث في مساحاتي الأخرى','Préparer un achat':'تحضير عملية شراء','Aucun résultat dans les espaces consultés.':'لا توجد نتائج في المساحات التي تم البحث فيها.','Certains espaces n’ont pas pu être vérifiés.':'تعذر التحقق من بعض المساحات.','Recherche incomplète. Réessaie.':'البحث غير مكتمل. أعد المحاولة.','Décodage de la photo…':'جار تحليل الصورة…','Aucun identifiant lisible sur la photo.':'لا يوجد معرف مقروء في الصورة.','Approche le code, évite les reflets.':'قرّب الرمز وتجنب الانعكاسات.'});
+async function scanCode({imeiOnly=false}={}){
+ if(document.querySelector('.scanner-dialog[open]'))return null;
  const dialog=document.createElement('dialog');dialog.className='scanner-dialog';dialog.setAttribute('aria-labelledby','scanner-title');
- dialog.innerHTML='<div class="scanner-head"><h2 id="scanner-title">'+esc(t('Scanner un produit'))+'</h2><button type="button" class="secondary scanner-close" aria-label="'+esc(t('Fermer'))+'">×</button></div><div class="scanner-camera"><video autoplay playsinline muted></video><div class="scanner-frame" aria-hidden="true"></div><p class="scanner-status" role="status">'+esc(t('Caméra en cours de démarrage…'))+'</p></div><form class="scanner-manual"><label>'+esc(t('IMEI ou série'))+'<input name="code" autocomplete="off" required></label><button type="submit">'+esc(t('Rechercher'))+'</button></form>';
- document.body.append(dialog);const video=dialog.querySelector('video'),statusEl=dialog.querySelector('.scanner-status');let stream=null,ended=false,timer,deadline;
+ dialog.innerHTML='<div class="scanner-head"><h2 id="scanner-title">'+esc(t('Scanner intelligent'))+'</h2><button type="button" class="secondary scanner-close" aria-label="'+esc(t('Fermer'))+'">×</button></div><div class="scanner-camera"><video autoplay playsinline muted></video><div class="scanner-frame" aria-hidden="true"></div><p class="scanner-status" role="status">'+esc(t('Caméra en cours de démarrage…'))+'</p></div><div class="scanner-options" style="display:grid;gap:8px;margin-top:12px"></div><label style="display:block;margin-top:12px">'+esc(t('Scanner une photo'))+'<input type="file" accept="image/*" style="max-width:100%"></label><form class="scanner-manual"><label>'+esc(t('IMEI ou série'))+'<input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" required></label><button type="submit">'+esc(t('Rechercher'))+'</button></form>';
+ document.body.append(dialog);const video=dialog.querySelector('video'),statusEl=dialog.querySelector('.scanner-status'),opts=dialog.querySelector('.scanner-options'),file=dialog.querySelector('input[type=file]');let stream=null,ended=false,timer,paused=false,iteration=0;
  try{return await new Promise(resolve=>{
-  const finish=value=>{if(ended)return;ended=true;clearTimeout(timer);clearTimeout(deadline);stream?.getTracks().forEach(t=>t.stop());resolve(value);};
+  const stop=()=>{clearTimeout(timer);stream?.getTracks().forEach(track=>track.stop());};
+  const finish=value=>{if(ended)return;ended=true;stop();resolve(value);};
+  const accept=(values,manual=false)=>{
+   if(ended)return false;values=values.filter(x=>!imeiOnly||x.kind==='imei');
+   if(!values.length){if(manual)statusEl.textContent=t('Code non reconnu. Essaie un IMEI ou un numéro de série.');return false;}
+   if(values.length===1&&values[0].valid!==false){finish(values[0].code);return true;}
+   paused=true;opts.replaceChildren();const title=document.createElement('strong');title.textContent=t('Choisir un identifiant');opts.append(title);
+   for(const x of values){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=x.code+(x.valid===false?' · '+t('IMEI à vérifier'):'');b.onclick=()=>finish(x.code);opts.append(b);}
+   const retry=document.createElement('button');retry.type='button';retry.className='secondary';retry.textContent=t('Scanner');retry.onclick=()=>{opts.replaceChildren();paused=false;};opts.append(retry);return true;
+  };
   dialog.querySelector('.scanner-close').onclick=()=>finish(null);
-  dialog.querySelector('form').onsubmit=e=>{e.preventDefault();const value=new FormData(e.target).get('code').trim();if(value)finish(value);};
+  dialog.querySelector('form').onsubmit=e=>{e.preventDefault();accept(scanCandidates(new FormData(e.target).get('code')),true);};
   dialog.oncancel=e=>{e.preventDefault();finish(null);};dialog.showModal();
-  const unavailable=()=>{if(!ended){clearTimeout(timer);clearTimeout(deadline);stream?.getTracks().forEach(track=>track.stop());dialog.classList.add('camera-unavailable');statusEl.textContent=t('Caméra indisponible. Utilise la saisie manuelle.');}};
+  const unavailable=()=>{if(!ended){stop();dialog.classList.add('camera-unavailable');statusEl.textContent=t('Caméra indisponible. Utilise la saisie manuelle.');}};
+  const canvas=document.createElement('canvas');const detectorPromise=nativeDetector();loadZXing().catch(()=>{});
+  file.onchange=async()=>{const f=file.files[0];if(!f)return;paused=true;opts.replaceChildren();statusEl.textContent=t('Décodage de la photo…');let url;try{
+   url=URL.createObjectURL(f);const img=new Image();img.src=url;await img.decode();const detector=await detectorPromise;
+   for(let i=0;i<3&&!ended;i++){const values=await decodeFrame(img,document.createElement('canvas'),detector,i);if(accept(values))return;}
+   if(!ended)statusEl.textContent=t('Aucun identifiant lisible sur la photo.');
+  }catch{if(!ended)statusEl.textContent=t('Aucun identifiant lisible sur la photo.');}finally{if(url)URL.revokeObjectURL(url);file.value='';if(!opts.childElementCount)paused=false;}};
   (async()=>{try{
    if(!navigator.mediaDevices?.getUserMedia){unavailable();return;}
-   let detector=null;try{if('BarcodeDetector' in globalThis)detector=new BarcodeDetector({formats:['qr_code','code_128','ean_13','data_matrix']});}catch{}
-   if(!detector)await loadZXing();if(ended)return;
-   const acquired=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+   const acquired=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
    if(ended){acquired.getTracks().forEach(t=>t.stop());return;}stream=acquired;video.srcObject=stream;await video.play();if(ended)return;
-   statusEl.textContent=t('Place le code dans le cadre.');const canvas=document.createElement('canvas');
-   const scan=async()=>{if(ended)return;try{if(detector){const codes=await detector.detect(video);if(codes.length){finish(codes[0].rawValue.trim());return;}}else if(video.videoWidth){canvas.width=Math.min(video.videoWidth,960);canvas.height=Math.round(video.videoHeight*canvas.width/video.videoWidth);canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);const value=await decodeCanvas(canvas);if(value){finish(value.trim());return;}}}catch{}if(!ended)timer=setTimeout(scan,180);};scan();
-   deadline=setTimeout(()=>{if(!ended){clearTimeout(timer);stream?.getTracks().forEach(t=>t.stop());unavailable();}},30000);
+   const detector=await detectorPromise;statusEl.textContent=t('Approche le code, évite les reflets.');
+   const scan=async()=>{if(ended)return;try{if(!paused&&video.readyState>=2&&video.videoWidth){const values=await decodeFrame(video,canvas,detector,iteration++);if(!paused&&!ended)accept(values);}}catch{}if(!ended)timer=setTimeout(scan,paused?300:220);};scan();
   }catch{unavailable();}})();
  });}finally{stream?.getTracks().forEach(t=>t.stop());dialog.remove();}
+}
+async function smartScan(){
+ const origin=cartScope(),code=await scanCode();if(!code||origin!==cartScope()||!S.session)return;
+ const dialog=document.createElement('dialog');dialog.className='scanner-dialog';
+ dialog.innerHTML='<div class="scanner-head"><h2>'+esc(t('Scanner intelligent'))+'</h2><button type="button" class="secondary scanner-close" aria-label="'+esc(t('Fermer'))+'">×</button></div><p dir="ltr"><strong>'+esc(code)+'</strong></p><p data-scan-status role="status">'+esc(t('Recherche dans cet espace…'))+'</p><div data-scan-results style="display:grid;gap:8px"></div>';
+ document.body.append(dialog);dialog.querySelector('.scanner-close').onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();
+ const statusEl=dialog.querySelector('[data-scan-status]'),results=dialog.querySelector('[data-scan-results]'),valid=()=>dialog.open&&S.session&&cartScope()===origin;
+ const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=label;b.onclick=async()=>{try{await fn();}catch(e){if(valid())statusEl.textContent=e.message;}};results.append(b);return b;};
+ const search=async ctx=>{const r=await read('stock.inventory',{...ctx,search:code,status:'',location:'',category:'',stock_store:null,group:null,after:null});if(!Array.isArray(r.rows))throw Error(t('Recherche incomplète. Réessaie.'));return r.rows.filter(i=>identityMatches(i,code));};
+ const initial=context();
+ const open=async(i,ctx)=>{if(!valid())return;dialog.close();S.e=ctx.enterprise_id;S.p=ctx.partnership_id||'';S.s=ctx.store_id||'';S.lot='';closeMenu();stockLookup(code,i.id);await render();$('device-close')?.closest('section')?.scrollIntoView({block:'start'});};
+ const show=(found,ctx,label)=>{for(const i of found)button([i.name,t(statusMap[i.status]||i.status),label].filter(Boolean).join(' · '),()=>open(i,ctx));};
+ const purchase=()=>{if(!owner()||!initial.enterprise_id||!scanCandidates(code).some(x=>x.kind!=='id'))return;button(t('Préparer un achat'),()=>{if(!valid())return;const x=scanCandidates(code)[0];S.catalogChoice={tracking:'serial',scanIdentity:x};dialog.close();tabState.set('Achats','Achat unitaire');goPage('Achats');});};
+ const other=()=>button(t('Chercher dans mes autres espaces'),async()=>{
+  if(!valid())return;results.replaceChildren();statusEl.textContent=t('Recherche dans cet espace…');
+  const scopes=[];for(const e of S.home.enterprises){if(e.role!=='owner')continue;for(const p of [null,...S.home.partnerships.filter(p=>actingIds(p).includes(e.id))]){if(e.id===initial.enterprise_id&&(p?.id||null)===initial.partnership_id)continue;scopes.push({ctx:{enterprise_id:e.id,partnership_id:p?.id||null,store_id:null},label:enterpriseLabel(e)+(p?' · '+partnerLabel(p):'')});}}
+  let count=0,failed=false;for(const {ctx,label} of scopes){if(!valid())return;try{const found=await search(ctx);if(!valid())return;count+=found.length;show(found,ctx,label);}catch{failed=true;}}
+  if(valid()){statusEl.textContent=(count?String(count)+' '+t('Téléphones'):t('Aucun résultat dans les espaces consultés.'))+(failed?' '+t('Certains espaces n’ont pas pu être vérifiés.'):'');if(!count&&!failed)purchase();}
+ });
+ try{const found=await search(initial);if(!valid())return;statusEl.textContent=found.length?String(found.length)+' '+t('Téléphones'):t('Aucun téléphone trouvé dans cet espace.');if(found.length===1){await open(found[0],initial);}else if(found.length)show(found,initial,'');else{other();purchase();}}
+ catch{if(valid()){statusEl.textContent=t('Recherche incomplète. Réessaie.');other();}}
 }
 
 function printLabel(item){
@@ -817,12 +852,12 @@ async function viewStock(mode='stock'){
  const items=mode==='purchase'?await list('inventory',{after:cursor('purchases')}):dashboard.rows,ws=owner()&&mode==='purchase'?await list('wallets'):mode==='stock'&&owner()&&partner?await list('wallets'):[],ls=partner&&mode==='purchase'?await list('lots'):[];
  if(mode==='stock'&&S.openMatch){
   S.openMatch=false;
-  const matches=items.filter(i=>[i.imei,i.imei2,i.serial,i.id].includes(S.stockSearch));
+  const matches=items.filter(i=>identityMatches(i,S.stockSearch));
   S.device=matches.length===1?matches[0].id:'';
  }
  const scanAction='<button id="sell-scan" class="hub-action" type="button">'+uiIcon('Scanner')+'<span>'+esc(t('Scanner pour vendre'))+'</span></button>';
  if(mode==='stock'){S.stockPageRows=items;moduleSummary=stockOverview(dashboard);}
- let html=mode==='stock'?section('Recherche stock',form('Rechercher',field('search','IMEI 1 ou 2 / série / produit / ID','text',S.stockSearch,false),(d)=>{S.stockSearch=d.search.trim();stockResetPage();S.openMatch=!!S.stockSearch;return null;})+btn('Scanner',async()=>{const code=await scanCode();if(code){closeMenu();stockLookup(code);S.openMatch=true;}})+(S.stockSearch?btn('Réinitialiser la recherche',()=>stockLookup()):''))+inventoryList(items,await deviceCommerce(items.find(i=>i.id===S.device)),dashboard):'';
+ let html=mode==='stock'?section('Recherche stock',form('Rechercher',field('search','IMEI 1 ou 2 / série / produit / ID','text',S.stockSearch,false),(d)=>{const candidates=scanCandidates(d.search);S.stockSearch=candidates.length===1?candidates[0].code:d.search.trim();if(candidates.length===1){S.stockFilter='all';S.stockCategory=S.stockDestination=S.stockStore='';S.stockGrouped=false;}stockResetPage();S.openMatch=!!S.stockSearch;return null;})+btn('Scanner',smartScan)+(S.stockSearch?btn('Réinitialiser la recherche',()=>stockLookup()):''))+inventoryList(items,await deviceCommerce(items.find(i=>i.id===S.device)),dashboard):'';
  if(owner()){
   if(mode==='stock'&&S.s){const alerts=await list('stock.alerts');html+=section('Stock minimum',table(['Produit','Disponible','Minimum'],alerts.map(x=>[esc(x.product_name),esc(x.available),esc(x.minimum)]))+form('Enregistrer seuil',field('name','Produit')+field('category','Catégorie')+field('minimum','Minimum','number',1,true,'min="0.001" step="0.001"'),(d,k)=>mutations('stock.threshold',{...context(),...d,minimum:Number(d.minimum)},k)));}
   if(mode==='purchase'&&(!S.p||partner)){
@@ -890,7 +925,7 @@ function bindSaleCart(){
  const drawResults=()=>{$c('[data-cart-results]').innerHTML=choices.length?'<label>'+esc(t('Produits disponibles'))+'<select data-cart-choice><option value="">'+esc(t('Choisir'))+'</option>'+choices.map(i=>'<option value="'+esc(i.id)+'">'+esc(i.name+' · '+deviceIdentity(i))+'</option>').join('')+'</select></label><button type="button" class="secondary" data-cart-action="add">'+esc(t('Ajouter'))+'</button>':'<p class="muted">'+esc(t('Aucune donnée'))+'</p>';};
  const drawLines=()=>{$c('[data-cart-lines]').innerHTML=st.lines.length?'<div class="cart-lines-head"><h3>'+esc(t('Articles'))+' ('+st.lines.length+')</h3><div class="cart-price-all"><input aria-label="Prix commun" data-cart-common inputmode="decimal" placeholder="Prix commun"><button type="button" class="secondary" data-cart-action="common">'+esc(t('Appliquer'))+'</button></div></div>'+st.lines.map((x,index)=>'<article class="cart-line" data-index="'+index+'"><div class="cart-line-title"><strong>'+esc(x.name)+'</strong><small>'+esc(x.code)+'</small></div><label>'+esc(t('Quantité'))+'<input type="number" min="0.001" step="0.001" data-line-field="quantity" value="'+esc(x.quantity)+'" '+(x.tracking==='serial'?'disabled':'')+'></label><label>'+esc(t('Prix total'))+'<input inputmode="decimal" data-line-field="price" value="'+esc(x.price)+'"></label><button type="button" class="secondary" data-cart-action="remove" aria-label="'+esc(t('Retirer')+' '+x.name)+'">✕</button></article>').join(''):'<p class="empty">'+esc(t('Ajoute les articles à vendre.'))+'</p>';refreshTotals();};
  const add=i=>{if(!i)return;if(st.lines.some(x=>x.id===i.id)){msg(t('Produit déjà présent dans le panier.'));return;}if(st.lines.length>=100){msg(t('Maximum 100 articles.'));return;}st.lines.push({id:i.id,name:i.name,code:deviceIdentity(i),tracking:i.tracking,remaining:i.remaining,quantity:'1',price:i.suggested_minor&&inputs.ws.length===1&&inputs.ws[0].currency===i.suggested_currency?decimal(BigInt(i.suggested_minor)):''});msg('');drawLines();};
- const search=async(scan)=>{const q=scan?await scanCode():$c('[data-cart-search]').value.trim();if(!q)return;st.search=q;$c('[data-cart-search]').value=q;const result=await list('inventory',{search:q,status:'available',store_only:true});if(cartScope()!==key||!root.isConnected)return;choices=result.filter(i=>i.status==='available'&&(!owner()||i.store_id===S.s));drawResults();if(scan){const match=choices.find(i=>[i.id,i.imei,i.imei2,i.serial].includes(q));if(match)add(match);else msg(t('Produit introuvable ou indisponible dans ce magasin.'));}};
+ const search=async(scan)=>{const q=scan?await scanCode():$c('[data-cart-search]').value.trim();if(!q)return;st.search=q;$c('[data-cart-search]').value=q;const result=await list('inventory',{search:q,status:'available',store_only:true});if(cartScope()!==key||!root.isConnected)return;choices=result.filter(i=>i.status==='available'&&(!owner()||i.store_id===S.s));drawResults();if(scan){const match=choices.find(i=>identityMatches(i,q));if(match)add(match);else msg(t('Produit introuvable ou indisponible dans ce magasin.'));}};
  root.addEventListener('input',ev=>{const x=ev.target;const k=x.dataset.cartField;if(k){st[k]=k==='full'?x.checked:x.value;if(k==='full')$c('[data-cart-field=paid]').disabled=x.checked;refreshTotals();}const f=x.dataset.lineField;if(f){const line=st.lines[Number(x.closest('[data-index]').dataset.index)];if(line){line[f]=x.value;refreshTotals();}}});
  root.addEventListener('click',async ev=>{const b=ev.target.closest('[data-cart-action]');if(!b||busy)return;const action=b.dataset.cartAction;try{
   if(action==='add')add(choices.find(i=>i.id===$c('[data-cart-choice]')?.value));
@@ -1078,7 +1113,7 @@ function lang(rerender=true){S.preferences=normalizePreferences({...S.preference
 $('language').onclick=()=>{S.lang=S.lang==='fr'?'ar':'fr';lang();};
 $('password-toggle').onclick=()=>{const input=$('auth-password');input.type=input.type==='password'?'text':'password';$('password-toggle').setAttribute('aria-pressed',String(input.type==='text'));lang(false);};
 globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change',()=>applyPreferences(S.preferences));
-$('global-scan').onclick=async()=>{const code=await scanCode();if(code){closeMenu();stockLookup(code);S.openMatch=true;await render();$('device-close')?.closest('section')?.scrollIntoView({block:'start'});}};
+$('global-scan').onclick=()=>smartScan();
 $('auth-form').onsubmit=async e=>{e.preventDefault();let d=Object.fromEntries(new FormData(e.target));$('signin').disabled=true;try{await auth(d.email,d.password);}catch(err){notify(err.message,true);}finally{$('signin').disabled=false;}};
 $('signup').onclick=async()=>{let f=$('auth-form');if(!f.reportValidity())return;let d=Object.fromEntries(new FormData(f));if(d.password.length<15){notify('Pour un nouveau compte, utilise au moins 15 caractères.',true);return;}$('signup').disabled=true;try{await auth(d.email,d.password,true);}catch(e){notify(e.message,true);}finally{$('signup').disabled=false;}};
 $('google-signin').onclick=async()=>{
