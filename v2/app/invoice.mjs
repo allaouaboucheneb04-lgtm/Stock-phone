@@ -25,6 +25,24 @@ export async function extractPDF(file){
 // Only suggest rows with an explicit IMEI and a plausible written price.
 // The user must review all fields; no currency or missing price is inferred.
 export function suggestRows(text,currency=''){
+ const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ if(lines.some(x=>/^Used\s+Cellphones\b/i.test(x))){
+  const rows=[], seen=new Set();let group=null;
+  const amount=s=>minor(s.replace(/,/g,''));
+  const finish=()=>{if(!group)return;if(group.ids.length!==group.qty)throw Error('Quantité IMEI incorrecte pour '+group.name+' : '+group.ids.length+'/'+group.qty);for(const id of group.ids){if(seen.has(id))throw Error('IMEI en double : '+id);seen.add(id);rows.push([group.name,'Téléphone',id,'','1',group.rate,currency,'0','DZD'].join(';'));}group=null;};
+  for(const line of lines){
+   if(/^Used\s+Cellphones\b/i.test(line)){
+    finish();
+    const m=line.match(/^Used\s+Cellphones\s+(.+?)\s+[A-Z]+\s+(\d+)\s+\$?([\d,]+\.\d{2})\s+\$?([\d,]+\.\d{2})$/i);
+    if(!m)throw Error('Ligne produit non reconnue : '+line);
+    const qty=Number(m[2]);if(qty<1||qty>100||BigInt(amount(m[3]))*BigInt(qty)!==BigInt(amount(m[4])))throw Error('Quantité ou montant incohérent : '+m[1]);
+    group={name:m[1].replace(/;/g,' '),qty,rate:m[3].replace(/,/g,''),ids:[]};
+   }else if(group&&/^\d{15}(?:\s+\d{15})*$/.test(line)){group.ids.push(...line.split(/\s+/));}
+   else if(group&&/\b(?:SUBTOTAL|BALANCE DUE)\b/i.test(line)){finish();}
+  }
+  finish();return rows.join('\n');
+ }
+
  return text.split(/\n/).flatMap(line=>{
   const imei=line.match(/(?:^|\D)(\d{15})(?!\d)/),price=line.trim().match(/(?:^|\s)(\d+(?:[.,]\d{1,2})?)\s*(?:CAD|DZD|USD|EUR|\$|DA)?\s*$/i);
   if(!imei||!price||price[1]===imei[1])return [];
