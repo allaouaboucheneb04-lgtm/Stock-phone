@@ -886,3 +886,9 @@ dialog.journey97-dialog{background:white;color:#142c23;width:min(94vw,580px);max
 .stock-group-summary .stock-group-price strong{color:var(--accent);font-weight:750}
 .stock-group-total{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:6px}
 .stock-compact-model>.stock-compact-costs{margin:9px 0}
+
+/* V2.106 expanded group */
+.stock-compact-model .ws-stock-in-group{grid-template-columns:24px minmax(0,1fr) auto;gap:5px 8px;padding:8px 0;margin:0;border-radius:0;box-shadow:none}
+.stock-compact-model .ws-stock-in-group .ws-stock-row-info{grid-column:2;min-width:0}
+.stock-compact-model .ws-stock-in-group .ws-compact-actions{grid-column:3}
+.stock-compact-model .ws-stock-in-group .ws-compact-prices,.stock-compact-model .ws-stock-in-group .ws-compact-footer{grid-column:2/-1}
