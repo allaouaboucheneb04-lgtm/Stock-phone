@@ -15,9 +15,11 @@ export async function extractPDF(file){
   if(doc.numPages>30)throw Error('PDF limité à 30 pages.');
   const lines=[];
   for(let n=1;n<=doc.numPages;n++){
-   const page=await doc.getPage(n), content=await page.getTextContent();let y=null,line=[];
-   for(const item of content.items){if(!('str' in item))continue;const nextY=item.transform[5];if(y!==null&&Math.abs(nextY-y)>2&&line.length){lines.push(line.join(' '));line=[];}line.push(item.str);y=nextY;if(item.hasEOL){lines.push(line.join(' '));line=[];y=null;}}
-   if(line.length)lines.push(line.join(' '));
+   const page=await doc.getPage(n), content=await page.getTextContent();
+   const items=content.items.filter(item=>'str' in item&&item.str.trim()).map(item=>({x:item.transform[4],y:item.transform[5],str:item.str.trim()})).sort((a,b)=>b.y-a.y||a.x-b.x);
+   const bands=[];
+   for(const item of items){let band=bands.find(b=>Math.abs(b.y-item.y)<=3);if(!band){band={y:item.y,items:[]};bands.push(band);}band.items.push(item);}
+   for(const band of bands){lines.push(band.items.sort((a,b)=>a.x-b.x).map(i=>i.str).join(' '));}
   }
   return lines.join('\n');
  }finally{await doc.destroy();}
