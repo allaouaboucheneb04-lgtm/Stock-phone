@@ -402,7 +402,7 @@ function purchaseCartState(){const key=cartScope();if(!S.purchaseCarts.has(key))
 function purchaseCartMarkup(lots,ws){
  const st=purchaseCartState();S.purchaseCartInputs={lots,ws};
  const controls='<label>'+esc(t('Fournisseur'))+'<input data-buy-field="supplier" value="'+esc(st.supplier)+'"></label><label>'+esc(t('Référence facture'))+'<input data-buy-field="reference" value="'+esc(st.reference)+'"></label>'+(S.p?'<label>'+esc(t('Lot'))+'<select data-buy-field="lot"><option value="">'+esc(t('Choisir'))+'</option>'+lots.filter(l=>l.status==='draft'||l.status==='received'&&l.source_enterprise_id===l.destination_enterprise_id).map(l=>'<option value="'+esc(l.id)+'" '+(l.id===st.lot?'selected':'')+'>'+esc(l.reference)+'</option>').join('')+'</select></label>':'<label>'+esc(t('Caisse'))+'<select data-buy-field="wallet"><option value="">'+esc(t('Choisir'))+'</option>'+ws.map(w=>'<option value="'+esc(w.id)+'" '+(w.id===st.wallet?'selected':'')+'>'+esc(w.name+' ('+w.currency+')')+'</option>').join('')+'</select></label>')+'<label>'+esc(t('Pays de vente'))+'<input data-buy-field="country" maxlength="2" value="'+esc(st.country)+'" placeholder="DZ / CA"></label>';
- return section('Panier d’achat','<div id="purchase-cart" class="cart-workspace"><div class="cart-payment">'+controls+'</div><p class="muted">'+esc(t(S.p?'Les coûts sont enregistrés par lot ; le financement commun reste une opération distincte à confirmer.':'Achat personnel payé par la caisse sélectionnée ; transport à enregistrer séparément.'))+'</p><details class="purchase-add" open><summary>'+esc(t('Ajouter un article'))+'</summary><div class="buy-line-fields"><label>'+esc(t('Produit'))+'<input data-buy-line="name"></label><label>'+esc(t('Stockage'))+'<input data-buy-line="storage"></label><label>'+esc(t('Couleur'))+'<input data-buy-line="color"></label><label>'+esc(t('Catégorie'))+'<input data-buy-line="category" value="Téléphone"></label><label>'+esc(t('IMEI 1'))+'<input data-buy-line="imei" maxlength="15" inputmode="numeric"></label><label>'+esc(t('IMEI 2 (facultatif)'))+'<input data-buy-line="imei2" maxlength="15" inputmode="numeric"></label><label>'+esc(t('Numéro de série'))+'<input data-buy-line="serial"></label><label>'+esc(t('Quantité'))+'<input data-buy-line="qty" type="number" min=".001" step=".001" value="1"></label><label>'+esc(t('Coût total'))+'<input data-buy-line="cost" inputmode="decimal"></label><label>'+esc(t('Devise'))+'<select data-buy-line="currency">'+curOpts.map(c=>'<option '+(c.v===st.currency?'selected':'')+'>'+esc(c.v)+'</option>').join('')+'</select></label><label>'+esc(t('Transport'))+'<input data-buy-line="transport" inputmode="decimal" value="0"></label><label>'+esc(t('Devise transport'))+'<select data-buy-line="transportCurrency">'+curOpts.map(c=>'<option '+(c.v==='DZD'?'selected':'')+'>'+esc(c.v)+'</option>').join('')+'</select></label></div><div class="hub-actions"><button type="button" data-buy-action="add">'+esc(t('Ajouter au panier'))+'</button><button type="button" class="secondary" data-buy-action="scan">'+uiIcon('Scanner')+esc(t('Scanner IMEI'))+'</button>'+'</div></details><details><summary>'+esc(t('Ajouter depuis une facture'))+'</summary><label>'+esc(t('PDF texte / CSV'))+'<input type="file" data-buy-file accept=".pdf,.csv,.txt"></label><label>'+esc(t('Lignes à vérifier'))+'<textarea data-buy-import rows="4"></textarea></label><p class="muted">Produit; catégorie; IMEI; série; quantité; coût total; devise; transport; devise transport; IMEI2 (facultatif)</p><div class="hub-actions"><button type="button" class="secondary" data-buy-action="read">'+esc(t('Lire facture'))+'</button><button type="button" data-buy-action="append">'+esc(t('Ajouter les lignes vérifiées'))+'</button></div></details><div data-buy-list></div><div data-buy-summary class="cart-summary"></div><label class="inline-check"><input type="checkbox" data-buy-verified> '+esc(t('J’ai vérifié les articles, les coûts et la destination.'))+'</label><p class="muted" data-buy-message role="status"></p><button type="button" class="cart-commit" data-buy-action="commit">'+esc(t('Valider les achats'))+'</button></div>');
+ return section('Panier d’achat','<div id="purchase-cart" class="cart-workspace"><div class="cart-payment">'+controls+'</div><p class="muted">'+esc(t(S.p?'Les coûts sont enregistrés par lot ; le financement commun reste une opération distincte à confirmer.':'Achat personnel payé par la caisse sélectionnée ; transport à enregistrer séparément.'))+'</p><details class="purchase-add" open><summary>'+esc(t('Ajouter un article'))+'</summary><div class="buy-line-fields"><label>'+esc(t('Produit'))+'<input data-buy-line="name"></label><label>'+esc(t('Stockage'))+'<input data-buy-line="storage"></label><label>'+esc(t('Couleur'))+'<input data-buy-line="color"></label><label>'+esc(t('Catégorie'))+'<input data-buy-line="category" value="Téléphone"></label><label>'+esc(t('IMEI 1'))+'<input data-buy-line="imei" maxlength="15" inputmode="numeric"></label><label>'+esc(t('IMEI 2 (facultatif)'))+'<input data-buy-line="imei2" maxlength="15" inputmode="numeric"></label><label>'+esc(t('Numéro de série'))+'<input data-buy-line="serial"></label><label>'+esc(t('Quantité'))+'<input data-buy-line="qty" type="number" min=".001" step=".001" value="1"></label><label>'+esc(t('Coût total'))+'<input data-buy-line="cost" inputmode="decimal"></label><label>'+esc(t('Devise'))+'<select data-buy-line="currency">'+curOpts.map(c=>'<option '+(c.v===st.currency?'selected':'')+'>'+esc(c.v)+'</option>').join('')+'</select></label><label>'+esc(t('Transport'))+'<input data-buy-line="transport" inputmode="decimal" value="0"></label><label>'+esc(t('Devise transport'))+'<select data-buy-line="transportCurrency">'+curOpts.map(c=>'<option '+(c.v==='DZD'?'selected':'')+'>'+esc(c.v)+'</option>').join('')+'</select></label></div><div class="hub-actions"><button type="button" data-buy-action="add">'+esc(t('Ajouter au panier'))+'</button><button type="button" class="secondary" data-buy-action="scan">'+uiIcon('Scanner')+esc(t('Scanner IMEI'))+'</button>'+'<button type="button" class="secondary" data-device-photo>Lire boîte / écran (gratuit)</button>'+'</div></details><details><summary>'+esc(t('Ajouter depuis une facture'))+'</summary><label>'+esc(t('PDF texte / CSV'))+'<input type="file" data-buy-file accept=".pdf,.csv,.txt"></label><label>'+esc(t('Lignes à vérifier'))+'<textarea data-buy-import rows="4"></textarea></label><p class="muted">Produit; catégorie; IMEI; série; quantité; coût total; devise; transport; devise transport; IMEI2 (facultatif)</p><div class="hub-actions"><button type="button" class="secondary" data-buy-action="read">'+esc(t('Lire facture'))+'</button><button type="button" data-buy-action="append">'+esc(t('Ajouter les lignes vérifiées'))+'</button></div></details><div data-buy-list></div><div data-buy-summary class="cart-summary"></div><label class="inline-check"><input type="checkbox" data-buy-verified> '+esc(t('J’ai vérifié les articles, les coûts et la destination.'))+'</label><p class="muted" data-buy-message role="status"></p><button type="button" class="cart-commit" data-buy-action="commit">'+esc(t('Valider les achats'))+'</button></div>');
 }
 function bindPurchaseCart(){
  const root=$('purchase-cart');if(!root)return;
@@ -584,7 +584,81 @@ async function identifyPurchase(imei,fields,valid,report=notify){
  report((details&&Object.keys(details).length?'Caractéristiques reçues de iFreeiCloud.':tac?'Identification TAC : vérifie le modèle sur la boîte.':'Aucune caractéristique trouvée.')+(paidError?' '+paidError:''));
 }
 
+
+function parseBoxText(raw) {
+  const text=String(raw||'').normalize('NFKC').replace(/[ \t]+/g,' ').replace(/[\u2010-\u2015]/g,'-');
+  const imeis=[...new Set([...text.matchAll(/(?<!\d)(?:\d[ \t-]?){14}\d(?!\d)/g)].map(m=>m[0].replace(/\D/g,'')).filter(v=>v.length===15&&[...v].reduce((sum,c,i)=>{const n=Number(c)*(i%2?2:1);return sum+(n>9?n-9:n)},0)%10===0))];
+  const modelMatches=[...text.matchAll(/\biPhone\s+(?:(?:\d{1,2})(?:\s*(?:Pro\s*Max|Pro|Plus|mini|e|s))?|Air|SE|XS(?:\s*Max)?|XR|X)\b/gi)].map(m=>m[0].replace(/\s+/g,' ').replace(/^iphone/i,'iPhone').replace(/\bpro\s*max\b/gi,'Pro Max').replace(/\bpro\b/gi,'Pro').replace(/\bplus\b/gi,'Plus').replace(/\bair\b/gi,'Air').replace(/\bse\b/gi,'SE').replace(/\b(?:xs|xr|x)\b/gi,s=>s.toUpperCase()));
+  const models=[...new Set(modelMatches)];
+  const capacityText=text.split(/\r?\n/).filter(l=>!/available|disponible|remaining|used|utilis[ée]/i.test(l)).join('\n');
+  const capacities=[...new Set([...capacityText.matchAll(/\b(16|32|64|128|256|512|1024|2048|1|2)\s*(GB|GO|TB|TO)\b/gi)].map(m=>{const n=Number(m[1]);return /t/i.test(m[2])?([1,2].includes(n)?n+' To':''):([1,2].includes(n)?'':n>=1024?n/1024+' To':n+' Go');}).filter(Boolean))];
+  const colors=[
+    ['Desert Titanium','Titane désert','desert titanium|titane d[ée]sert'],
+    ['Natural Titanium','Titane naturel','natural titanium|titane naturel'],
+    ['Black Titanium','Titane noir','black titanium|titane noir'],
+    ['White Titanium','Titane blanc','white titanium|titane blanc'],
+    ['Blue Titanium','Titane bleu','blue titanium|titane bleu'],
+    ['Sierra Blue','Bleu alpin','sierra blue|bleu alpin'],
+    ['Alpine Green','Vert alpin','alpine green|vert alpin'],
+    ['Midnight Green','Vert nuit','midnight green|vert nuit'],
+    ['Pacific Blue','Bleu pacifique','pacific blue|bleu pacifique'],
+    ['Deep Purple','Violet intense','deep purple|violet intense'],
+    ['Space Black','Noir sidéral','space black|noir sid[ée]ral'],
+    ['Space Gray','Gris sidéral','space gr[ae]y|gris sid[ée]ral'],
+    ['Cosmic Orange','Orange cosmique','cosmic orange|orange cosmique'],
+    ['Deep Blue','Bleu profond','deep blue|bleu profond'],
+    ['Sky Blue','Bleu ciel','sky blue|bleu ciel'],
+    ['Sage','Sauge','sage|sauge'],['Lavender','Lavande','lavender|lavande'],
+    ['Ultramarine','Outremer','ultramarine|outremer'],['Teal','Sarcelle','teal|sarcelle'],
+    ['Midnight','Minuit','midnight|minuit'],['Starlight','Lumière stellaire','starlight|lumi[èe]re stellaire'],
+    ['Black','Noir','black|noir'],['White','Blanc','white|blanc'],['Silver','Argent','silver|argent'],
+    ['Gold','Or','gold|dor[ée]|or'],['Pink','Rose','pink|rose'],['Blue','Bleu','blue|bleu'],
+    ['Green','Vert','green|vert'],['Purple','Violet','purple|violet'],['Yellow','Jaune','yellow|jaune'],
+    ['Red','Rouge','red|rouge'],['Orange','Orange','orange']
+  ];
+  // Look only around an iPhone description or an explicit colour label, not regulatory prose.
+  const lines=text.split(/\r?\n/);
+  const description=lines.flatMap((line,i)=>/\biPhone\b/i.test(line)||/\b(?:colou?r|couleur)\s*[:=]/i.test(line)||/\b(?:GB|GO|TB|TO)\b/i.test(line)?[line,lines[i+1]||'']:[]).join('\n');
+  let remaining=description;const colorMatches=[];
+  for(const [en,fr,pattern] of colors){
+    const re=new RegExp('\\b(?:'+pattern+')\\b','gi');
+    if(re.test(remaining)){colorMatches.push(fr);remaining=remaining.replace(re,' ');}
+  }
+  const serials=[...new Set([...text.matchAll(/(?:^|\n)\s*(?:serial(?:\s*(?:no\.?|number))?|s\/n|num[ée]ro\s+de\s+s[ée]rie)\s*[:#]?\s*([A-Z0-9]{8,12})\b/gi)].map(m=>m[1].toUpperCase()).filter(s=>/[A-Z]/.test(s)&&/\d/.test(s)))];
+  return {imei:imeis[0]||'',imei2:imeis[1]||'',ambiguousImei:imeis.length>2,brand:models.length?'Apple':'',model:models.length===1?models[0]:'',capacity:capacities.length===1?capacities[0]:'',color:colorMatches.length===1?colorMatches[0]:'',serial:serials.length===1?serials[0]:''};
+}
+
+let ocrLoad;
+async function readDevicePhoto(file,progress){
+ if(!globalThis.Tesseract){ocrLoad??=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';script.onload=resolve;script.onerror=()=>{script.remove();reject(Error('OCR indisponible'));};document.head.append(script);}).catch(e=>{ocrLoad=null;throw e;});await ocrLoad;}
+ const worker=await globalThis.Tesseract.createWorker('eng+fra',1,{logger:m=>{if(m.status==='recognizing text')progress(Math.round(m.progress*100));}});
+ try{return parseBoxText((await worker.recognize(file)).data.text);}finally{await worker.terminate();}
+}
+function bindDevicePhoto(){
+ for(const b of $('main').querySelectorAll('[data-device-photo]'))b.onclick=()=>{
+ const root=b.closest('#purchase-cart')||b.form;if(!root)return;
+ const get=k=>root.id==='purchase-cart'?root.querySelector('[data-buy-line='+k+']'):root.elements[k];
+ const fields=['name','storage','color','imei','imei2','serial'];const before=fields.map(k=>get(k)?.value||'');const scope=cartScope();
+ const file=document.createElement('input');file.type='file';file.accept='image/*';file.setAttribute('capture','environment');
+ file.onchange=async()=>{const photo=file.files?.[0];if(!photo)return;b.disabled=true;const label=b.textContent;
+ try{const d=await readDevicePhoto(photo,n=>b.textContent='Lecture '+n+' %');
+ if(!root.isConnected||cartScope()!==scope||fields.some((k,i)=>(get(k)?.value||'')!==before[i]))return;
+ if(d.ambiguousImei)throw Error('Plusieurs appareils détectés. Photographier un seul téléphone.');
+ if(before[3]&&d.imei&&![d.imei,d.imei2].includes(before[3]))throw Error('IMEI différent du téléphone en cours.');
+ const values={name:d.model,storage:d.capacity,color:d.color,imei:d.imei,imei2:d.imei2,serial:d.serial};
+ if(before[3]===d.imei2){values.imei=d.imei2;values.imei2=d.imei;}
+ const additions=fields.filter(k=>values[k]&&get(k)&&!get(k).value);
+ if(!additions.length){notify('Aucune nouvelle information lisible.');return;}
+ if(!confirm('Vérifie les informations lues avant de les appliquer :\n'+additions.map(k=>values[k]).join('\n')))return;
+ for(const k of additions)get(k).value=values[k];
+ notify('Informations lues gratuitement. Vérifie les champs avant achat.');
+ }catch(e){notify(e.message,true);}finally{b.disabled=false;b.textContent=label;}};
+ file.click();
+ };
+}
+
 function bindCommerce(){
+ bindDevicePhoto();
  for(const b of $('main').querySelectorAll('[data-imei-setup]'))b.onclick=openImeiSettings;
  for(const input of $('main').querySelectorAll('[data-buy-scan=imei]')){const f=input.form,scope=cartScope();f.elements.imei.onchange=()=>{const code=f.elements.imei.value;void identifyPurchase(code,k=>f.elements[k],()=>f.isConnected&&cartScope()===scope&&f.elements.imei.value===code);};}
  if(S.page==='Achats'&&S.catalogChoice?.scanIdentity?.kind==='imei'){const f=$('main').querySelector('[data-buy-scan=imei]')?.form;if(f){const code=f.elements.imei.value,scope=cartScope();if(code)void identifyPurchase(code,k=>f.elements[k],()=>f.isConnected&&cartScope()===scope&&f.elements.imei.value===code);}}
@@ -630,7 +704,7 @@ function saleActions(i,s,paid,check,panel,ctx=context()){
 function purchaseForm(lots,ws){
  const scan=name=>'<button class="secondary" data-buy-scan="'+name+'" type="button">'+uiIcon('Scanner')+esc(t(name==='imei'?'Scanner IMEI 1':'Scanner IMEI 2'))+'</button>';
  const key=cartScope();
- return form('Confirmer l’achat',field('name','Produit','text',S.catalogChoice?.name||'')+field('category','Catégorie','text',S.catalogChoice?.category||'Téléphone',true,'list="predefined-categories"')+'<datalist id="predefined-categories">'+['Téléphone','Ordinateur portable','Tablette','Accessoire','Pièce détachée','Autre'].map(x=>'<option value="'+esc(x)+'">').join('')+'</datalist>'+selectMarkup('tracking','Suivi',[option('serial','IMEI / série'),option('quantity','Quantité')],S.catalogChoice?.tracking||'serial')+field('imei','IMEI 1','text',S.catalogChoice?.scanIdentity?.kind==='imei'?S.catalogChoice.scanIdentity.code:'',false,'inputmode="numeric" maxlength="15" pattern="[0-9]{15}"')+scan('imei')+field('imei2','IMEI 2 (facultatif)','text','',false,'inputmode="numeric" maxlength="15" pattern="[0-9]{15}"')+scan('imei2')+field('serial','Numéro de série','text',S.catalogChoice?.scanIdentity?.kind==='serial'?S.catalogChoice.scanIdentity.code:'',false)+field('quantity','Quantité','number','1',true,'min="0.001" step="0.001"')+selectMarkup('purchase_currency','Devise',curOpts,S.p||stores.find(x=>x.id===S.s)?.country==='CA'?'CAD':'DZD')+coin('purchase','Achat','')+(S.p?selectMarkup('lot_id','Lot',options(lots,'reference'),S.lot)+coin('transport','Transport')+selectMarkup('transport_currency','Devise transport',curOpts,'DZD'):selectMarkup('wallet_id','Caisse',walletOpts(ws)))+field('commercial_country','Pays de vente (code ISO, ex. DZ ou CA)','text',S.p?'':(stores.find(x=>x.id===S.s)?.country||''),false,'maxlength="2" pattern="[A-Za-z]{2}"')+field('color','Couleur','text',S.catalogChoice?.attributes?.color||'',false)+field('storage','Stockage','text',S.catalogChoice?.attributes?.storage||'',false),async(d,k)=>{
+ return form('Confirmer l’achat',field('name','Produit','text',S.catalogChoice?.name||'')+field('category','Catégorie','text',S.catalogChoice?.category||'Téléphone',true,'list="predefined-categories"')+'<datalist id="predefined-categories">'+['Téléphone','Ordinateur portable','Tablette','Accessoire','Pièce détachée','Autre'].map(x=>'<option value="'+esc(x)+'">').join('')+'</datalist>'+selectMarkup('tracking','Suivi',[option('serial','IMEI / série'),option('quantity','Quantité')],S.catalogChoice?.tracking||'serial')+field('imei','IMEI 1','text',S.catalogChoice?.scanIdentity?.kind==='imei'?S.catalogChoice.scanIdentity.code:'',false,'inputmode="numeric" maxlength="15" pattern="[0-9]{15}"')+scan('imei')+'<button type="button" class="secondary" data-device-photo>Lire boîte / écran (gratuit)</button>'+field('imei2','IMEI 2 (facultatif)','text','',false,'inputmode="numeric" maxlength="15" pattern="[0-9]{15}"')+scan('imei2')+field('serial','Numéro de série','text',S.catalogChoice?.scanIdentity?.kind==='serial'?S.catalogChoice.scanIdentity.code:'',false)+field('quantity','Quantité','number','1',true,'min="0.001" step="0.001"')+selectMarkup('purchase_currency','Devise',curOpts,S.p||stores.find(x=>x.id===S.s)?.country==='CA'?'CAD':'DZD')+coin('purchase','Achat','')+(S.p?selectMarkup('lot_id','Lot',options(lots,'reference'),S.lot)+coin('transport','Transport')+selectMarkup('transport_currency','Devise transport',curOpts,'DZD'):selectMarkup('wallet_id','Caisse',walletOpts(ws)))+field('commercial_country','Pays de vente (code ISO, ex. DZ ou CA)','text',S.p?'':(stores.find(x=>x.id===S.s)?.country||''),false,'maxlength="2" pattern="[A-Za-z]{2}"')+field('color','Couleur','text',S.catalogChoice?.attributes?.color||'',false)+field('storage','Stockage','text',S.catalogChoice?.attributes?.storage||'',false),async(d,k)=>{
   if(key!==cartScope())throw Error(t('Actualise la fiche.'));
   if(!S.p&&!S.s)throw Error(t('Choisis un magasin avant l’achat.'));
   if(d.tracking==='serial'&&(!d.imei&&!d.serial.trim()||Number(d.quantity)!==1))throw Error(t('IMEI ou série'));
