@@ -1608,7 +1608,7 @@ async function renderOnce(){
   for(const b of buttons){const el=$(b.id);if(!el)continue;el.onclick=async()=>{el.disabled=true;try{const r=await b.handler();if(b.localOnly)return;if(r&&typeof r==='object')notify(r.status?'Statut : '+(statusMap[r.status]||r.status):'Enregistré.');if(navigator.onLine){S.data.clear();await refreshHome();}await render();}catch(e){notify(e.message,true);}finally{el.disabled=false;}};}
  }catch(err){if(generation===S.renderId)$('main').innerHTML='<h1>'+esc(t(S.page))+'</h1><div class="section"><p>'+esc(err.message)+'</p><button id="retry">'+esc(t('Actualiser'))+'</button></div>';if($('retry'))$('retry').onclick=render;}
 }
-function lang(rerender=true){S.preferences=normalizePreferences({...S.preferences,language:S.lang});applyPreferences(S.preferences);$('language').textContent=S.lang==='ar'?'Français':'العربية';$('environment').textContent='V2.125';$('login-tagline').textContent=S.lang==='ar'?'المخزون والمبيعات والشراكات في مساحة إدارة واحدة.':'Stock, ventes et partenariats. Un seul espace de gestion.';$('scope-title').textContent=t('Espace de travail');$('nav-search-label').textContent=t('Rechercher un menu');$('nav-search').placeholder=t('Rechercher');$('login-title').textContent=t('Connexion');$('signin').textContent=t('Se connecter');$('signup').textContent=S.lang==='ar'?'إنشاء حساب':'Créer un compte';$('logout').textContent=t('Déconnexion');$('global-scan').innerHTML=uiIcon('Scanner')+'<span>'+esc(t('Scanner'))+'</span>';$('global-scan').setAttribute('aria-label',t('Scanner'));$('email-label').firstChild.textContent=t('Courriel');$('password-label').textContent=t('Mot de passe');$('password-toggle').textContent=$('auth-password').type==='password'?(S.lang==='ar'?'إظهار':'Afficher'):(S.lang==='ar'?'إخفاء':'Masquer');$('login-notice').textContent=S.lang==='ar'?'سجّل الدخول إلى Stock Phone. البيانات المرحلة تتطلب تأكيد العقد.':"Connecte-toi pour retrouver tes magasins et partenariats.";$('google-label').textContent=S.lang==='ar'?'المتابعة باستخدام Google':'Continuer avec Google';$('login-or').textContent=S.lang==='ar'?'أو بالبريد الإلكتروني':'ou par courriel';$('vault-title').textContent=S.lang==='ar'?'الحماية المحلية':'Protection locale';$('vault-description').textContent=S.lang==='ar'?'توجد عمليات مشفرة من الإصدار السابق على هذا الجهاز. أدخل عبارتها السرية لاستعادتها. لا تُرسل إلى الخادم.':'Des opérations de l’ancienne version restent chiffrées sur cet appareil. Saisis leur phrase secrète une dernière fois pour les récupérer. Elle n’est jamais envoyée au serveur.';$('vault-label').textContent=S.lang==='ar'?'عبارة سرية محلية':'Phrase secrète locale';$('vault-submit').textContent=S.lang==='ar'?'فتح العمليات':'Récupérer les anciennes opérations';connection();if(rerender&&S.session)render();}
+function lang(rerender=true){S.preferences=normalizePreferences({...S.preferences,language:S.lang});applyPreferences(S.preferences);$('language').textContent=S.lang==='ar'?'Français':'العربية';$('environment').textContent='V2.126';$('login-tagline').textContent=S.lang==='ar'?'المخزون والمبيعات والشراكات في مساحة إدارة واحدة.':'Stock, ventes et partenariats. Un seul espace de gestion.';$('scope-title').textContent=t('Espace de travail');$('nav-search-label').textContent=t('Rechercher un menu');$('nav-search').placeholder=t('Rechercher');$('login-title').textContent=t('Connexion');$('signin').textContent=t('Se connecter');$('signup').textContent=S.lang==='ar'?'إنشاء حساب':'Créer un compte';$('logout').textContent=t('Déconnexion');$('global-scan').innerHTML=uiIcon('Scanner')+'<span>'+esc(t('Scanner'))+'</span>';$('global-scan').setAttribute('aria-label',t('Scanner'));$('email-label').firstChild.textContent=t('Courriel');$('password-label').textContent=t('Mot de passe');$('password-toggle').textContent=$('auth-password').type==='password'?(S.lang==='ar'?'إظهار':'Afficher'):(S.lang==='ar'?'إخفاء':'Masquer');$('login-notice').textContent=S.lang==='ar'?'سجّل الدخول إلى Stock Phone. البيانات المرحلة تتطلب تأكيد العقد.':"Connecte-toi pour retrouver tes magasins et partenariats.";$('google-label').textContent=S.lang==='ar'?'المتابعة باستخدام Google':'Continuer avec Google';$('login-or').textContent=S.lang==='ar'?'أو بالبريد الإلكتروني':'ou par courriel';$('vault-title').textContent=S.lang==='ar'?'الحماية المحلية':'Protection locale';$('vault-description').textContent=S.lang==='ar'?'توجد عمليات مشفرة من الإصدار السابق على هذا الجهاز. أدخل عبارتها السرية لاستعادتها. لا تُرسل إلى الخادم.':'Des opérations de l’ancienne version restent chiffrées sur cet appareil. Saisis leur phrase secrète une dernière fois pour les récupérer. Elle n’est jamais envoyée au serveur.';$('vault-label').textContent=S.lang==='ar'?'عبارة سرية محلية':'Phrase secrète locale';$('vault-submit').textContent=S.lang==='ar'?'فتح العمليات':'Récupérer les anciennes opérations';connection();if(rerender&&S.session)render();}
 $('language').onclick=()=>{S.lang=S.lang==='fr'?'ar':'fr';lang();};
 $('password-toggle').onclick=()=>{const input=$('auth-password');input.type=input.type==='password'?'text':'password';$('password-toggle').setAttribute('aria-pressed',String(input.type==='text'));lang(false);};
 globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change',()=>applyPreferences(S.preferences));
@@ -1673,9 +1673,30 @@ function journey97(root,st,{draw,save,append,line,parsed,reset,key}){
  const more=el('details','<summary>'+tx('Brouillons et suivi partenaire','المسودات والمتابعة')+'</summary>');collab.before(more);more.append(collab);
  for(const f of ['transport','transportCurrency'])line(f).closest('label').hidden=true;
  const account=stores.find(x=>x.id===S.s);
+ const checked126=new Set();
+ const review126=el('section','<strong>'+tx('Vérification physique','التحقق الفعلي')+'</strong><p data-review-count aria-live="polite"></p><progress data-review-progress max="1" value="0"></progress><button type="button" data-review-scan>'+tx('Scanner pour vérifier','مسح للتحقق')+'</button><details><summary>'+tx('Téléphones manquants','الأجهزة الناقصة')+'</summary><div data-review-missing></div></details><button type="button" class="secondary" data-review-reset>'+tx('Réinitialiser la vérification','إعادة التحقق')+'</button>','buy-lot-settings');
+ cart.before(review126);
+ const reviewRows126=()=>parsed().filter((x,i)=>!st.excluded[i]);
+ const reviewKey126=x=>String(x.imei||x.serial||'');
+ function reviewPaint126(){
+  const rows=reviewRows126(),missing=rows.filter(x=>!checked126.has(reviewKey126(x)));
+  review126.hidden=st.step!==3;
+  q('[data-review-count]').textContent=(rows.length-missing.length)+' / '+rows.length+' '+tx('vérifiés','تم التحقق');
+  q('[data-review-progress]').max=Math.max(1,rows.length);q('[data-review-progress]').value=rows.length-missing.length;
+  q('[data-review-missing]').innerHTML=missing.map(x=>'<p>'+esc(x.name+' · '+reviewKey126(x))+'</p>').join('')||tx('Aucun appareil manquant','لا أجهزة ناقصة');
+ }
+ function reviewScan126(code){
+  if(!root.isConnected||cartScope()!==key||st.step!==3)throw Error(tx('Session modifiée','تغيرت الجلسة'));
+  const ids=scanCandidates(code).map(x=>String(x.value||x.code||'')).concat(String(code).trim());
+  const matches=reviewRows126().filter(x=>[x.imei,x.attributes?.imei2].some(v=>v&&ids.includes(String(v))));
+  if(matches.length!==1)throw Error(tx('IMEI hors panier ou ambigu','رقم خارج السلة أو غير واضح'));
+  const x=matches[0],id=reviewKey126(x);
+  if(checked126.has(id))throw Error(tx('Déjà vérifié','تم التحقق سابقا'));
+  checked126.add(id);reviewPaint126();return '✓ '+x.name+' · '+q('[data-review-count]').textContent;
+ }
  const mark=()=>{q('[data-buy-verified]').checked=false;draw();save();paint()};
  function paint(){
-  const step=st.step;header.innerHTML='<small>'+tx('Étape','المرحلة')+' '+(step+1)+' / 4</small><strong>'+names[step]+'</strong><progress max="4" value="'+(step+1)+'"></progress>';
+  reviewPaint126();const step=st.step;header.innerHTML='<small>'+tx('Étape','المرحلة')+' '+(step+1)+' / 4</small><strong>'+names[step]+'</strong><progress max="4" value="'+(step+1)+'"></progress>';
   for(const [node,visible] of [[settings,!step],[more,!step],[quick,step===1],[manual,step===1],[invoice,step===1],[offer,step===1||step===2],[bulk,step===2],[cart,step>0],[finance,step===3],[pay,step===3],[verified,step===3],[commit,step===3],[q('[data-buy-summary]'),step===3],[q('[data-prev]'),step>0],[q('[data-next]'),step<3]])node.hidden=!visible;
   q('[data-all]').textContent=st.rows.length&&st.rows.every((_,i)=>!st.excluded[i])?tx('Tout décocher','إلغاء تحديد الكل'):tx('Tout cocher','تحديد الكل');
   if(q('[data-fund]'))q('[data-fund]').hidden=st.settlement!=='full';
@@ -1719,6 +1740,8 @@ function journey97(root,st,{draw,save,append,line,parsed,reset,key}){
    st.step+=b.hasAttribute('data-next')?1:-1;mark();header.scrollIntoView({block:'center'});
   }else if(b.matches('[data-fast-add]')){b.disabled=true;await fast(q('[data-fast]').value.trim());q('[data-fast]').value='';}
   else if(b.matches('[data-loop]'))await scanCode({imeiOnly:true,each:fast});
+  else if(b.matches('[data-review-scan]'))await scanCode({imeiOnly:true,each:reviewScan126});
+  else if(b.matches('[data-review-reset]')){checked126.clear();reviewPaint126();}
   else if(b.matches('[data-spec]'))edit([+b.dataset.spec]);
   else if(b.matches('[data-bulk]'))edit(st.rows.map((_,i)=>i).filter(i=>!st.excluded[i]));
   else if(b.matches('[data-all]')){st.excluded=st.rows.every((_,i)=>!st.excluded[i])?st.rows.map(()=>true):[];mark();}
