@@ -727,3 +727,23 @@ header .brand,header .header-tools{filter:none!important;opacity:1!important}
 .device-imei-row bdi{font-variant-numeric:tabular-nums;font-size:.95rem}
 .device-imei-actions{display:flex;flex-wrap:wrap;gap:5px}
 .device-imei-actions button{flex:1 1 auto;font-size:.75rem;min-height:36px;padding:6px}
+
+/* V2.83 premium passport */
+.passport-premium{display:grid;gap:10px}
+.passport-top{display:flex;justify-content:flex-start}
+.passport-top button{min-height:36px;padding:6px 12px}
+.passport-hero{display:flex;align-items:center;gap:14px;padding:14px;background:#142c23;color:#fff;border-radius:14px}
+.passport-hero h3{color:#fff;font-size:1.2rem;margin:0 0 4px}
+.passport-hero small{color:#dce9e0;display:block;margin:4px 0}
+.passport-phone-icon{display:grid;place-items:center;width:68px;height:90px;border:2px solid #8dbda1;border-radius:13px;flex-shrink:0;color:#d6ad70}
+.passport-phone-icon svg{width:32px;height:32px}
+.passport-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.passport-kpis>div{padding:12px;background:#edf3ef;color:#142c23;border-radius:12px;min-width:0}
+.passport-kpis small{display:block;font-size:.75rem;margin-bottom:6px}
+.passport-kpis strong{font-size:1.05rem;overflow-wrap:anywhere}
+.passport-margin{display:flex;justify-content:space-between;gap:8px;padding:8px 3px;font-size:.85rem}
+.passport-premium .device-action{margin:0!important}
+.passport-premium .device-action>summary{min-height:44px;padding:10px 12px}
+.passport-premium .device-passport-commerce>.device-action:first-of-type>summary{background:#142c23;color:#fff;border-radius:10px}
+.passport-premium .device-identity-tools{margin:0}
+.passport-premium .device-price{background:transparent!important}
