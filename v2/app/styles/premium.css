@@ -825,3 +825,16 @@ dialog.journey97-dialog{background:white;color:#142c23;width:min(94vw,580px);max
 .ws-stock-row-photo>.ws-stock-row-info>small{font-size:.73rem;line-height:1.3}
 .ws-stock-row-photo>.ws-stock-row-info>.tag{justify-self:start;width:auto;max-width:100%;font-size:.7rem;padding:3px 8px;line-height:1.2;min-height:0}
 .ws-stock-row-photo>.ws-stock-row-actions{grid-column:2/-1}
+
+/* V2.102 — dense commercial stock list */
+.ws-stock-row-photo{grid-template-columns:22px 48px minmax(0,1fr);gap:2px 7px;padding:8px 0}
+.ws-stock-row-photo>.ws-stock-row-info{gap:2px}
+.ws-stock-status-line{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
+.ws-stock-status-line>.tag{width:auto;min-height:0;padding:3px 7px;font-size:.7rem}
+.ws-stock-status-line>strong{font-size:.82rem;color:var(--text,#142c23);font-variant-numeric:tabular-nums}
+.ws-stock-row-info>.ws-stock-sale{font-weight:600;color:var(--accent)}
+.ws-stock-row-photo>.ws-stock-row-actions{grid-column:3;justify-content:flex-end;gap:6px;margin:0}
+.ws-stock-row-photo>.ws-stock-row-actions button{flex:0 0 auto;min-height:36px;padding:5px 10px;font-size:.75rem}
+.ws-stock-row-photo>.ws-stock-row-actions button.secondary{background:transparent;border-color:transparent}
+.ws-stock-row-photo>.ws-stock-row-actions .ws-stock-cart{display:grid;place-items:center;width:38px;padding:5px;color:white;background:#255e48}
+.ws-stock-cart svg{width:18px;height:18px}
