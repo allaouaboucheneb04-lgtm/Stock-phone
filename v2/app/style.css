@@ -618,3 +618,6 @@ td button{white-space:normal}
 
 /* V2.59 partnership lots */
 .lot-partner-summary .partner-capital-value{font-size:19px;line-height:1.3;overflow-wrap:anywhere}.lot-partner-summary .lot-v3-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.lot-partner-summary .lot-v3-counts>div{background:#244437;color:white;border:1px solid #547665;padding:9px;border-radius:10px}.lot-partner-summary .lot-v3-counts>div *{color:white}.lot-v3-card{border-radius:14px}.lot-v3-card progress{accent-color:#287052}
+
+/* V2.61 compact partner funding */
+.funding-summary{display:grid;gap:8px;margin:12px 0}.funding-summary-currency{background:#f1f6f3;border-radius:10px;padding:10px;display:grid;gap:5px}.funding-summary-currency>strong{font-size:20px;color:#245c43}.funding-summary-currency progress{width:100%;height:7px;accent-color:#548c6e}.funding-summary-line{display:flex;justify-content:space-between;gap:8px;font-size:12px}.funding-summary-line b{text-align:end;white-space:nowrap}.funding-expand>summary{cursor:pointer;padding:10px;text-align:center;color:#245c43;font-weight:600}.funding-expand:not([open]){margin-bottom:0}
