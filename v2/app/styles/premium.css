@@ -405,3 +405,30 @@ td button{white-space:normal}
 [data-section-key="Taux des mises de fonds"] .lot-management>summary{gap:8px;overflow-wrap:anywhere;white-space:normal}
 [data-section-key="Taux des mises de fonds"] .lot-management .section{background:var(--surface-alt)}
 [data-section-key="Enregistrer une mise de fonds"] input,[data-section-key="Taux des mises de fonds"] input{font-size:16px;min-height:44px}
+
+/* Stock / Inventaire only — Premium Business, real filtered valuation. */
+.stock-overview{display:grid;gap:12px}
+.stock-value{background:#142c23;color:#fff;border-radius:20px;padding:20px;display:grid;gap:8px;min-width:0}
+.stock-value>small{color:#b9d4c3;font-size:.82rem;line-height:1.45}
+.stock-value>strong{font-size:clamp(1.65rem,5vw,2.4rem);line-height:1.12;overflow-wrap:anywhere;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.stock-value>span{color:#d6ad70;font-size:1.05rem;font-weight:700}
+.stock-value-rate{border-top:1px solid #ffffff35;padding-top:10px;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;font-size:.9rem}
+.stock-value-rate b{color:#d6ad70}.stock-value .stock-value-warning{color:#ffe3a8}
+.stock-native{display:flex;gap:8px;flex-wrap:wrap}.stock-native span{border:1px solid #ffffff35;border-radius:8px;padding:5px 8px;font-size:.85rem}
+.stock-stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.stock-stat{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:14px;display:grid;text-align:start;gap:8px;padding:12px;min-height:74px;min-width:0}
+.stock-stat span{font-size:.88rem;overflow-wrap:anywhere}.stock-stat strong{font-size:1.5rem;font-variant-numeric:tabular-nums}
+.stock-stat.stock-active,.stock-location .stock-active{background:#142c23;color:#fff;border-color:#142c23}
+.stock-filters{display:grid;gap:12px}.stock-location{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.stock-location button{padding:8px 4px;min-height:44px;white-space:normal}
+.stock-filters .inventory-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.stock-filters label{min-width:0}.stock-filters select,.stock-filters input{min-width:0;width:100%;min-height:44px;font-size:16px}
+.stock-view-switch{display:flex;gap:8px;flex-wrap:wrap}.stock-view-switch button{min-height:44px}.stock-result{font-size:.85rem;color:var(--muted)}
+.stock-bulk{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0 16px;padding:10px;border:1px solid var(--line);border-radius:12px}.stock-bulk label{display:flex;align-items:center;gap:7px;min-height:44px;margin:0}.stock-bulk button{min-height:44px}
+.stock-bulk input,.stock-check input{width:20px;height:20px;accent-color:#47745d}
+.stock-model{border:1px solid var(--line);border-radius:15px;background:var(--surface);padding:12px;margin:10px 0}
+.stock-model>summary{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:10px;cursor:pointer;min-height:48px;list-style:none}.stock-model>summary::-webkit-details-marker{display:none}
+.stock-model>summary>b{font-size:1.3rem;white-space:nowrap}.stock-model-title{display:grid;gap:3px;overflow-wrap:anywhere}.stock-model-title small{color:var(--muted)}
+.stock-model-cost{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 8px;font-size:.88rem;border-top:1px solid var(--line);padding-top:10px}.stock-model-cost strong{text-align:end;overflow-wrap:anywhere}
+.stock-item{margin:10px 0;position:relative;min-width:0}.stock-item .stock-check{display:grid;place-items:center;min-width:28px;min-height:44px;margin:0}.stock-item .inventory-info,.stock-item .inventory-end{min-width:0;overflow-wrap:anywhere}.stock-item .inventory-end button{min-height:44px;white-space:normal}
+@media(max-width:660px){.stock-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stock-filters .inventory-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.stock-filters .inventory-controls label:last-child{grid-column:1/-1}.stock-item{display:grid;grid-template-columns:28px 40px minmax(0,1fr);gap:8px}.stock-item .inventory-end{grid-column:2/-1;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;text-align:start}.stock-item .inventory-end>*{max-width:100%}.stock-value{padding:16px}.stock-location button{font-size:.82rem}}
+
+.stock-model>summary>b:after{content:'⌄';margin-inline-start:7px;color:var(--accent);font-size:1rem}.stock-model[open]>summary>b:after{content:'⌃'}
