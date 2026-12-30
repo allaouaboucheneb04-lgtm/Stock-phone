@@ -1175,3 +1175,11 @@ dialog.ship97>p[role=alert]:empty{display:none}
 .ship97 .receipt129 [data-count]{padding:9px;font-size:14px}
 .ship97 .receipt129 [data-op=receive]{width:100%;font-size:14px}
 .ship97 [data-items] .journey97-item{padding:9px;margin:0}
+
+/* V2.130 reservation responsive */
+.device-action .form-grid{min-width:0;grid-template-columns:minmax(0,1fr)}
+.device-action .form-grid>*{min-width:0;max-width:100%;box-sizing:border-box}
+.device-action input,.device-action select{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.device-action input[type=datetime-local]{display:block;appearance:none;-webkit-appearance:none;font-size:16px;min-inline-size:0;inline-size:100%}
+.device-action input[type=datetime-local]::-webkit-date-and-time-value{text-align:start;min-width:0}
+.reservation130-summary{background:#eaf2ed;color:#142c23;padding:10px;border-radius:10px;font-size:14px}
