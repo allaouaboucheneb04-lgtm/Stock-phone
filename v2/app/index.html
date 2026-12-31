@@ -30,6 +30,10 @@
 #login-layout input[name=email]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364776d' stroke-width='2'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Cpath d='m3 6 9 7 9-7'/%3E%3C/svg%3E")}
 #login-layout #auth-password{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364776d' stroke-width='2'%3E%3Crect x='5' y='10' width='14' height='11' rx='2'/%3E%3Cpath d='M8 10V7a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E")}
 [dir=rtl] #login-layout input[name=email],[dir=rtl] #login-layout #auth-password{background-position:right 12px center}
+#login-layout .login-signup{text-align:center;margin-top:12px;font-size:.88rem;color:#52665b}
+#login-layout #signup{display:inline;padding:6px;min-height:44px;font-weight:700;box-shadow:none;border:0}
+#login-layout .login-secure{text-align:center;font-size:.8rem;color:#52665b;margin:8px 0 0}
+#login-layout #login-tagline span{display:block;color:#8dbda1}
 </style>
 </head>
 <body>
@@ -40,7 +44,7 @@
 <h1 id="login-title">Connexion</h1><p id="login-notice">Accédez à votre espace professionnel.</p>
 
 <form id="auth-form"><label id="email-label">Courriel<input name="email" type="email" autocomplete="email" required></label><label id="password-label" for="auth-password">Mot de passe</label><div class="password-row"><input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="8" required aria-labelledby="password-label"><button id="password-toggle" type="button" class="secondary" aria-pressed="false">Afficher</button></div><button type="submit" id="signin">Se connecter</button></form>
-<div class="login-divider"><span id="login-or">ou par courriel</span></div><button type="button" id="google-signin" class="google-button"><span aria-hidden="true" class="google-mark">G</span><span id="google-label">Continuer avec Google</span></button><button type="button" class="secondary" id="signup">Créer un compte</button>
+<div class="login-divider"><span id="login-or">ou par courriel</span></div><button type="button" id="google-signin" class="google-button"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 48 48"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.1v5h6.6c3.9-3.6 6.1-8.8 6.1-14.8Z"/><path fill="#34A853" d="M24 44c5.5 0 10.2-1.8 13.5-4.7l-6.6-5c-1.8 1.2-4.1 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.2A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.6 27.8a12 12 0 0 1 0-7.6V15H5.8a20 20 0 0 0 0 18Z"/><path fill="#EA4335" d="M24 11.8c3 0 5.7 1 7.8 3.1l5.8-5.8A19.2 19.2 0 0 0 24 4 20 20 0 0 0 5.8 15l6.8 5.2c1.6-4.8 6.1-8.4 11.4-8.4Z"/></svg><span id="google-label">Continuer avec Google</span></button><div class="login-signup"><span id="signup-prompt">Nouveau sur Stock Phone ?</span> <button type="button" class="secondary" id="signup">Créer un compte</button></div><p id="login-secure" class="login-secure">🔒 Connexion sécurisée</p>
 </section></div>
 <section id="vault-panel" class="login-panel hidden">
 <h2 id="vault-title">Protection locale</h2><p id="vault-description">Des opérations de l’ancienne version restent chiffrées sur cet appareil. Saisis leur phrase secrète une dernière fois pour les récupérer. Elle n’est jamais envoyée au serveur.</p>
